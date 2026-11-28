@@ -137,8 +137,9 @@ test('Architect Audit Hardening: safe asset URLs, full array validation, financi
   assert.ok(rulesContent.includes('function isValidSkillList(skills)'));
   assert.ok(rulesContent.includes('function isValidPortfolioList(images)'));
 
-  // Dynamic fee lookup + strict COD booking invariants + atomic completedJobs increment
-  assert.ok(rulesContent.includes('function getConfiguredPlatformFeePct()'));
+  // Strict COD booking invariants + revised quote validation + atomic completedJobs increment
+  assert.ok(rulesContent.includes('function isValidRevisedQuote(q)'));
+  assert.ok(rulesContent.includes("'cmiEscrowEnabled'"));
   assert.ok(rulesContent.includes('incoming().providerId != request.auth.uid'));
   assert.ok(rulesContent.includes("incoming().paymentStatus == 'unpaid_cod'"));
   assert.ok(rulesContent.includes("incoming().completedJobs == (('completedJobs' in existing()) ? existing().completedJobs : 0) + 1"));
