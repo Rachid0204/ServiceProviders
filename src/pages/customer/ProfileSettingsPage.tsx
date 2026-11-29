@@ -1,31 +1,57 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ProfileSettingsView } from '../../components/dashboards/ProfileSettingsView';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { UserProfile } from '../../components/profile/UserProfile';
 import { useMarketplace } from '../../app/providers/MarketplaceContext';
-import { ROUTE_PATHS } from '../../app/routePaths';
+import { ROUTE_PATHS, buildMessageThreadPath } from '../../app/routePaths';
+import type { UserProfileTabId } from '../../utils/profileLogic';
 
 export const ProfileSettingsPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const {
     lang,
     t,
     firebaseUser,
     userProfile,
+    ownProvider,
+    allProviders,
+    bookings,
     isPureProvider,
     signInWithGoogle,
     signOutUser,
     deleteAccount,
     handleSaveProfile,
+    saveFullProviderCard,
     setAuthModalIntent,
+    setDetailBooking,
+    setReschedulingBooking,
+    setCancellingBooking,
+    setReviewingBooking,
+    openBookingModal,
   } = useMarketplace();
 
+  const handleTabChange = (nextTab: UserProfileTabId) => {
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextTab === 'account') {
+      nextParams.delete('tab');
+    } else {
+      nextParams.set('tab', nextTab);
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
+
   return (
-    <ProfileSettingsView
+    <UserProfile
       lang={lang}
       t={t}
       firebaseUser={firebaseUser}
       currentProfile={userProfile}
+      ownProvider={ownProvider}
+      allProviders={allProviders}
+      bookings={bookings}
       isPureProvider={isPureProvider}
+      initialTab={searchParams.get('tab')}
+      onTabChange={handleTabChange}
       onGoogleSignIn={async () => {
         await signInWithGoogle();
       }}
@@ -35,6 +61,7 @@ export const ProfileSettingsPage: React.FC = () => {
       }}
       onDeleteAccount={deleteAccount}
       onSaveProfile={handleSaveProfile}
+      onSaveFullProviderCard={saveFullProviderCard}
       onOpenAuth={() => setAuthModalIntent('client')}
       onBack={() =>
         navigate(
@@ -45,6 +72,16 @@ export const ProfileSettingsPage: React.FC = () => {
             : ROUTE_PATHS.HOME
         )
       }
+      onGoToProviderWorkspace={() => navigate(ROUTE_PATHS.PROVIDER_DASHBOARD)}
+      onGoToClientWorkspace={() => navigate(ROUTE_PATHS.CUSTOMER_DASHBOARD)}
+      onExploreServices={() => navigate(ROUTE_PATHS.SERVICES)}
+      onOpenBookingDetail={setDetailBooking}
+      onOpenBookingChat={(b) => navigate(buildMessageThreadPath(b.id))}
+      onOpenBookingReschedule={setReschedulingBooking}
+      onOpenBookingCancel={setCancellingBooking}
+      onOpenBookingReview={setReviewingBooking}
+      onRebookProvider={(provider) => openBookingModal(provider)}
     />
   );
 };
+
