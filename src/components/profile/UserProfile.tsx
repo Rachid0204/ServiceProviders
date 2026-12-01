@@ -25,6 +25,7 @@ import { OnboardingForm } from '../OnboardingModal';
 import { ProviderServicesManager } from '../dashboards/ProviderServicesManager';
 import { ProviderVerificationPanel } from '../dashboards/ProviderVerificationPanel';
 import { ProviderRatesCard } from './ProviderRatesCard';
+import { ProviderReadinessBar } from './ProviderReadinessBar';
 import { ClientBookingHistorySection } from './ClientBookingHistorySection';
 import {
   computeClientBookingHistorySummary,
@@ -293,6 +294,15 @@ export const UserProfile: React.FC<UserProfileProps> = ({
           )}
         </div>
       </div>
+
+      {isMaalem && (
+        <ProviderReadinessBar
+          lang={lang}
+          currentProfile={currentProfile}
+          ownProvider={ownProvider}
+          onSelectTab={handleSelectTab}
+        />
+      )}
 
       {/* Main 2-Column Workspace Layout (Sidebar Tabs + Content Viewport) */}
       <div className="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-6 items-start">

@@ -1,6 +1,6 @@
 import { uiText } from '../../i18n/uiCopy';
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ShieldCheck,
   Wrench,
@@ -10,19 +10,29 @@ import {
   MessageCircle,
   CheckCircle2,
   Plus,
+  Search,
+  MapPin,
 } from 'lucide-react';
-import { CITY_COORDINATES, type MoroccanCity } from '../../utils/marketplace';
-import { formatMaalemCount } from '../../utils/tradeMeta';
+import {
+  CITY_COORDINATES,
+  MOROCCAN_CITIES,
+  SERVICE_CATEGORIES,
+  type MoroccanCity,
+  type ServiceCategory,
+} from '../../utils/marketplace';
+import { formatMaalemCount, getTradeShortLabel } from '../../utils/tradeMeta';
 import { useMarketplace } from '../../app/providers/MarketplaceContext';
-import { ROUTE_PATHS } from '../../app/routePaths';
+import { ROUTE_PATHS, buildServiceCategoryPath } from '../../app/routePaths';
 import { ProviderDiscoverySection } from '../../components/ProviderDiscoverySection';
 
 export const HomePage: React.FC = () => {
+  const navigate = useNavigate();
   const {
     lang,
     t,
     isAr,
     firebaseUser,
+    isVerified,
     userProfile,
     allProviders,
     isLoadingProviders,
@@ -39,6 +49,20 @@ export const HomePage: React.FC = () => {
     label: string;
   } | null>(null);
   const [showMobileStickyBar, setShowMobileStickyBar] = useState(false);
+  const [heroTrade, setHeroTrade] = useState<ServiceCategory | 'ALL'>('ALL');
+  const [heroCity, setHeroCity] = useState<MoroccanCity | 'ALL'>('ALL');
+
+  const handleHeroSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const basePath =
+      heroTrade === 'ALL' ? ROUTE_PATHS.SERVICES : buildServiceCategoryPath(heroTrade);
+    const params = new URLSearchParams();
+    if (heroCity !== 'ALL') {
+      params.set('city', heroCity);
+    }
+    const qs = params.toString();
+    navigate(qs ? `${basePath}?${qs}` : basePath);
+  };
 
   // Reveal mobile quick-action bar only after scrolling past the Hero CTAs
   useEffect(() => {
@@ -115,15 +139,58 @@ export const HomePage: React.FC = () => {
                 </p>
               </div>
 
-              {/* Single Dominant Primary CTA + Calm Secondary CTA + Quiet Inline Location Trigger */}
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Link
-                  to={ROUTE_PATHS.SERVICES}
-                  className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 text-sm font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 transition-colors whitespace-nowrap"
+              {/* Intent-First Hero Search Bar (Trade + City -> Search) */}
+              <form
+                onSubmit={handleHeroSearch}
+                aria-label={uiText(isAr).ux.heroSearchFormLabel}
+                data-testid="hero-quick-search"
+                className="bg-slate-50 border border-slate-200 rounded-xl p-2 grid grid-cols-1 sm:grid-cols-12 gap-2"
+              >
+                <div className="sm:col-span-5 relative">
+                  <Wrench className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+                  <select
+                    aria-label={uiText(isAr).ux.heroTradeSelectLabel}
+                    value={heroTrade}
+                    onChange={(e) => setHeroTrade(e.target.value as ServiceCategory | 'ALL')}
+                    className="w-full min-h-[44px] ps-9 pe-3 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  >
+                    <option value="ALL">{uiText(isAr).ux.heroTradePlaceholder}</option>
+                    {SERVICE_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {getTradeShortLabel(cat, lang)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="sm:col-span-4 relative">
+                  <MapPin className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+                  <select
+                    aria-label={uiText(isAr).ux.heroCitySelectLabel}
+                    value={heroCity}
+                    onChange={(e) => setHeroCity(e.target.value as MoroccanCity | 'ALL')}
+                    className="w-full min-h-[44px] ps-9 pe-3 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  >
+                    <option value="ALL">{uiText(isAr).ux.heroCityPlaceholder}</option>
+                    {MOROCCAN_CITIES.map((city) => (
+                      <option key={city} value={city}>
+                        {t.cities[city]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <button
+                  type="submit"
+                  className="sm:col-span-3 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-sm font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <span>{t.heroPrimaryCta}</span>
-                  <ArrowIcon className="w-4 h-4" />
-                </Link>
+                  <Search className="w-4 h-4 shrink-0" />
+                  <span>{uiText(isAr).ux.heroSearchBtn}</span>
+                </button>
+              </form>
+
+              {/* Calm Secondary Actions below Hero Search */}
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -133,18 +200,21 @@ export const HomePage: React.FC = () => {
                       setAuthModalIntent('client');
                     }
                   }}
-                  className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 text-sm font-semibold text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] text-sm font-semibold text-slate-800 hover:text-emerald-700 transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <Plus className="w-4 h-4 text-emerald-700" />
                   <span>{uiText(isAr).publicUi.publierUnBesoin2}</span>
                 </button>
+                <span aria-hidden="true" className="text-slate-300 hidden sm:inline">
+                  ·
+                </span>
                 <button
                   type="button"
                   onClick={() => {
                     if (!nearMeActive) handleToggleNearMe();
                     document.getElementById('providers')?.scrollIntoView({ behavior: 'smooth' });
                   }}
-                  className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 text-sm font-semibold text-slate-700 hover:text-emerald-700 transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] text-sm font-semibold text-slate-700 hover:text-emerald-700 transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <Navigation className="w-4 h-4 text-emerald-700" />
                   <span>{t.nearMeToggle}</span>
@@ -287,8 +357,8 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* Adaptive Scroll-Aware Mobile Quick-Action Bar (strictly <= 15% combined sticky height) */}
-      {showMobileStickyBar && (
+      {/* Adaptive Scroll-Aware Mobile Quick-Action Bar (only for visitors when MobileBottomNav is hidden) */}
+      {showMobileStickyBar && !(firebaseUser && isVerified) && (
         <div
           role="region"
           aria-label={uiText(isAr).publicUi.actionsRapidesMobile}

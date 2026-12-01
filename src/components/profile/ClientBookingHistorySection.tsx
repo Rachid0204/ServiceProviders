@@ -27,6 +27,7 @@ import {
   type BookingHistorySort,
 } from '../../utils/profileLogic';
 import { uiText } from '../../i18n/uiCopy';
+import { CompactBookingStepper } from '../BookingTimeline';
 
 interface ClientBookingHistorySectionProps {
   clientUid: string;
@@ -315,6 +316,8 @@ export const ClientBookingHistorySection: React.FC<ClientBookingHistorySectionPr
                     </div>
                   </div>
                 </div>
+
+                <CompactBookingStepper booking={booking} lang={lang} />
 
                 {/* Action Row */}
                 <div className="flex flex-wrap items-center gap-2 pt-0.5">

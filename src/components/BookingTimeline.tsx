@@ -8,6 +8,7 @@ import type {
   LanguageCode,
 } from '../utils/marketplace';
 import type { Translations } from '../i18n/translations';
+import { getCompactBookingStepState } from '../utils/uxHelpers';
 
 const ORDERED_STEPS: BookingStatus[] = [
   'pending',
@@ -164,5 +165,58 @@ export const JobLifecycleStepper: React.FC<{
         );
       })}
     </ol>
+  );
+};
+
+export const CompactBookingStepper: React.FC<{
+  booking: BookingRecord;
+  lang: LanguageCode;
+}> = ({ booking, lang }) => {
+  const isAr = lang === 'ar';
+  const ux = uiText(isAr).ux;
+  const state = getCompactBookingStepState(booking.status);
+
+  if (state.isCancelled) {
+    return null;
+  }
+
+  const steps = [ux.stepperStep1, ux.stepperStep2, ux.stepperStep3, ux.stepperStep4];
+
+  return (
+    <div
+      role="group"
+      aria-label={ux.stepperAriaLabel}
+      data-testid="compact-booking-stepper"
+      className="grid grid-cols-4 gap-2 pt-1"
+    >
+      {steps.map((label, idx) => {
+        const reached = idx <= state.activeIndex;
+        const isCurrent = idx === state.activeIndex;
+        return (
+          <div
+            key={label}
+            aria-current={isCurrent ? 'step' : undefined}
+            className="space-y-1 min-w-0"
+          >
+            <div
+              className={`h-1.5 rounded-full transition-colors ${
+                reached ? 'bg-emerald-600' : 'bg-slate-200'
+              }`}
+            />
+            <div
+              className={`text-[11px] truncate ${
+                isCurrent
+                  ? 'font-semibold text-emerald-800'
+                  : reached
+                  ? 'font-medium text-slate-700'
+                  : 'text-slate-400'
+              }`}
+            >
+              {label}
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 };

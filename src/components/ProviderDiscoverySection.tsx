@@ -13,7 +13,11 @@ import {
   LayoutList,
   ArrowRight,
   ArrowLeft,
+  SlidersHorizontal,
+  X,
 } from 'lucide-react';
+import { countAdvancedDiscoveryFilters } from '../utils/uxHelpers';
+import { useToast } from './ToastProvider';
 import {
   MOROCCAN_CITIES,
   SERVICE_CATEGORIES,
@@ -128,6 +132,8 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
   } = useMarketplace();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { showToast } = useToast();
+  const uxCopy = uiText(isAr).ux;
 
   const sliderMaxHourlyRate = useMemo(() => {
     const highest = allProviders.reduce((max, p) => Math.max(max, p.hourlyRateMAD), 300);
@@ -168,6 +174,18 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
     return Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : 1;
   });
   const [viewMode, setViewMode] = useState<'grid' | 'split' | 'map'>('grid');
+  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    if (!filterDrawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFilterDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [filterDrawerOpen]);
 
   // Local fallback geolocation state when not controlled by HomePage
   const [internalNearMe, setInternalNearMe] = useState(false);
@@ -355,6 +373,149 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
     nearMeActive,
   ]);
 
+  const advancedFiltersCount = useMemo(
+    () =>
+      countAdvancedDiscoveryFilters({
+        quartierQuery,
+        maxHourlyRateMAD,
+        sliderMaxHourlyRate,
+        verifiedOnly,
+        availableNowOnly,
+        favoritesOnly,
+        nearMeActive,
+      }),
+    [
+      quartierQuery,
+      maxHourlyRateMAD,
+      sliderMaxHourlyRate,
+      verifiedOnly,
+      availableNowOnly,
+      favoritesOnly,
+      nearMeActive,
+    ]
+  );
+
+  const activeFilterChips = useMemo(() => {
+    const chips: Array<{ key: string; label: string; onClear: () => void }> = [];
+    if (selectedCategory !== 'ALL') {
+      chips.push({
+        key: 'category',
+        label: getTradeShortLabel(selectedCategory, lang),
+        onClear: () => {
+          setLocalCategory('ALL');
+          setCurrentPage(1);
+          if (syncUrl) {
+            const qs = searchParams.toString() ? `?${searchParams.toString()}` : '';
+            navigate(`${ROUTE_PATHS.SERVICES}${qs}`, { replace: true });
+          }
+        },
+      });
+    }
+    if (selectedCity !== 'ALL') {
+      chips.push({
+        key: 'city',
+        label: t.cities[selectedCity],
+        onClear: () => {
+          setSelectedCity('ALL');
+          setCurrentPage(1);
+          updateQueryParam('city', null);
+        },
+      });
+    }
+    if (searchQuery.trim() !== '') {
+      chips.push({
+        key: 'search',
+        label: `“${searchQuery.trim()}”`,
+        onClear: () => {
+          setSearchQuery('');
+          setCurrentPage(1);
+          updateQueryParam('q', null);
+        },
+      });
+    }
+    if (quartierQuery.trim() !== '') {
+      chips.push({
+        key: 'quartier',
+        label: quartierQuery.trim(),
+        onClear: () => {
+          setQuartierQuery('');
+          setCurrentPage(1);
+          updateQueryParam('quartier', null);
+        },
+      });
+    }
+    if (maxHourlyRateMAD < sliderMaxHourlyRate) {
+      chips.push({
+        key: 'maxRate',
+        label: `≤ ${formatMadCurrency(maxHourlyRateMAD, lang)}`,
+        onClear: () => {
+          setMaxHourlyRateMAD(sliderMaxHourlyRate);
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (verifiedOnly) {
+      chips.push({
+        key: 'verified',
+        label: t.filterVerifiedOnly,
+        onClear: () => {
+          setVerifiedOnly(false);
+          setCurrentPage(1);
+          updateQueryParam('verified', null);
+        },
+      });
+    }
+    if (availableNowOnly) {
+      chips.push({
+        key: 'available',
+        label: t.filterAvailableNow,
+        onClear: () => {
+          setAvailableNowOnly(false);
+          setCurrentPage(1);
+          updateQueryParam('available', null);
+        },
+      });
+    }
+    if (favoritesOnly) {
+      chips.push({
+        key: 'favorites',
+        label: t.favoritesOnlyLabel,
+        onClear: () => {
+          setFavoritesOnly(false);
+          setCurrentPage(1);
+          updateQueryParam('favorites', null);
+        },
+      });
+    }
+    if (nearMeActive) {
+      chips.push({
+        key: 'nearMe',
+        label: userCoords ? `${t.nearMeActiveBadge} · ${userCoords.label}` : t.nearMeToggle,
+        onClear: () => {
+          handleToggleNearMe();
+        },
+      });
+    }
+    return chips;
+  }, [
+    selectedCategory,
+    selectedCity,
+    searchQuery,
+    quartierQuery,
+    maxHourlyRateMAD,
+    sliderMaxHourlyRate,
+    verifiedOnly,
+    availableNowOnly,
+    favoritesOnly,
+    nearMeActive,
+    userCoords,
+    lang,
+    t,
+    syncUrl,
+    searchParams,
+    navigate,
+  ]);
+
   const resetAllFilters = () => {
     setSelectedCity('ALL');
     setLocalCategory('ALL');
@@ -368,6 +529,8 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
     setCurrentPage(1);
     setInternalNearMe(false);
     setUserCoords(null);
+    setFilterDrawerOpen(false);
+    showToast(uxCopy.toastFiltersReset, 'info');
     if (syncUrl) {
       navigate(ROUTE_PATHS.SERVICES, { replace: true });
     }
@@ -502,8 +665,8 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
           />
         </div>
 
-        {/* Clean Search, Filter & View-Mode Bar */}
-        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
+        {/* Clean Search, Filter & View-Mode Bar (Compact on mobile with slide-over drawer; full inline on desktop) */}
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3 lg:space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
             <div className="lg:col-span-4 relative">
               <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none" />
@@ -517,7 +680,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
                   updateQueryParam('q', e.target.value);
                 }}
                 placeholder={t.searchPlaceholder}
-                className="w-full min-h-[40px] ps-10 pe-3.5 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                className="w-full min-h-[44px] lg:min-h-[40px] ps-10 pe-3.5 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
             </div>
 
@@ -539,7 +702,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
                     });
                   }
                 }}
-                className="w-full min-h-[40px] px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                className="w-full min-h-[44px] lg:min-h-[40px] px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
               >
                 <option value="ALL">{t.filterAllCities}</option>
                 {MOROCCAN_CITIES.map((city) => (
@@ -550,7 +713,53 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
               </select>
             </div>
 
-            <div className="lg:col-span-3 relative">
+            {/* Mobile/Tablet Compact Trigger Row: Filters Drawer + Sort */}
+            <div className="lg:hidden sm:col-span-2 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                data-testid="open-filters-drawer-btn"
+                onClick={() => setFilterDrawerOpen(true)}
+                aria-expanded={filterDrawerOpen}
+                aria-controls="mobile-filters-drawer"
+                className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                  advancedFiltersCount > 0
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                    : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                <SlidersHorizontal className="w-4 h-4 shrink-0" />
+                <span>{uxCopy.filtersBtn}</span>
+                {advancedFiltersCount > 0 && (
+                  <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-emerald-700 text-white tabular-nums">
+                    {advancedFiltersCount}
+                  </span>
+                )}
+              </button>
+
+              <div className="relative">
+                <select
+                  aria-label={t.sortByLabel}
+                  value={sortBy}
+                  onChange={(e) => {
+                    const nextSort = e.target.value as ProviderSortOption;
+                    setSortBy(nextSort);
+                    setCurrentPage(1);
+                    updateQueryParam('sort', nextSort === 'recommended' ? null : nextSort);
+                  }}
+                  className="w-full min-h-[44px] px-3 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                >
+                  <option value="recommended">{t.sortRecommended}</option>
+                  <option value="rating_desc">{t.sortRatingDesc}</option>
+                  <option value="price_asc">{t.sortPriceAsc}</option>
+                  <option value="price_desc">{t.sortPriceDesc}</option>
+                  <option value="experience_desc">{t.sortExperienceDesc}</option>
+                  {userCoords && <option value="distance_asc">{t.sortDistanceAsc}</option>}
+                </select>
+              </div>
+            </div>
+
+            {/* Desktop Inline Quartier & Max Price */}
+            <div className="hidden lg:block lg:col-span-3 relative">
               <MapPin className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none" />
               <input
                 type="text"
@@ -566,7 +775,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
               />
             </div>
 
-            <div className="lg:col-span-3 flex flex-col justify-center bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 min-h-[40px]">
+            <div className="hidden lg:flex lg:col-span-3 flex-col justify-center bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 min-h-[40px]">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-600 font-medium">{t.maxPriceLabel}</span>
                 <span className="font-bold tabular-nums text-slate-900">
@@ -589,7 +798,8 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          {/* Desktop Inline Toggles, Sort & View Mode */}
+          <div className="hidden lg:flex pt-3 border-t border-slate-100 flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
               <label className="inline-flex items-center gap-2 min-h-[40px] text-xs font-medium text-slate-700 cursor-pointer select-none">
                 <input
@@ -682,7 +892,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
 
               <div
                 role="group"
-                aria-label="View Mode"
+                aria-label={uxCopy.viewModeLabel}
                 className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg"
               >
                 <button
@@ -725,6 +935,27 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
             </div>
           </div>
         </div>
+
+        {/* Removable Interactive Active Filter Controls */}
+        {activeFilterChips.length > 0 && (
+          <div
+            data-testid="active-filter-chips"
+            className="flex flex-wrap items-center gap-2"
+          >
+            {activeFilterChips.map((chip) => (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={chip.onClear}
+                aria-label={`${uxCopy.clearFilterPrefix} ${chip.label}`}
+                className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 hover:border-slate-400 transition-colors cursor-pointer"
+              >
+                <span>{chip.label}</span>
+                <X className="w-3.5 h-3.5 text-slate-500" />
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Results Status Line & Filter Reset */}
         <div className="flex items-center justify-between text-xs text-slate-600 min-h-[24px]">
@@ -888,6 +1119,223 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
           </div>
         )}
       </div>
+
+      {/* Mobile / Tablet Slide-Over Filter Drawer */}
+      {filterDrawerOpen && (
+        <div
+          id="mobile-filters-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="mobile-filters-drawer-title"
+          data-testid="mobile-filter-drawer"
+          className="fixed inset-0 z-50 lg:hidden flex justify-end bg-slate-900/50 backdrop-blur-xs"
+          onClick={() => setFilterDrawerOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm h-full bg-white flex flex-col justify-between shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h2
+                id="mobile-filters-drawer-title"
+                className="text-sm font-bold text-slate-900"
+              >
+                {uxCopy.filtersDrawerTitle}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setFilterDrawerOpen(false)}
+                aria-label={t.closeBtn}
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -me-2 text-slate-500 hover:text-slate-900 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+              {/* Quartier */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="drawer-quartier-input"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  {t.quartierFilterPlaceholder}
+                </label>
+                <div className="relative">
+                  <MapPin className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+                  <input
+                    id="drawer-quartier-input"
+                    type="text"
+                    value={quartierQuery}
+                    onChange={(e) => {
+                      setQuartierQuery(e.target.value);
+                      setCurrentPage(1);
+                      updateQueryParam('quartier', e.target.value);
+                    }}
+                    placeholder={t.quartierFilterPlaceholder}
+                    className="w-full min-h-[44px] ps-9 pe-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  />
+                </div>
+              </div>
+
+              {/* Max Price */}
+              <div className="space-y-2 p-3.5 bg-slate-50 border border-slate-200 rounded-lg">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-700">{t.maxPriceLabel}</span>
+                  <span className="font-bold tabular-nums text-slate-900">
+                    {formatMadCurrency(maxHourlyRateMAD, lang)}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  aria-label={t.maxPriceLabel}
+                  min={100}
+                  max={sliderMaxHourlyRate}
+                  step={10}
+                  value={maxHourlyRateMAD}
+                  onChange={(e) => {
+                    setMaxHourlyRateMAD(Number(e.target.value));
+                    setCurrentPage(1);
+                  }}
+                  className="w-full accent-emerald-700 cursor-pointer"
+                />
+              </div>
+
+              {/* Checkboxes */}
+              <div className="space-y-1 divide-y divide-slate-100">
+                <label className="flex items-center justify-between min-h-[44px] py-2 text-sm font-medium text-slate-800 cursor-pointer">
+                  <span>{t.filterVerifiedOnly}</span>
+                  <input
+                    type="checkbox"
+                    checked={verifiedOnly}
+                    onChange={(e) => {
+                      setVerifiedOnly(e.target.checked);
+                      setCurrentPage(1);
+                      updateQueryParam('verified', e.target.checked ? '1' : null);
+                    }}
+                    className="w-4 h-4 rounded border-slate-300 accent-emerald-700"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between min-h-[44px] py-2 text-sm font-medium text-slate-800 cursor-pointer">
+                  <span>{t.filterAvailableNow}</span>
+                  <input
+                    type="checkbox"
+                    checked={availableNowOnly}
+                    onChange={(e) => {
+                      setAvailableNowOnly(e.target.checked);
+                      setCurrentPage(1);
+                      updateQueryParam('available', e.target.checked ? '1' : null);
+                    }}
+                    className="w-4 h-4 rounded border-slate-300 accent-emerald-700"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between min-h-[44px] py-2 text-sm font-medium text-slate-800 cursor-pointer">
+                  <span>
+                    {t.favoritesOnlyLabel}
+                    {favoriteProviderIds.length > 0 ? ` (${favoriteProviderIds.length})` : ''}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={favoritesOnly}
+                    onChange={(e) => {
+                      setFavoritesOnly(e.target.checked);
+                      setCurrentPage(1);
+                      updateQueryParam('favorites', e.target.checked ? '1' : null);
+                    }}
+                    className="w-4 h-4 rounded border-slate-300 accent-emerald-700"
+                  />
+                </label>
+              </div>
+
+              {/* Near Me */}
+              <button
+                type="button"
+                onClick={handleToggleNearMe}
+                aria-pressed={nearMeActive}
+                className={`w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                  nearMeActive
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                <Navigation className="w-4 h-4 shrink-0" />
+                <span>{isLocating ? t.nearMeLocating : t.nearMeToggle}</span>
+              </button>
+
+              {/* View Mode */}
+              <div className="space-y-1.5">
+                <span className="block text-xs font-semibold text-slate-700">
+                  {uxCopy.viewModeLabel}
+                </span>
+                <div
+                  role="group"
+                  aria-label={uxCopy.viewModeLabel}
+                  className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('grid')}
+                    className={`flex flex-col items-center justify-center gap-1 min-h-[48px] px-1.5 py-2 text-[11px] leading-tight text-center font-medium rounded-md transition-colors cursor-pointer ${
+                      viewMode === 'grid'
+                        ? 'bg-white text-slate-900 shadow-2xs font-semibold'
+                        : 'text-slate-600'
+                    }`}
+                  >
+                    <LayoutGrid className="w-4 h-4 shrink-0" />
+                    <span>{t.viewModeGrid}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('split')}
+                    className={`flex flex-col items-center justify-center gap-1 min-h-[48px] px-1.5 py-2 text-[11px] leading-tight text-center font-medium rounded-md transition-colors cursor-pointer ${
+                      viewMode === 'split'
+                        ? 'bg-white text-slate-900 shadow-2xs font-semibold'
+                        : 'text-slate-600'
+                    }`}
+                  >
+                    <Columns className="w-4 h-4 shrink-0" />
+                    <span>{t.viewModeSplit}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('map')}
+                    className={`flex flex-col items-center justify-center gap-1 min-h-[48px] px-1.5 py-2 text-[11px] leading-tight text-center font-medium rounded-md transition-colors cursor-pointer ${
+                      viewMode === 'map'
+                        ? 'bg-white text-slate-900 shadow-2xs font-semibold'
+                        : 'text-slate-600'
+                    }`}
+                  >
+                    <MapIcon className="w-4 h-4 shrink-0" />
+                    <span>{t.viewModeMap}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center gap-2.5">
+              {activeFiltersCount > 0 && (
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="min-h-[44px] px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 cursor-pointer"
+                >
+                  {t.resetFilters}
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="apply-filters-drawer-btn"
+                onClick={() => setFilterDrawerOpen(false)}
+                className="flex-1 min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 transition-colors cursor-pointer tabular-nums"
+              >
+                {uxCopy.applyFiltersBtn} ({filteredProviders.length})
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

@@ -13,6 +13,7 @@ import type { SaveFullProviderCardInput } from '../../hooks/useMarketplaceAuth';
 import type { Translations } from '../../i18n/translations';
 import { validateProviderRatesInput } from '../../utils/profileLogic';
 import { uiText } from '../../i18n/uiCopy';
+import { useToast } from '../ToastProvider';
 
 interface ProviderRatesCardProps {
   lang: LanguageCode;
@@ -31,6 +32,7 @@ export const ProviderRatesCard: React.FC<ProviderRatesCardProps> = ({
 }) => {
   const isAr = lang === 'ar';
   const copy = uiText(isAr).profile;
+  const { showToast } = useToast();
 
   const initialCategory: ServiceCategory =
     ownProvider?.category ||
@@ -141,6 +143,7 @@ export const ProviderRatesCard: React.FC<ProviderRatesCardProps> = ({
         lng: ownProvider?.location.lng,
       });
       setSuccessMsg(copy.tarifsEnregistresSucces);
+      showToast(uiText(isAr).ux.toastRatesSaved, 'success');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : copy.erreurSauvegardeTarifs);
     } finally {

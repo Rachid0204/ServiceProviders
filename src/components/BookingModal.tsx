@@ -15,6 +15,8 @@ import {
   MessageCircle,
   Navigation,
   LogIn,
+  ArrowRight,
+  ArrowLeft,
 } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -49,6 +51,8 @@ import {
   mapFirebaseAuthError,
   mapProfileSaveError,
 } from '../utils/authHelpers';
+import { validateBookingStep, type BookingWizardStep } from '../utils/uxHelpers';
+import { useToast } from './ToastProvider';
 
 interface BookingModalProps {
   provider: VettedProvider;
@@ -138,6 +142,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSigningInInline, setIsSigningInInline] = useState(false);
   const [isLocatingPin, setIsLocatingPin] = useState(false);
+  const [wizardStep, setWizardStep] = useState<BookingWizardStep>(1);
+  const { showToast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
   const submittingLockRef = React.useRef(false);
@@ -350,12 +356,42 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         estimatedMad,
       });
       setSubmittedRef(bookingRef);
+      showToast(uiText(lang).ux.toastBookingSubmitted, 'success');
     } catch (err) {
       setSubmitError(mapProfileSaveError(err, lang));
     } finally {
       setIsSubmitting(false);
       submittingLockRef.current = false;
     }
+  };
+
+  const handleAdvanceStep = () => {
+    setSubmitError(null);
+    const chosenSlotState = slotStatuses.find((s) => s.slot === preferredTimeSlot);
+    const stepValidation = validateBookingStep(
+      wizardStep,
+      {
+        clientName,
+        clientPhone,
+        serviceType,
+        neighborhood,
+        addressPin,
+        description,
+        preferredDate,
+        todayIso,
+        preferredTimeSlot,
+        hasAnyAvailableSlot,
+        chosenSlotAvailable: Boolean(!chosenSlotState || chosenSlotState.available),
+        paymentMethod,
+      },
+      lang
+    );
+    if (!stepValidation.valid) {
+      setErrors(stepValidation.errors);
+      return;
+    }
+    setErrors({});
+    setWizardStep((prev) => (prev === 1 ? 2 : 3));
   };
 
   const handleInlineGoogleSignIn = async () => {
@@ -538,8 +574,47 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4">
-            <p className="text-xs text-slate-600">{t.bookingModalSubtitle}</p>
+          <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-5">
+            {/* Clean 3-Step Wizard Stepper */}
+            <nav aria-label={uiText(lang).ux.wizardStepOf} className="space-y-2">
+              <ol className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { step: 1 as const, label: uiText(lang).ux.wizardStep1Label },
+                    { step: 2 as const, label: uiText(lang).ux.wizardStep2Label },
+                    { step: 3 as const, label: uiText(lang).ux.wizardStep3Label },
+                  ]
+                ).map(({ step, label }) => {
+                  const isCurrent = wizardStep === step;
+                  const isDone = wizardStep > step;
+                  return (
+                    <li key={step}>
+                      <button
+                        type="button"
+                        disabled={step > wizardStep}
+                        onClick={() => {
+                          if (step < wizardStep) {
+                            setErrors({});
+                            setWizardStep(step);
+                          }
+                        }}
+                        aria-current={isCurrent ? 'step' : undefined}
+                        data-testid={`booking-wizard-step-${step}`}
+                        className={`w-full text-start px-3 py-2 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap truncate ${
+                          isCurrent
+                            ? 'bg-emerald-50 border-emerald-600 text-emerald-900'
+                            : isDone
+                            ? 'bg-white border-emerald-200 text-emerald-700 hover:bg-emerald-50/40 cursor-pointer'
+                            : 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </nav>
 
             {submissionMode === 'unverified' && (
               <div
@@ -547,445 +622,517 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 className="p-3.5 bg-rose-50 border border-rose-200 rounded-lg flex items-start gap-2 text-xs text-rose-900"
               >
                 <AlertCircle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
-                <p>
-                  {uiText(lang).booking.veuillezConfirmerVotreAdresseEMail}
-                </p>
+                <p>{uiText(lang).booking.veuillezConfirmerVotreAdresseEMail}</p>
               </div>
             )}
 
-            {/* Client Name & Moroccan Phone */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label
-                  htmlFor="booking-client-name"
-                  className="block text-xs font-semibold text-slate-700 mb-1"
-                >
-                  {t.fullNameLabel} <span className="text-rose-600">*</span>
-                </label>
-                <input
-                  id="booking-client-name"
-                  type="text"
-                  value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
-                  placeholder={t.fullNamePlaceholder}
-                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                />
-                {errors.clientName && (
-                  <p className="mt-1 text-xs text-rose-600 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{errors.clientName}</span>
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="booking-client-phone"
-                  className="block text-xs font-semibold text-slate-700 mb-1"
-                >
-                  {t.phoneLabel} <span className="text-rose-600">*</span>
-                </label>
-                <div className="relative">
-                  <Phone className="w-4 h-4 text-slate-400 absolute top-2.5 start-3 pointer-events-none" />
-                  <input
-                    id="booking-client-phone"
-                    type="tel"
-                    dir="ltr"
-                    value={clientPhone}
-                    onChange={(e) => setClientPhone(e.target.value)}
-                    placeholder="+212661234567"
-                    className="w-full ps-9 pe-3.5 py-2 text-sm font-mono-tabular bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  />
-                </div>
-                {errors.clientPhone && (
-                  <p className="mt-1 text-xs text-rose-600 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{errors.clientPhone}</span>
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Service Type & Neighborhood */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label
-                  htmlFor="booking-service-type"
-                  className="block text-xs font-semibold text-slate-700 mb-1"
-                >
-                  {t.serviceTypeLabel} <span className="text-rose-600">*</span>
-                </label>
-                <select
-                  id="booking-service-type"
-                  value={selectedServiceId ? `catalog:${selectedServiceId}` : `skill:${serviceType}`}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val.startsWith('catalog:')) {
-                      const srvId = val.slice('catalog:'.length);
-                      const found =
-                        catalogServices.find((s) => s.id === srvId) ||
-                        (initialService?.id === srvId ? initialService : null);
-                      if (found) {
-                        setSelectedServiceId(found.id);
-                        setServiceType(lang === 'ar' ? found.titleAr : found.titleFr);
-                        return;
-                      }
+            {/* STEP 1: Service Selection, Problem Description & Photo Upload */}
+            {wizardStep === 1 && (
+              <div className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="booking-service-type"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    {t.serviceTypeLabel} <span className="text-rose-600">*</span>
+                  </label>
+                  <select
+                    id="booking-service-type"
+                    value={
+                      selectedServiceId ? `catalog:${selectedServiceId}` : `skill:${serviceType}`
                     }
-                    setSelectedServiceId('');
-                    setServiceType(val.startsWith('skill:') ? val.slice('skill:'.length) : val);
-                  }}
-                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                >
-                  {(catalogServices.length > 0 || initialService) && (
-                    <optgroup label={uiText(lang).booking.catalogServiceSection}>
-                      {(catalogServices.length > 0
-                        ? catalogServices
-                        : initialService
-                        ? [initialService]
-                        : []
-                      ).map((srv) => (
-                        <option key={srv.id} value={`catalog:${srv.id}`}>
-                          {lang === 'ar' ? srv.titleAr : srv.titleFr} —{' '}
-                          {srv.pricingModel === 'quote_required'
-                            ? formatMadCurrency(provider.fixedVisitFeeMAD, lang)
-                            : formatMadCurrency(srv.priceMad, lang)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val.startsWith('catalog:')) {
+                        const srvId = val.slice('catalog:'.length);
+                        const found =
+                          catalogServices.find((s) => s.id === srvId) ||
+                          (initialService?.id === srvId ? initialService : null);
+                        if (found) {
+                          setSelectedServiceId(found.id);
+                          setServiceType(lang === 'ar' ? found.titleAr : found.titleFr);
+                          return;
+                        }
+                      }
+                      setSelectedServiceId('');
+                      setServiceType(val.startsWith('skill:') ? val.slice('skill:'.length) : val);
+                    }}
+                    className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  >
+                    {(catalogServices.length > 0 || initialService) && (
+                      <optgroup label={uiText(lang).booking.catalogServiceSection}>
+                        {(catalogServices.length > 0
+                          ? catalogServices
+                          : initialService
+                          ? [initialService]
+                          : []
+                        ).map((srv) => (
+                          <option key={srv.id} value={`catalog:${srv.id}`}>
+                            {lang === 'ar' ? srv.titleAr : srv.titleFr} —{' '}
+                            {srv.pricingModel === 'quote_required'
+                              ? formatMadCurrency(provider.fixedVisitFeeMAD, lang)
+                              : formatMadCurrency(srv.priceMad, lang)}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    <optgroup label={uiText(lang).booking.generalSkillsSection}>
+                      {availableServices.map((skill) => (
+                        <option key={skill} value={`skill:${skill}`}>
+                          {skill}
                         </option>
                       ))}
+                      {!availableServices.includes(t.categories[provider.category]) && (
+                        <option value={`skill:${t.categories[provider.category]}`}>
+                          {t.categories[provider.category]}
+                        </option>
+                      )}
                     </optgroup>
-                  )}
-                  <optgroup label={uiText(lang).booking.generalSkillsSection}>
-                    {availableServices.map((skill) => (
-                      <option key={skill} value={`skill:${skill}`}>
-                        {skill}
-                      </option>
-                    ))}
-                    {!availableServices.includes(t.categories[provider.category]) && (
-                      <option value={`skill:${t.categories[provider.category]}`}>
-                        {t.categories[provider.category]}
-                      </option>
-                    )}
-                  </optgroup>
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="booking-neighborhood"
-                  className="block text-xs font-semibold text-slate-700 mb-1"
-                >
-                  {t.neighborhoodLabel} ({t.cities[provider.location.city]}){' '}
-                  <span className="text-rose-600">*</span>
-                </label>
-                <div className="relative">
-                  <MapPin className="w-4 h-4 text-slate-400 absolute top-2.5 start-3 pointer-events-none" />
-                  <input
-                    id="booking-neighborhood"
-                    type="text"
-                    value={neighborhood}
-                    onChange={(e) => setNeighborhood(e.target.value)}
-                    placeholder={t.neighborhoodPlaceholder}
-                    className="w-full ps-9 pe-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  />
+                  </select>
                 </div>
-                {errors.neighborhood && (
-                  <p className="mt-1 text-xs text-rose-600 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{errors.neighborhood}</span>
-                  </p>
-                )}
-              </div>
-            </div>
 
-            {/* Preferred Date & Preferred Time Slot */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label
-                  htmlFor="booking-date"
-                  className="block text-xs font-semibold text-slate-700 mb-1"
-                >
-                  {t.preferredDateLabel} <span className="text-rose-600">*</span>
-                </label>
-                <div className="relative">
-                  <Calendar className="w-4 h-4 text-slate-400 absolute top-2.5 start-3 pointer-events-none" />
-                  <input
-                    id="booking-date"
-                    type="date"
-                    min={todayIso}
-                    value={preferredDate}
-                    onChange={(e) => setPreferredDate(e.target.value)}
-                    className="w-full ps-9 pe-3.5 py-2 text-sm font-mono-tabular bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  />
-                </div>
-                {errors.preferredDate && (
-                  <p className="mt-1 text-xs text-rose-600">{errors.preferredDate}</p>
-                )}
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    {t.preferredTimeSlotLabel} <span className="text-rose-600">*</span>
-                  </label>
-                  {isCheckingSlots && (
-                    <span className="text-[11px] text-slate-500">
-                      {uiText(lang).booking.slotCheckingAvailability}
-                    </span>
-                  )}
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {slotStatuses.map(({ slot, available, reason }) => {
-                    const reasonText =
-                      reason === 'day_closed'
-                        ? uiText(lang).booking.slotDayClosed
-                        : reason === 'date_blocked'
-                        ? uiText(lang).booking.slotDateBlocked
-                        : reason === 'already_booked'
-                        ? uiText(lang).booking.slotAlreadyBooked
-                        : null;
-                    return (
-                      <button
-                        key={slot}
-                        type="button"
-                        disabled={!available}
-                        onClick={() => {
-                          if (available) setPreferredTimeSlot(slot);
-                        }}
-                        className={`px-2 py-2 text-xs font-mono-tabular font-semibold rounded-lg border transition-colors flex flex-col items-center justify-center gap-0.5 ${
-                          !available
-                            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed line-through'
-                            : preferredTimeSlot === slot
-                            ? 'bg-emerald-700 text-white border-emerald-700 cursor-pointer'
-                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50 cursor-pointer'
-                        }`}
-                      >
-                        <span className="flex items-center gap-1">
-                          <Clock className="w-3 h-3 shrink-0" />
-                          <span>{slot.replace(' - ', '–')}</span>
-                        </span>
-                        {reasonText && (
-                          <span className="text-[10px] font-sans font-medium no-underline text-rose-600 leading-tight">
-                            {reasonText}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-                {!hasAnyAvailableSlot && (
-                  <p className="mt-1.5 text-xs text-rose-700 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{uiText(lang).booking.slotNoneAvailable}</span>
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Address / Pin Input */}
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label
-                  htmlFor="booking-address-pin"
-                  className="block text-xs font-semibold text-slate-700"
-                >
-                  {t.addressPinLabel} <span className="text-rose-600">*</span>
-                </label>
-                <button
-                  type="button"
-                  disabled={isLocatingPin}
-                  onClick={handleInsertGpsPin}
-                  className="inline-flex items-center gap-1 text-xs text-emerald-700 font-semibold hover:underline cursor-pointer disabled:opacity-60"
-                >
-                  <Navigation className="w-3 h-3" />
-                  <span>{isLocatingPin ? t.nearMeLocating : t.useGpsPinBtn}</span>
-                </button>
-              </div>
-              <input
-                id="booking-address-pin"
-                type="text"
-                value={addressPin}
-                onChange={(e) => setAddressPin(e.target.value)}
-                placeholder={t.addressPinPlaceholder}
-                className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-              />
-              {errors.addressPin && (
-                <p className="mt-1 text-xs text-rose-600 flex items-center gap-1">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span>{errors.addressPin}</span>
-                </p>
-              )}
-            </div>
-
-            {/* Problem Description */}
-            <div>
-              <label
-                htmlFor="booking-description"
-                className="block text-xs font-semibold text-slate-700 mb-1"
-              >
-                {t.requestDescriptionLabel} <span className="text-rose-600">*</span>
-              </label>
-              <textarea
-                id="booking-description"
-                rows={3}
-                maxLength={600}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder={t.requestDescriptionPlaceholder}
-                className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-              />
-              {errors.description && (
-                <p className="mt-1 text-xs text-rose-600 flex items-center gap-1">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span>{errors.description}</span>
-                </p>
-              )}
-            </div>
-
-            {/* Optional Problem Photo Upload */}
-            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="text-xs font-semibold text-slate-800 block">
-                    {t.problemPhotoLabel}
-                  </span>
-                  <span className="text-[11px] text-slate-500">{t.problemPhotoHint}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 cursor-pointer">
-                    <Camera className="w-3.5 h-3.5 text-emerald-700" />
-                    <span>{isUploadingPhoto ? '...' : 'Upload'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      disabled={isUploadingPhoto}
-                      onChange={handlePhotoFileChange}
-                      className="hidden"
-                    />
+                  <label
+                    htmlFor="booking-description"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    {t.requestDescriptionLabel} <span className="text-rose-600">*</span>
                   </label>
+                  <textarea
+                    id="booking-description"
+                    rows={3}
+                    maxLength={600}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder={t.requestDescriptionPlaceholder}
+                    className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  />
+                  {errors.description && (
+                    <p className="mt-1 text-xs text-rose-600 flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{errors.description}</span>
+                    </p>
+                  )}
+                </div>
+
+                {/* Optional Problem Photo Upload */}
+                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-semibold text-slate-800 block">
+                        {t.problemPhotoLabel}
+                      </span>
+                      <span className="text-[11px] text-slate-500">{t.problemPhotoHint}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 px-3 min-h-[38px] py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 cursor-pointer">
+                        <Camera className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>{isUploadingPhoto ? '...' : 'Upload'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={isUploadingPhoto}
+                          onChange={handlePhotoFileChange}
+                          className="hidden"
+                        />
+                      </label>
+                      {problemPhotoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            revokePreviewObjectUrl(problemPhotoUrl);
+                            setProblemPhotoUrl('');
+                            setPhotoError(null);
+                          }}
+                          className="px-3 min-h-[38px] py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 cursor-pointer"
+                        >
+                          {t.removePhotoBtn}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {photoError && (
+                    <p className="text-xs text-rose-600 flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{photoError}</span>
+                    </p>
+                  )}
                   {problemPhotoUrl && (
+                    <div className="pt-1 flex items-center gap-3">
+                      <img
+                        src={problemPhotoUrl}
+                        alt="Aperçu du problème"
+                        className="w-16 h-16 rounded-lg object-cover border border-slate-300"
+                      />
+                      <span className="text-xs text-emerald-700 font-medium">
+                        {uiText(lang).booking.photoJointe}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* STEP 2: Preferred Date, Time Slot & Address */}
+            {wizardStep === 2 && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="booking-date"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
+                      {t.preferredDateLabel} <span className="text-rose-600">*</span>
+                    </label>
+                    <div className="relative">
+                      <Calendar className="w-4 h-4 text-slate-400 absolute top-3 start-3 pointer-events-none" />
+                      <input
+                        id="booking-date"
+                        type="date"
+                        min={todayIso}
+                        value={preferredDate}
+                        onChange={(e) => setPreferredDate(e.target.value)}
+                        className="w-full min-h-[42px] ps-9 pe-3.5 py-2 text-sm font-mono-tabular bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                      />
+                    </div>
+                    {errors.preferredDate && (
+                      <p className="mt-1 text-xs text-rose-600">{errors.preferredDate}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        {t.preferredTimeSlotLabel} <span className="text-rose-600">*</span>
+                      </label>
+                      {isCheckingSlots && (
+                        <span className="text-[11px] text-slate-500">
+                          {uiText(lang).booking.slotCheckingAvailability}
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {slotStatuses.map(({ slot, available, reason }) => {
+                        const reasonText =
+                          reason === 'day_closed'
+                            ? uiText(lang).booking.slotDayClosed
+                            : reason === 'date_blocked'
+                            ? uiText(lang).booking.slotDateBlocked
+                            : reason === 'already_booked'
+                            ? uiText(lang).booking.slotAlreadyBooked
+                            : null;
+                        return (
+                          <button
+                            key={slot}
+                            type="button"
+                            disabled={!available}
+                            onClick={() => {
+                              if (available) setPreferredTimeSlot(slot);
+                            }}
+                            className={`px-2 py-2 min-h-[42px] text-xs font-mono-tabular font-semibold rounded-lg border transition-colors flex flex-col items-center justify-center gap-0.5 ${
+                              !available
+                                ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed line-through'
+                                : preferredTimeSlot === slot
+                                ? 'bg-emerald-700 text-white border-emerald-700 cursor-pointer'
+                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50 cursor-pointer'
+                            }`}
+                          >
+                            <span className="flex items-center gap-1">
+                              <Clock className="w-3 h-3 shrink-0" />
+                              <span>{slot.replace(' - ', '–')}</span>
+                            </span>
+                            {reasonText && (
+                              <span className="text-[10px] font-sans font-medium no-underline text-rose-600 leading-tight">
+                                {reasonText}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {!hasAnyAvailableSlot && (
+                      <p className="mt-1.5 text-xs text-rose-700 flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{uiText(lang).booking.slotNoneAvailable}</span>
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="booking-neighborhood"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    {t.neighborhoodLabel} ({t.cities[provider.location.city]}){' '}
+                    <span className="text-rose-600">*</span>
+                  </label>
+                  <div className="relative">
+                    <MapPin className="w-4 h-4 text-slate-400 absolute top-3 start-3 pointer-events-none" />
+                    <input
+                      id="booking-neighborhood"
+                      type="text"
+                      value={neighborhood}
+                      onChange={(e) => setNeighborhood(e.target.value)}
+                      placeholder={t.neighborhoodPlaceholder}
+                      className="w-full min-h-[42px] ps-9 pe-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    />
+                  </div>
+                  {errors.neighborhood && (
+                    <p className="mt-1 text-xs text-rose-600 flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{errors.neighborhood}</span>
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label
+                      htmlFor="booking-address-pin"
+                      className="block text-xs font-semibold text-slate-700"
+                    >
+                      {t.addressPinLabel} <span className="text-rose-600">*</span>
+                    </label>
                     <button
                       type="button"
-                      onClick={() => {
-                        revokePreviewObjectUrl(problemPhotoUrl);
-                        setProblemPhotoUrl('');
-                        setPhotoError(null);
-                      }}
-                      className="px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 cursor-pointer"
+                      disabled={isLocatingPin}
+                      onClick={handleInsertGpsPin}
+                      className="inline-flex items-center gap-1 text-xs text-emerald-700 font-semibold hover:underline cursor-pointer disabled:opacity-60"
                     >
-                      {t.removePhotoBtn}
+                      <Navigation className="w-3 h-3" />
+                      <span>{isLocatingPin ? t.nearMeLocating : t.useGpsPinBtn}</span>
                     </button>
+                  </div>
+                  <input
+                    id="booking-address-pin"
+                    type="text"
+                    value={addressPin}
+                    onChange={(e) => setAddressPin(e.target.value)}
+                    placeholder={t.addressPinPlaceholder}
+                    className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  />
+                  {errors.addressPin && (
+                    <p className="mt-1 text-xs text-rose-600 flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{errors.addressPin}</span>
+                    </p>
                   )}
                 </div>
               </div>
-              {photoError && (
-                <p className="text-xs text-rose-600 flex items-center gap-1">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span>{photoError}</span>
-                </p>
-              )}
-              {problemPhotoUrl && (
-                <div className="pt-1 flex items-center gap-3">
-                  <img
-                    src={problemPhotoUrl}
-                    alt="Aperçu du problème"
-                    className="w-16 h-16 rounded-lg object-cover border border-slate-300"
-                  />
-                  <span className="text-xs text-emerald-700 font-medium">
-                    {uiText(lang).booking.photoJointe}
-                  </span>
-                </div>
-              )}
-            </div>
+            )}
 
-            {/* Payment Method Selector: Cash on Completion (Live, 0% launch fee) vs CMI Online Gateway (Coming Soon) */}
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-slate-700">
-                {t.paymentMethodLabel} <span className="text-rose-600">*</span>
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('cash_on_completion')}
-                  className="p-3.5 rounded-xl border text-start transition-colors cursor-pointer flex items-start gap-3 bg-emerald-50/70 border-emerald-600 ring-1 ring-emerald-600"
-                >
-                  <Banknote className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
-                  <div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-bold text-slate-900">{t.paymentCashLabel}</span>
-                      <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800">
-                        {uiText(lang).booking.n0Frais}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-600 mt-0.5 leading-snug">
-                      {t.paymentCashDesc}
-                    </div>
+            {/* STEP 3: Recap, Contact Info, Payment & Confirm */}
+            {wizardStep === 3 && (
+              <div className="space-y-4">
+                {/* Compact Step 1 & 2 Recap with 1-Click Edit */}
+                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-slate-900">
+                      {uiText(lang).ux.wizardRecapTitle}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setWizardStep(1)}
+                      className="text-emerald-700 font-semibold hover:underline cursor-pointer"
+                    >
+                      {uiText(lang).ux.wizardEditStep}
+                    </button>
                   </div>
-                </button>
+                  <div className="text-slate-700 font-medium">{serviceType}</div>
+                  <div className="text-slate-600 tabular-nums">
+                    {preferredDate} · {preferredTimeSlot} · {neighborhood} (
+                    {t.cities[provider.location.city]})
+                  </div>
+                </div>
 
-                <div
-                  aria-disabled="true"
-                  className="p-3.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 text-start flex items-start gap-3 opacity-75 cursor-not-allowed"
-                >
-                  <CreditCard className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />
+                {/* Client Name & Moroccan Phone */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-bold text-slate-700">{t.paymentCmiLabel}</span>
-                      <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-slate-200 text-slate-700">
-                        {t.paymentCmiComingSoonBadge}
-                      </span>
+                    <label
+                      htmlFor="booking-client-name"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
+                      {t.fullNameLabel} <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      id="booking-client-name"
+                      type="text"
+                      value={clientName}
+                      onChange={(e) => setClientName(e.target.value)}
+                      placeholder={t.fullNamePlaceholder}
+                      className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    />
+                    {errors.clientName && (
+                      <p className="mt-1 text-xs text-rose-600 flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{errors.clientName}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="booking-client-phone"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
+                      {t.phoneLabel} <span className="text-rose-600">*</span>
+                    </label>
+                    <div className="relative">
+                      <Phone className="w-4 h-4 text-slate-400 absolute top-3 start-3 pointer-events-none" />
+                      <input
+                        id="booking-client-phone"
+                        type="tel"
+                        dir="ltr"
+                        value={clientPhone}
+                        onChange={(e) => setClientPhone(e.target.value)}
+                        placeholder="+212661234567"
+                        className="w-full min-h-[42px] ps-9 pe-3.5 py-2 text-sm font-mono-tabular bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                      />
                     </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                      {uiText(lang).booking.activationProchaineViaPasserelleCmiCertifiee}
+                    {errors.clientPhone && (
+                      <p className="mt-1 text-xs text-rose-600 flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{errors.clientPhone}</span>
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Payment Method Selector */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    {t.paymentMethodLabel} <span className="text-rose-600">*</span>
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMethod('cash_on_completion')}
+                      className="p-3.5 rounded-xl border text-start transition-colors cursor-pointer flex items-start gap-3 bg-emerald-50/70 border-emerald-600 ring-1 ring-emerald-600"
+                    >
+                      <Banknote className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-bold text-slate-900">
+                            {t.paymentCashLabel}
+                          </span>
+                          <span className="text-[11px] font-semibold text-emerald-700">
+                            · {uiText(lang).booking.n0Frais}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                          {t.paymentCashDesc}
+                        </div>
+                      </div>
+                    </button>
+
+                    <div
+                      aria-disabled="true"
+                      className="p-3.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 text-start flex items-start gap-3 opacity-75 cursor-not-allowed"
+                    >
+                      <CreditCard className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-bold text-slate-700">
+                            {t.paymentCmiLabel}
+                          </span>
+                          <span className="text-[11px] font-medium text-slate-500">
+                            · {t.paymentCmiComingSoonBadge}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                          {uiText(lang).booking.activationProchaineViaPasserelleCmiCertifiee}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
+            )}
 
-            {/* Transparent MAD / DH Summary */}
-            <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-1">
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-2 text-xs text-slate-700">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>{t.estimatedTotalLabel}</span>
+            {/* Persistent Compact Live Price Summary + Wizard Controls */}
+            <div className="pt-3 border-t border-slate-200 space-y-3">
+              <div className="flex items-center justify-between gap-4 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-lg">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                    <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <span>{t.estimatedTotalLabel}</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                    {catalogEstimate.pricingModel === 'fixed'
+                      ? uiText(lang).booking.catalogFixedPriceHint
+                      : catalogEstimate.pricingModel === 'quote_required'
+                      ? uiText(lang).booking.catalogQuoteVisitHint
+                      : uiText(lang).booking.catalogHourlyHint}
+                  </p>
                 </div>
-                <div className="text-base font-bold tabular-nums text-slate-900">
+                <div className="text-base font-bold tabular-nums text-slate-900 shrink-0">
                   {formatMadCurrency(estimatedMad, lang)}
                 </div>
               </div>
-              <p className="text-[11px] text-slate-500">
-                {catalogEstimate.pricingModel === 'fixed'
-                  ? uiText(lang).booking.catalogFixedPriceHint
-                  : catalogEstimate.pricingModel === 'quote_required'
-                  ? uiText(lang).booking.catalogQuoteVisitHint
-                  : uiText(lang).booking.catalogHourlyHint}
-              </p>
-            </div>
 
-            {submitError && (
-              <div
-                role="alert"
-                className="p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-start gap-2 text-xs text-rose-800"
-              >
-                <AlertCircle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
-                <span>{submitError}</span>
+              {submitError && (
+                <div
+                  role="alert"
+                  className="p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-start gap-2 text-xs text-rose-800"
+                >
+                  <AlertCircle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                  <span>{submitError}</span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-3">
+                {wizardStep === 1 ? (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 min-h-[42px] text-xs font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors cursor-pointer"
+                  >
+                    {t.closeBtn}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrors({});
+                      setWizardStep((prev) => (prev === 3 ? 2 : 1));
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 min-h-[42px] text-xs font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors cursor-pointer"
+                  >
+                    {lang === 'ar' ? (
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    ) : (
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                    )}
+                    <span>{uiText(lang).ux.wizardBackBtn}</span>
+                  </button>
+                )}
+
+                {wizardStep < 3 ? (
+                  <button
+                    type="button"
+                    onClick={handleAdvanceStep}
+                    data-testid="booking-wizard-next-btn"
+                    className="inline-flex items-center gap-1.5 px-5 min-h-[42px] text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <span>{uiText(lang).ux.wizardNextBtn}</span>
+                    {lang === 'ar' ? (
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                    ) : (
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    data-testid="booking-wizard-submit-btn"
+                    className="px-5 min-h-[42px] text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    {isSubmitting ? t.submittingRequestBtn : t.submitRequestBtn}
+                  </button>
+                )}
               </div>
-            )}
-
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 text-xs font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors cursor-pointer"
-              >
-                {t.closeBtn}
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="px-5 py-2.5 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {isSubmitting ? t.submittingRequestBtn : t.submitRequestBtn}
-              </button>
             </div>
           </form>
         )}

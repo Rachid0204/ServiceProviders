@@ -471,6 +471,43 @@ export const Navbar: React.FC = () => {
                     )}
                   </div>
 
+                  {isVerified && isDoubleAccount && (
+                    <div
+                      data-testid="workspace-mode-switcher"
+                      className="px-3 py-2.5 border-b border-slate-100 space-y-1.5"
+                    >
+                      <div className="text-[11px] font-semibold text-slate-500">
+                        {uiText(isAr).ux.workspaceModeLabel}
+                      </div>
+                      <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
+                        <Link
+                          to={ROUTE_PATHS.CUSTOMER_DASHBOARD}
+                          role="menuitem"
+                          aria-current={!isProviderRoute ? 'page' : undefined}
+                          className={`px-2 py-1.5 rounded-md text-center text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                            !isProviderRoute
+                              ? 'bg-white text-emerald-800 shadow-2xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {uiText(isAr).ux.switchToClientMode}
+                        </Link>
+                        <Link
+                          to={ROUTE_PATHS.PROVIDER_DASHBOARD}
+                          role="menuitem"
+                          aria-current={isProviderRoute ? 'page' : undefined}
+                          className={`px-2 py-1.5 rounded-md text-center text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                            isProviderRoute
+                              ? 'bg-white text-emerald-800 shadow-2xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {uiText(isAr).ux.switchToProviderMode}
+                        </Link>
+                      </div>
+                    </div>
+                  )}
+
                   {isVerified && (
                     <div className="py-1.5">
                       {isClientCapable && (
