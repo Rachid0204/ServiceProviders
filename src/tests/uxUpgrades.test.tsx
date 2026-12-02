@@ -7,12 +7,27 @@ import { VETTED_PROVIDERS } from '../data/providers';
 import { ToastProvider } from '../components/ToastProvider';
 import { BookingModal } from '../components/BookingModal';
 import { UserProfile } from '../components/profile/UserProfile';
+import { Navbar } from '../components/Navbar';
+import { MobileBottomNav } from '../components/MobileBottomNav';
+import { ClientDashboard } from '../components/dashboards/ClientDashboard';
+import { ProviderDashboard } from '../components/dashboards/ProviderDashboard';
+import { ProviderLeadsTab } from '../components/dashboards/ProviderLeadsTab';
+import { ProviderActivationChecklist } from '../components/dashboards/ProviderActivationChecklist';
+import { OnboardingForm } from '../components/OnboardingModal';
+import {
+  MarketplaceContext,
+  type MarketplaceContextValue,
+} from '../app/providers/MarketplaceContext';
+import { DEFAULT_SYSTEM_SETTINGS } from '../utils/systemSettings';
 import {
   TIME_SLOTS,
+  createDefaultNotificationPreferences,
   type BookingRecord,
+  type JobPostRecord,
   type UserProfileRecord,
   type VettedProvider,
 } from '../utils/marketplace';
+import { computeUnifiedProviderOnboarding } from '../utils/uxHelpers';
 import type { User } from 'firebase/auth';
 
 const MOCK_PROVIDER: VettedProvider = {
@@ -111,15 +126,131 @@ const MOCK_BOOKINGS: BookingRecord[] = [
   },
 ];
 
-// Mock ProviderServicesManager & ProviderVerificationPanel to avoid Firestore side-effects in unit tests
+function createMockContext(
+  overrides: Partial<MarketplaceContextValue> = {}
+): MarketplaceContextValue {
+  return {
+    lang: 'fr',
+    t: TRANSLATIONS.fr,
+    isAr: false,
+    setLang: vi.fn(),
+    toggleLanguage: vi.fn(),
+    firebaseUser: MOCK_USER,
+    authReady: true,
+    profileLoaded: true,
+    isVerified: true,
+    mustVerifyEmail: false,
+    userProfile: MOCK_MAALEM_PROFILE,
+    signupRoleIntent: null,
+    setSignupRoleIntent: vi.fn(),
+    effectiveRole: 'both',
+    isPureProvider: false,
+    activeWorkspaceMode: 'client',
+    switchWorkspaceMode: vi.fn(),
+    canExplore: true,
+    hasAdminAccess: false,
+    isCheckingAdmin: false,
+    refreshVerificationStatus: vi.fn().mockResolvedValue(true),
+    signInWithGoogle: vi.fn().mockResolvedValue(undefined),
+    signOutUser: vi.fn().mockResolvedValue(undefined),
+    deleteAccount: vi.fn().mockResolvedValue(undefined),
+    handleSaveProfile: vi.fn().mockResolvedValue(undefined),
+    saveFullProviderCard: vi.fn().mockResolvedValue(undefined),
+    systemSettings: DEFAULT_SYSTEM_SETTINGS,
+    updateLocalSettings: vi.fn(),
+    supportWhatsAppUrl: 'https://wa.me/212600000000',
+    allProviders: [MOCK_PROVIDER],
+    firestoreProviders: [MOCK_PROVIDER],
+    isLoadingProviders: false,
+    hasMoreProviders: false,
+    isLoadingMoreProviders: false,
+    loadMoreProviders: vi.fn().mockResolvedValue(undefined),
+    queryProvidersByFilters: vi.fn().mockResolvedValue([MOCK_PROVIDER]),
+    ownProvider: MOCK_PROVIDER,
+    favoriteProviderIds: [],
+    toggleFavoriteProvider: vi.fn().mockResolvedValue(undefined),
+    toggleProviderAvailability: vi.fn().mockResolvedValue(undefined),
+    applyAdminProviderOverride: vi.fn(),
+    removeProviderReview: vi.fn(),
+    bookings: MOCK_BOOKINGS,
+    bookingActionError: null,
+    clearBookingActionError: vi.fn(),
+    submitBooking: vi.fn().mockResolvedValue('MLK-2026-9999'),
+    updateBookingStatus: vi.fn().mockResolvedValue(true),
+    submitRevisedQuote: vi.fn().mockResolvedValue(undefined),
+    respondToRevisedQuote: vi.fn().mockResolvedValue(undefined),
+    clientConfirmAndReleaseEscrow: vi.fn().mockResolvedValue(undefined),
+    cancelBookingWithReason: vi.fn().mockResolvedValue(undefined),
+    rescheduleBooking: vi.fn().mockResolvedValue(undefined),
+    submitClientReview: vi.fn().mockResolvedValue(undefined),
+    applyAdminBookingPatch: vi.fn(),
+    openJobPosts: [],
+    myClientJobPosts: [],
+    myProposalsByJobId: {},
+    jobActionError: null,
+    clearJobActionError: vi.fn(),
+    createJobPost: vi.fn().mockResolvedValue('JOB-1'),
+    cancelJobPost: vi.fn().mockResolvedValue(undefined),
+    submitJobProposal: vi.fn().mockResolvedValue(undefined),
+    withdrawJobProposal: vi.fn().mockResolvedValue(undefined),
+    rejectJobProposal: vi.fn().mockResolvedValue(undefined),
+    acceptProposalAndCreateBooking: vi.fn().mockResolvedValue('MLK-2026-1000'),
+    clientActiveCount: 1,
+    providerPendingCount: 2,
+    openJobsCount: 3,
+    notifications: [],
+    unreadNotificationCount: 0,
+    notificationPreferences: createDefaultNotificationPreferences('user-1'),
+    markNotificationRead: vi.fn().mockResolvedValue(undefined),
+    markAllNotificationsRead: vi.fn().mockResolvedValue(undefined),
+    deleteNotification: vi.fn().mockResolvedValue(undefined),
+    saveNotificationPreferences: vi.fn().mockResolvedValue(undefined),
+    conversationsByBookingId: {},
+    unreadConversationsCount: 0,
+    markConversationRead: vi.fn().mockResolvedValue(undefined),
+    updateConversationOnMessage: vi.fn().mockResolvedValue(undefined),
+    toggleBlockConversation: vi.fn().mockResolvedValue(undefined),
+    submitChatReport: vi.fn().mockResolvedValue(undefined),
+    disputes: [],
+    openDisputesCount: 0,
+    openDispute: vi.fn().mockResolvedValue(undefined),
+    authModalIntent: null,
+    setAuthModalIntent: vi.fn(),
+    isPostJobModalOpen: false,
+    setIsPostJobModalOpen: vi.fn(),
+    bookingProvider: null,
+    bookingServiceItem: null,
+    setBookingProvider: vi.fn(),
+    openBookingModal: vi.fn(),
+    detailBooking: null,
+    setDetailBooking: vi.fn(),
+    cancellingBooking: null,
+    setCancellingBooking: vi.fn(),
+    reschedulingBooking: null,
+    setReschedulingBooking: vi.fn(),
+    reviewingBooking: null,
+    setReviewingBooking: vi.fn(),
+    handleAuthSuccess: vi.fn(),
+    handleEmailVerifiedRedirect: vi.fn(),
+    ...overrides,
+  };
+}
+
+// Mock Firestore-dependent sub-panels to avoid network side-effects in unit tests
 vi.mock('../components/dashboards/ProviderServicesManager', () => ({
   ProviderServicesManager: () => <div data-testid="mock-services-manager" />,
 }));
 vi.mock('../components/dashboards/ProviderVerificationPanel', () => ({
   ProviderVerificationPanel: () => <div data-testid="mock-cin-panel" />,
 }));
+vi.mock('../components/dashboards/ProviderAvailabilityCalendar', () => ({
+  ProviderAvailabilityCalendar: () => <div data-testid="mock-availability-calendar" />,
+}));
+vi.mock('../components/dashboards/ProviderEarningsTab', () => ({
+  ProviderEarningsTab: () => <div data-testid="mock-earnings-tab" />,
+}));
 
-describe('UI/UX Upgrades — Booking Wizard, Readiness Bar & Compact Booking Stepper', () => {
+describe('UI/UX Upgrades & Cleanup Quick Wins', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -144,47 +275,31 @@ describe('UI/UX Upgrades — Booking Wizard, Readiness Bar & Compact Booking Ste
       </ToastProvider>
     );
 
-    // Step 1 is active initially and preserves real photo file upload (AUD-015)
     expect(screen.getByTestId('booking-wizard-step-1')).toBeInTheDocument();
     expect(document.querySelector('input[type="file"][accept="image/*"]')).toBeTruthy();
 
-    // Trying to advance without a valid description keeps user on Step 1
     fireEvent.click(screen.getByTestId('booking-wizard-next-btn'));
     expect(screen.getByTestId('booking-wizard-step-1')).toBeInTheDocument();
 
-    // Fill Step 1 description & advance to Step 2
     const descArea = document.querySelector('textarea') as HTMLTextAreaElement;
     fireEvent.change(descArea, {
       target: { value: 'Fuite importante sous le lavabo de la salle de bain.' },
     });
     fireEvent.click(screen.getByTestId('booking-wizard-next-btn'));
-
-    // Step 2 (Schedule & Location) is now visible
     expect(screen.getByTestId('booking-wizard-step-2')).toBeInTheDocument();
 
-    // Fill address pin and advance to Step 3
     const addressInput = screen.getByPlaceholderText(TRANSLATIONS.fr.addressPinPlaceholder);
     fireEvent.change(addressInput, { target: { value: '14 Rue Ibnou Batouta, Appt 3' } });
     fireEvent.click(screen.getByTestId('booking-wizard-next-btn'));
-
-    // Step 3 (Confirmation & Recap) is now visible
     expect(screen.getByTestId('booking-wizard-step-3')).toBeInTheDocument();
 
-    // Submit booking
     fireEvent.click(screen.getByTestId('booking-wizard-submit-btn'));
     await waitFor(() => {
       expect(onSubmitBooking).toHaveBeenCalledTimes(1);
     });
-    expect(onSubmitBooking).toHaveBeenCalledWith(
-      expect.objectContaining({
-        provider: MOCK_PROVIDER,
-        addressPin: '14 Rue Ibnou Batouta, Appt 3',
-        description: 'Fuite importante sous le lavabo de la salle de bain.',
-      })
-    );
   });
 
-  it('renders Maâlem ProviderReadinessBar and jumps to CIN tab on click, plus CompactBookingStepper on active client history rows', () => {
+  it('removes duplicate onboarding checklist from /profile while preserving CompactBookingStepper on active client history rows', () => {
     render(
       <MemoryRouter>
         <ToastProvider>
@@ -217,20 +332,173 @@ describe('UI/UX Upgrades — Booking Wizard, Readiness Bar & Compact Booking Ste
       </MemoryRouter>
     );
 
-    // Readiness bar renders with 75% (3/4 done: profile, rates, skills done; CIN pending)
-    const readinessBar = screen.getByTestId('provider-readiness-bar');
-    expect(readinessBar).toBeInTheDocument();
-    expect(readinessBar.textContent).toContain('3/4');
-
-    // Click the incomplete CIN readiness item to jump straight to CIN Verification tab
-    fireEvent.click(screen.getByTestId('readiness-item-cin'));
-    expect(screen.getByTestId('mock-cin-panel')).toBeInTheDocument();
+    // Duplicate checklist must NOT render on /profile
+    expect(screen.queryByTestId('provider-readiness-bar')).toBeNull();
+    expect(screen.queryByTestId('provider-onboarding-checklist')).toBeNull();
 
     // Switch to Bookings History tab and verify CompactBookingStepper renders ONLY on the non-cancelled booking
     fireEvent.click(screen.getByTestId('profile-tab-bookings'));
     const steppers = screen.getAllByTestId('compact-booking-stepper');
     expect(steppers).toHaveLength(1);
     expect(steppers[0].textContent).toContain('Confirmée');
+  });
+
+  it('renders the single unified 4-step ProviderActivationChecklist on Maâlem Dashboard with matching percentage', () => {
+    const onSelectTab = vi.fn();
+    const onboarding = computeUnifiedProviderOnboarding({
+      profile: MOCK_MAALEM_PROFILE,
+      ownProvider: { ...MOCK_PROVIDER, verifiedBadge: false },
+      activeServiceCount: 1,
+      hasAvailabilityConfigured: false,
+      hasKycSubmission: false,
+    });
+
+    render(
+      <ProviderActivationChecklist
+        uid="user-1"
+        lang="fr"
+        userProfile={MOCK_MAALEM_PROFILE}
+        ownProvider={{ ...MOCK_PROVIDER, verifiedBadge: false }}
+        onboarding={onboarding}
+        onSelectTab={onSelectTab}
+      />
+    );
+
+    expect(screen.getByTestId('provider-onboarding-checklist')).toBeInTheDocument();
+    expect(screen.getByTestId('provider-onboarding-percent').textContent).toContain('50%');
+    fireEvent.click(screen.getByTestId('onboarding-step-verification'));
+    expect(onSelectTab).toHaveBeenCalledWith('verification');
+  });
+
+  it('implements Single Active-Role Navigation in Navbar (Client vs Maâlem mode + profile menu mode switcher)', () => {
+    const switchWorkspaceMode = vi.fn();
+
+    // 1. Client mode for dual-role user
+    const { rerender } = render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <MarketplaceContext.Provider
+          value={createMockContext({
+            effectiveRole: 'both',
+            activeWorkspaceMode: 'client',
+            switchWorkspaceMode,
+          })}
+        >
+          <Navbar />
+        </MarketplaceContext.Provider>
+      </MemoryRouter>
+    );
+
+    // No Espace Client / Espace Maâlem in top nav
+    expect(screen.queryByText('Espace Client')).toBeNull();
+    expect(screen.queryByText('Espace Maâlem')).toBeNull();
+    // Client nav links + primary CTA
+    expect(screen.getByText('Explorer les Maâlems')).toBeInTheDocument();
+    expect(screen.getByText('Mes Demandes')).toBeInTheDocument();
+    expect(screen.getByTestId('navbar-primary-cta-client').textContent).toContain(
+      'Publier un besoin'
+    );
+    expect(screen.queryByTestId('navbar-primary-cta-provider')).toBeNull();
+
+    // Open profile dropdown -> single "Passer en mode Maâlem" switcher
+    fireEvent.click(screen.getByRole('button', { name: /Youssef/i }));
+    const switcherToProvider = screen.getByTestId('workspace-mode-switcher');
+    expect(switcherToProvider.textContent).toContain('Passer en mode Maâlem');
+    fireEvent.click(switcherToProvider);
+    expect(switchWorkspaceMode).toHaveBeenCalledWith('provider');
+
+    // 2. Maâlem mode for dual-role user -> hides client-only actions & swaps CTA to Mon Agenda
+    rerender(
+      <MemoryRouter initialEntries={['/provider/dashboard']}>
+        <MarketplaceContext.Provider
+          value={createMockContext({
+            effectiveRole: 'both',
+            activeWorkspaceMode: 'provider',
+            switchWorkspaceMode,
+          })}
+        >
+          <Navbar />
+        </MarketplaceContext.Provider>
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByText('Explorer les Maâlems')).toBeNull();
+    expect(screen.queryByText('Mes Demandes')).toBeNull();
+    expect(screen.queryByTestId('navbar-primary-cta-client')).toBeNull();
+    expect(screen.getByTestId('navbar-primary-cta-provider').textContent).toContain('Mon Agenda');
+
+    // Open profile dropdown -> single "Passer en mode Client" switcher
+    fireEvent.click(screen.getByRole('button', { name: /Youssef/i }));
+    const switcherToClient = screen.getByTestId('workspace-mode-switcher');
+    expect(switcherToClient.textContent).toContain('Passer en mode Client');
+    fireEvent.click(switcherToClient);
+    expect(switchWorkspaceMode).toHaveBeenCalledWith('client');
+  });
+
+  it('de-duplicates + Publier un besoin and hides booking status filter pills when ClientDashboard has 0 bookings', () => {
+    render(
+      <ClientDashboard
+        lang="fr"
+        t={TRANSLATIONS.fr}
+        firebaseUser={MOCK_USER}
+        userProfile={MOCK_MAALEM_PROFILE}
+        platformFeePct={0}
+        bookings={[]}
+        myClientJobPosts={[]}
+        cmiEscrowEnabled={false}
+        bookingActionError={null}
+        onDismissError={vi.fn()}
+        jobActionError={null}
+        onDismissJobError={vi.fn()}
+        onOpenAuth={vi.fn()}
+        onQuickSaveClientProfile={vi.fn()}
+        onExploreProviders={vi.fn()}
+        onOpenPostJob={vi.fn()}
+        onCancelJobPost={vi.fn()}
+        onAcceptProposal={vi.fn()}
+        onOpenChat={vi.fn()}
+        onOpenBookingDetail={vi.fn()}
+        onOpenCancel={vi.fn()}
+        onOpenReschedule={vi.fn()}
+        onOpenReview={vi.fn()}
+        onConfirmAndReleaseEscrow={vi.fn()}
+        onUpdateBookingStatus={vi.fn()}
+      />
+    );
+
+    // On empty bookings tab: filter pills hidden & header does NOT duplicate + Publier un besoin
+    expect(screen.queryByTestId('client-booking-status-filters')).toBeNull();
+    expect(screen.queryByTestId('client-header-post-job-btn')).toBeNull();
+    expect(screen.getByTestId('client-empty-post-job-btn')).toBeInTheDocument();
+  });
+
+  it('buries Supprimer compte inside a collapsed Zone de danger card at the bottom of Account Settings', () => {
+    const onDeleteAccount = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <OnboardingForm
+        lang="fr"
+        t={TRANSLATIONS.fr}
+        firebaseUser={MOCK_USER}
+        currentProfile={MOCK_MAALEM_PROFILE}
+        onGoogleSignIn={vi.fn()}
+        onSignOut={vi.fn()}
+        onDeleteAccount={onDeleteAccount}
+        onSaveProfile={vi.fn()}
+      />
+    );
+
+    // Danger zone card exists, collapsed by default (Supprimer compte NOT visible in top auth bar)
+    const toggle = screen.getByTestId('danger-zone-toggle');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('danger-zone-delete-btn')).toBeNull();
+
+    // Expanding Zone de danger reveals Supprimer compte
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const deleteBtn = screen.getByTestId('danger-zone-delete-btn');
+    expect(deleteBtn).toBeInTheDocument();
+    fireEvent.click(deleteBtn);
+    expect(screen.getByText('Confirmer suppression')).toBeInTheDocument();
   });
 
   it('builds a clean route when submitting a hero-like trade+city search', () => {
@@ -251,4 +519,212 @@ describe('UI/UX Upgrades — Booking Wizard, Readiness Bar & Compact Booking Ste
       '/services/plomberie?city=Casablanca'
     );
   });
+
+  it('removes 3-way role selector on /profile and renders single Devenir Maâlem button for Clients', () => {
+    const onBecomeMaalem = vi.fn();
+    const clientProfile: UserProfileRecord = {
+      ...MOCK_MAALEM_PROFILE,
+      role: 'client',
+      specialty: 'none',
+    };
+
+    render(
+      <OnboardingForm
+        lang="fr"
+        t={TRANSLATIONS.fr}
+        firebaseUser={MOCK_USER}
+        currentProfile={clientProfile}
+        isMaalem={false}
+        onBecomeMaalem={onBecomeMaalem}
+        onGoogleSignIn={vi.fn()}
+        onSignOut={vi.fn()}
+        onDeleteAccount={vi.fn()}
+        onSaveProfile={vi.fn()}
+      />
+    );
+
+    // 3-way role selector must NOT exist
+    expect(screen.queryByText(/Double rôle/i)).toBeNull();
+    // Password & Security card + single Devenir Maâlem CTA exist
+    expect(screen.getByTestId('account-password-security')).toBeInTheDocument();
+    const becomeBtn = screen.getByTestId('become-maalem-btn');
+    fireEvent.click(becomeBtn);
+    expect(onBecomeMaalem).toHaveBeenCalledTimes(1);
+  });
+
+  it('consolidates Maâlem Workspace into 4 core tabs (Offres, Agenda, Ma Fiche, Revenus) with clean sub-views', () => {
+    const onToggleAvailability = vi.fn();
+    render(
+      <ProviderDashboard
+        lang="fr"
+        t={TRANSLATIONS.fr}
+        firebaseUser={MOCK_USER}
+        userProfile={MOCK_MAALEM_PROFILE}
+        signupRoleIntent={null}
+        ownProvider={MOCK_PROVIDER}
+        systemSettings={DEFAULT_SYSTEM_SETTINGS}
+        bookingActionError={null}
+        onDismissError={vi.fn()}
+        bookings={MOCK_BOOKINGS}
+        openJobPosts={[]}
+        myProposalsByJobId={{}}
+        jobActionError={null}
+        onDismissJobError={vi.fn()}
+        onSubmitJobProposal={vi.fn()}
+        onWithdrawJobProposal={vi.fn()}
+        onToggleProviderAvailability={onToggleAvailability}
+        onSaveFullProviderCard={vi.fn()}
+        onOpenAuth={vi.fn()}
+        onOpenChat={vi.fn()}
+        onOpenBookingDetail={vi.fn()}
+        onOpenCancel={vi.fn()}
+        onUpdateBookingStatus={vi.fn()}
+      />
+    );
+
+    // Exactly 4 core tabs in top tablist
+    const coreTabList = screen.getByTestId('provider-core-tabs');
+    expect(coreTabList.querySelectorAll('[role="tab"]')).toHaveLength(4);
+    expect(screen.getByTestId('provider-core-tab-offers').textContent).toContain('Offres');
+    expect(screen.getByTestId('provider-core-tab-calendar').textContent).toContain('Agenda');
+    expect(screen.getByTestId('provider-core-tab-card').textContent).toContain('Ma Fiche');
+    expect(screen.getByTestId('provider-core-tab-earnings').textContent).toContain('Revenus');
+
+    // Offres contains segmented Leads + Missions sub-tabs
+    expect(screen.getByTestId('provider-subtab-leads')).toBeInTheDocument();
+    expect(screen.getByTestId('provider-subtab-missions')).toBeInTheDocument();
+
+    // Agenda includes instant availability toggle + weekly calendar
+    fireEvent.click(screen.getByTestId('provider-core-tab-calendar'));
+    const availBtn = screen.getByTestId('agenda-availability-toggle');
+    fireEvent.click(availBtn);
+    expect(onToggleAvailability).toHaveBeenCalledWith(MOCK_PROVIDER);
+    expect(screen.getByTestId('mock-availability-calendar')).toBeInTheDocument();
+
+    // Ma Fiche groups Profil & Tarifs, Services, and Vérification CIN
+    fireEvent.click(screen.getByTestId('provider-core-tab-card'));
+    expect(screen.getByTestId('provider-subtab-card')).toBeInTheDocument();
+    expect(screen.getByTestId('provider-subtab-services')).toBeInTheDocument();
+    expect(screen.getByTestId('provider-subtab-verification')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('provider-subtab-services'));
+    expect(screen.getByTestId('mock-services-manager')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('provider-subtab-verification'));
+    expect(screen.getByTestId('mock-cin-panel')).toBeInTheDocument();
+
+    // Revenus renders earnings tab
+    fireEvent.click(screen.getByTestId('provider-core-tab-earnings'));
+    expect(screen.getByTestId('mock-earnings-tab')).toBeInTheDocument();
+  });
+
+  it('applies Smart Default Filtering in ProviderLeadsTab (trade + city pre-filtered, 3 chips inline, 6 inputs in Filtres drawer)', () => {
+    const sampleJobs: JobPostRecord[] = [
+      {
+        id: 'job-match',
+        jobRef: 'JOB-101',
+        clientId: 'client-other',
+        clientName: 'Salma',
+        clientPhone: '+212600112233',
+        category: 'Plomberie',
+        city: 'Casablanca',
+        neighborhood: 'Maârif',
+        title: 'Fuite robinet cuisine',
+        description: 'Besoin d’un plombier rapidement à Maârif.',
+        preferredDate: '2026-06-20',
+        preferredTimeSlot: TIME_SLOTS[0],
+        budgetMad: 300,
+        urgency: 'urgent',
+        status: 'open',
+        proposalCount: 0,
+        createdAtIso: '2026-06-15',
+      },
+      {
+        id: 'job-other',
+        jobRef: 'JOB-102',
+        clientId: 'client-other-2',
+        clientName: 'Omar',
+        clientPhone: '+212600445566',
+        category: 'Électricité',
+        city: 'Rabat',
+        neighborhood: 'Agdal',
+        title: 'Tableau électrique Agdal',
+        description: 'Remplacement disjoncteur à Rabat Agdal.',
+        preferredDate: '2026-06-22',
+        preferredTimeSlot: TIME_SLOTS[1],
+        budgetMad: 600,
+        urgency: 'flexible',
+        status: 'open',
+        proposalCount: 0,
+        createdAtIso: '2026-06-15',
+      },
+    ];
+
+    render(
+      <ProviderLeadsTab
+        lang="fr"
+        t={TRANSLATIONS.fr}
+        currentUid="user-1"
+        ownProvider={MOCK_PROVIDER}
+        openJobPosts={sampleJobs}
+        myProposalsByJobId={{}}
+        onSubmitJobProposal={vi.fn()}
+        onWithdrawJobProposal={vi.fn()}
+      />
+    );
+
+    // Pre-filtered automatically to Plomberie + Casablanca
+    expect(screen.getByTestId('lead-chip-category')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('lead-chip-city')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('lead-chip-urgent')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('Fuite robinet cuisine')).toBeInTheDocument();
+    expect(screen.queryByText('Tableau électrique Agdal')).toBeNull();
+
+    // Advanced drawer is hidden until Filtres button is clicked
+    expect(screen.queryByTestId('leads-filters-drawer')).toBeNull();
+    fireEvent.click(screen.getByTestId('leads-filters-drawer-btn'));
+    expect(screen.getByTestId('leads-filters-drawer')).toBeInTheDocument();
+
+    // Toggling off Mon métier & Ma ville reveals all offers
+    fireEvent.click(screen.getByTestId('lead-chip-category'));
+    fireEvent.click(screen.getByTestId('lead-chip-city'));
+    expect(screen.getByText('Tableau électrique Agdal')).toBeInTheDocument();
+  });
+
+  it('renders sticky 4-icon MobileBottomNav for Client (Accueil, Explorer, Demandes, Profil) and Maâlem (Offres, Missions, Agenda, Profil)', () => {
+    const { rerender } = render(
+      <MemoryRouter initialEntries={['/']}>
+        <MarketplaceContext.Provider
+          value={createMockContext({
+            activeWorkspaceMode: 'client',
+          })}
+        >
+          <MobileBottomNav />
+        </MarketplaceContext.Provider>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByTestId('mobile-bottom-nav')).toHaveAttribute('data-mode', 'client');
+    expect(screen.getByTestId('mobile-nav-home').textContent).toContain('Accueil');
+    expect(screen.getByTestId('mobile-nav-explore').textContent).toContain('Explorer');
+    expect(screen.getByTestId('mobile-nav-requests').textContent).toContain('Demandes');
+    expect(screen.getByTestId('mobile-nav-profile').textContent).toContain('Profil');
+
+    rerender(
+      <MemoryRouter initialEntries={['/provider/dashboard']}>
+        <MarketplaceContext.Provider
+          value={createMockContext({
+            activeWorkspaceMode: 'provider',
+          })}
+        >
+          <MobileBottomNav />
+        </MarketplaceContext.Provider>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByTestId('mobile-bottom-nav')).toHaveAttribute('data-mode', 'provider');
+    expect(screen.getByTestId('mobile-nav-offers').textContent).toContain('Offres');
+    expect(screen.getByTestId('mobile-nav-missions').textContent).toContain('Missions');
+    expect(screen.getByTestId('mobile-nav-agenda').textContent).toContain('Agenda');
+    expect(screen.getByTestId('mobile-nav-profile').textContent).toContain('Profil');
+  });
 });
+

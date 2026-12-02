@@ -5,6 +5,7 @@ import React, {
   useMemo,
   useCallback,
   useRef,
+  useState,
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { User } from 'firebase/auth';
@@ -19,6 +20,11 @@ import {
   type VettedProvider,
 } from '../../utils/marketplace';
 import { getDefaultDashboardForRole } from '../../utils/authHelpers';
+import {
+  WORKSPACE_MODE_STORAGE_KEY,
+  resolveActiveWorkspaceMode,
+  type ActiveWorkspaceMode,
+} from '../../utils/uxHelpers';
 import { useSystemSettings } from '../../hooks/useSystemSettings';
 import { useProviders } from '../../hooks/useProviders';
 import { useBookings } from '../../hooks/useBookings';
@@ -56,6 +62,8 @@ export interface MarketplaceContextValue {
   setSignupRoleIntent: (role: UserRole | null) => void;
   effectiveRole: UserRole | null;
   isPureProvider: boolean;
+  activeWorkspaceMode?: ActiveWorkspaceMode;
+  switchWorkspaceMode?: (mode: ActiveWorkspaceMode) => void;
   canExplore: boolean;
   hasAdminAccess: boolean;
   isCheckingAdmin: boolean;
@@ -198,6 +206,65 @@ const MarketplaceFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const modals = useModalsState();
   const { systemSettings, updateLocalSettings } = useSystemSettings(firebaseUser, authReady);
+
+  const [preferredWorkspaceMode, setPreferredWorkspaceMode] = useState<ActiveWorkspaceMode | null>(
+    () => {
+      if (typeof window === 'undefined') return null;
+      try {
+        const stored = window.localStorage.getItem(WORKSPACE_MODE_STORAGE_KEY);
+        return stored === 'client' || stored === 'provider' ? stored : null;
+      } catch {
+        return null;
+      }
+    }
+  );
+
+  const activeWorkspaceMode = useMemo(
+    () =>
+      resolveActiveWorkspaceMode({
+        effectiveRole,
+        preferredMode: preferredWorkspaceMode,
+        pathname: location.pathname,
+      }),
+    [effectiveRole, preferredWorkspaceMode, location.pathname]
+  );
+
+  useEffect(() => {
+    if (effectiveRole !== 'both') return;
+    if (location.pathname.startsWith(ROUTE_PATHS.PROVIDER_ROOT)) {
+      setPreferredWorkspaceMode('provider');
+      try {
+        window.localStorage.setItem(WORKSPACE_MODE_STORAGE_KEY, 'provider');
+      } catch {
+        // ignore storage errors
+      }
+    } else if (
+      location.pathname === ROUTE_PATHS.CUSTOMER_DASHBOARD ||
+      location.pathname === ROUTE_PATHS.CUSTOMER_REQUESTS
+    ) {
+      setPreferredWorkspaceMode('client');
+      try {
+        window.localStorage.setItem(WORKSPACE_MODE_STORAGE_KEY, 'client');
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [effectiveRole, location.pathname]);
+
+  const switchWorkspaceMode = useCallback(
+    (nextMode: ActiveWorkspaceMode) => {
+      setPreferredWorkspaceMode(nextMode);
+      try {
+        window.localStorage.setItem(WORKSPACE_MODE_STORAGE_KEY, nextMode);
+      } catch {
+        // ignore storage errors
+      }
+      navigate(
+        nextMode === 'provider' ? ROUTE_PATHS.PROVIDER_DASHBOARD : ROUTE_PATHS.CUSTOMER_DASHBOARD
+      );
+    },
+    [navigate]
+  );
 
   const {
     allProviders,
@@ -429,6 +496,8 @@ const MarketplaceFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setSignupRoleIntent,
       effectiveRole,
       isPureProvider,
+      activeWorkspaceMode,
+      switchWorkspaceMode,
       canExplore,
       hasAdminAccess,
       isCheckingAdmin,
@@ -516,6 +585,8 @@ const MarketplaceFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setSignupRoleIntent,
       effectiveRole,
       isPureProvider,
+      activeWorkspaceMode,
+      switchWorkspaceMode,
       canExplore,
       hasAdminAccess,
       isCheckingAdmin,

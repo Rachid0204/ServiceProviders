@@ -37,31 +37,22 @@ function makeBooking(overrides: Partial<BookingRecord>): BookingRecord {
   };
 }
 
-test('getAvailableProfileTabs returns role-scoped tabs for client, provider, and dual-role accounts', () => {
+test('getAvailableProfileTabs returns consolidated personal tabs for client, provider, and dual-role accounts', () => {
   assert.deepEqual(getAvailableProfileTabs('client'), ['account', 'bookings']);
-  assert.deepEqual(getAvailableProfileTabs('provider'), [
-    'account',
-    'services_rates',
-    'cin_verification',
-  ]);
-  assert.deepEqual(getAvailableProfileTabs('both'), [
-    'account',
-    'services_rates',
-    'cin_verification',
-    'bookings',
-  ]);
+  assert.deepEqual(getAvailableProfileTabs('provider'), ['account']);
+  assert.deepEqual(getAvailableProfileTabs('both'), ['account', 'bookings']);
   assert.deepEqual(getAvailableProfileTabs(null), ['account', 'bookings']);
 });
 
-test('resolveInitialProfileTab respects allowed deep-links and falls back safely for disallowed tabs', () => {
+test('resolveInitialProfileTab respects allowed deep-links and falls back safely for legacy/disallowed tabs', () => {
   const clientTabs = getAvailableProfileTabs('client');
   assert.equal(resolveInitialProfileTab('bookings', clientTabs), 'bookings');
   assert.equal(resolveInitialProfileTab('cin_verification', clientTabs), 'account');
   assert.equal(resolveInitialProfileTab('unknown_tab', clientTabs), 'account');
 
   const providerTabs = getAvailableProfileTabs('provider');
-  assert.equal(resolveInitialProfileTab('services_rates', providerTabs), 'services_rates');
-  assert.equal(resolveInitialProfileTab('cin_verification', providerTabs), 'cin_verification');
+  assert.equal(resolveInitialProfileTab('services_rates', providerTabs), 'account');
+  assert.equal(resolveInitialProfileTab('cin_verification', providerTabs), 'account');
   assert.equal(resolveInitialProfileTab('bookings', providerTabs), 'account');
 });
 

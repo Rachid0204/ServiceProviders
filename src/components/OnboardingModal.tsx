@@ -1,8 +1,7 @@
-import { uiText } from '../i18n/uiCopy';
+import { uiText, interpolateCopy } from '../i18n/uiCopy';
 import React, { useState, useEffect } from 'react';
 import {
   ShieldCheck,
-  UserCheck,
   Wrench,
   LogIn,
   LogOut,
@@ -11,11 +10,15 @@ import {
   Mail,
   Trash2,
   X,
+  ChevronDown,
+  ChevronUp,
+  KeyRound,
+  ArrowRight,
+  ArrowLeft,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
   MOROCCAN_CITIES,
-  SERVICE_CATEGORIES,
   validateUserProfileInput,
   type LanguageCode,
   type MoroccanCity,
@@ -44,6 +47,9 @@ interface OnboardingFormProps {
   t: Translations;
   firebaseUser: User | null;
   currentProfile: UserProfileRecord | null;
+  isMaalem?: boolean;
+  onBecomeMaalem?: () => void;
+  onOpenProviderWorkspace?: () => void;
   onGoogleSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onDeleteAccount?: () => Promise<void>;
@@ -67,6 +73,9 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
   t,
   firebaseUser,
   currentProfile,
+  isMaalem = false,
+  onBecomeMaalem,
+  onOpenProviderWorkspace,
   onGoogleSignIn,
   onSignOut,
   onDeleteAccount,
@@ -74,16 +83,16 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
   onClose,
   isModal = false,
 }) => {
+  const isAr = lang === 'ar';
+  const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
   const initial = getInitialOnboardingFormState(currentProfile, firebaseUser, lang);
-  const [role, setRole] = useState<UserRole>(initial.role);
+  // Every account is a Client by default; existing provider/both roles are preserved silently.
+  const preservedRole: UserRole = currentProfile?.role ?? 'client';
   const [fullName, setFullName] = useState<string>(initial.fullName);
   const [phone, setPhone] = useState<string>(initial.phone);
   const [city, setCity] = useState<MoroccanCity>(initial.city);
   const [neighborhood, setNeighborhood] = useState<string>(initial.neighborhood);
   const [languagePref, setLanguagePref] = useState<LanguageCode>(initial.languagePref);
-  const [specialty, setSpecialty] = useState<ServiceCategory | 'none'>(initial.specialty);
-  const [hourlyRateMad, setHourlyRateMad] = useState<number>(initial.hourlyRateMad);
-  const [bio, setBio] = useState<string>(initial.bio);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
@@ -92,11 +101,13 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
   const [authInfoNotice, setAuthInfoNotice] = useState<string | null>(null);
   const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
   const [isCheckingVerification, setIsCheckingVerification] = useState(false);
+  const [isSendingPasswordReset, setIsSendingPasswordReset] = useState(false);
   const [showEmailAuth, setShowEmailAuth] = useState(false);
   const [emailAuthMode, setEmailAuthMode] = useState<'signin' | 'signup' | 'reset'>('signin');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [isEmailSubmitting, setIsEmailSubmitting] = useState(false);
+  const [dangerZoneOpen, setDangerZoneOpen] = useState(false);
   const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const isUnverifiedAccount = Boolean(firebaseUser && !isVerifiedAuthUser(firebaseUser));
@@ -107,15 +118,11 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
 
   useEffect(() => {
     const next = getInitialOnboardingFormState(currentProfile, firebaseUser, lang);
-    setRole(next.role);
     setFullName(next.fullName);
     setPhone(next.phone);
     setCity(next.city);
     setNeighborhood(next.neighborhood);
     setLanguagePref(next.languagePref);
-    setSpecialty(next.specialty);
-    setHourlyRateMad(next.hourlyRateMad);
-    setBio(next.bio);
     setErrors({});
     setSaveSuccess(false);
     setVerificationNotice(null);
@@ -127,17 +134,15 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
     setSaveSuccess(false);
     setAuthError(null);
 
-    const isProviderCapable = role === 'provider' || role === 'both';
+    // Strictly validate personal account details on /profile
     const validation = validateUserProfileInput({
-      role,
+      role: 'client',
       fullName,
       phone,
       city,
       neighborhood,
       languagePref,
-      specialty: isProviderCapable ? specialty : 'none',
-      hourlyRateMad: isProviderCapable ? hourlyRateMad : undefined,
-      bio: isProviderCapable ? bio : undefined,
+      specialty: 'none',
     });
 
     if (!validation.valid) {
@@ -149,15 +154,15 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
     setIsSaving(true);
     try {
       await onSaveProfile({
-        role,
+        role: preservedRole,
         fullName: fullName.trim(),
         phone: validation.normalizedPhone,
         city,
         neighborhood: neighborhood.trim(),
         languagePref,
-        specialty: isProviderCapable ? specialty : 'none',
-        hourlyRateMad: isProviderCapable ? Number(hourlyRateMad) : 0,
-        bio: bio.trim(),
+        specialty: currentProfile?.specialty ?? 'none',
+        hourlyRateMad: currentProfile?.hourlyRateMad ?? 0,
+        bio: currentProfile?.bio ?? '',
       });
       setPhone(validation.normalizedPhone);
       setSaveSuccess(true);
@@ -165,6 +170,25 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
       setAuthError(mapProfileSaveError(err, lang));
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleSignedInPasswordReset = async () => {
+    if (!firebaseUser?.email) return;
+    setAuthError(null);
+    setAuthInfoNotice(null);
+    setIsSendingPasswordReset(true);
+    try {
+      await requestPasswordReset(firebaseUser.email);
+      setAuthInfoNotice(
+        interpolateCopy(uiText(lang).ux.passwordResetSentNotice, {
+          v0: firebaseUser.email,
+        })
+      );
+    } catch (err) {
+      setAuthError(mapFirebaseAuthError(err, lang));
+    } finally {
+      setIsSendingPasswordReset(false);
     }
   };
 
@@ -250,8 +274,12 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
     <div className="bg-white border border-slate-200 rounded-xl p-6 md:p-8 shadow-sm">
       <div className="flex items-start justify-between gap-4 pb-6 border-b border-slate-200">
         <div>
-          <h2 className="text-xl md:text-2xl font-bold text-slate-900">{t.onboardingTitle}</h2>
-          <p className="text-sm text-slate-600 mt-1 max-w-2xl">{t.onboardingSubtitle}</p>
+          <h2 className="text-xl md:text-2xl font-bold text-slate-900">
+            {firebaseUser ? uiText(lang).ux.accountSettingsTitle : t.onboardingTitle}
+          </h2>
+          <p className="text-sm text-slate-600 mt-1 max-w-2xl">
+            {firebaseUser ? uiText(lang).ux.accountSettingsSubtitle : t.onboardingSubtitle}
+          </p>
         </div>
         {isModal && onClose && (
           <button
@@ -288,28 +316,16 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {firebaseUser ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void handleSignOutClick();
-                  }}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  <LogOut className="w-4 h-4" />
-                  <span>{t.signOutBtn}</span>
-                </button>
-                {onDeleteAccount && (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteAccount((v) => !v)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-700 bg-white border border-rose-200 rounded-lg hover:bg-rose-50 transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>{uiText(lang).publicUi.supprimerCompte}</span>
-                  </button>
-                )}
-              </>
+              <button
+                type="button"
+                onClick={() => {
+                  void handleSignOutClick();
+                }}
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>{t.signOutBtn}</span>
+              </button>
             ) : (
               <>
                 <button
@@ -332,36 +348,6 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
             )}
           </div>
         </div>
-
-        {/* Two-step Self-Service Account Deletion Confirmation */}
-        {firebaseUser && confirmDeleteAccount && onDeleteAccount && (
-          <div className="pt-3 border-t border-rose-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-rose-900 bg-rose-50/70 p-3 rounded-lg">
-            <p className="leading-snug">
-              {uiText(lang).publicUi.confirmerLaSuppressionDefinitiveDeVotre}
-            </p>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteAccount(false)}
-                className="px-3 py-1.5 font-medium bg-white border border-slate-300 text-slate-700 rounded-md hover:bg-slate-100 cursor-pointer"
-              >
-                {uiText(lang).common.annuler}
-              </button>
-              <button
-                type="button"
-                disabled={isDeletingAccount}
-                onClick={() => {
-                  void handleConfirmAccountDelete();
-                }}
-                className="px-3 py-1.5 font-semibold bg-rose-700 text-white rounded-md hover:bg-rose-800 disabled:opacity-60 cursor-pointer"
-              >
-                {isDeletingAccount
-                  ? uiText(lang).publicUi.suppression
-                  : uiText(lang).publicUi.confirmerSuppression}
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Collapsible Email/Password Sign-In, Sign-Up & Password Reset Panel */}
         {!firebaseUser && showEmailAuth && (
@@ -525,82 +511,7 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
       )}
 
       <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-6">
-        {/* Dual-Role Selector */}
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-2">
-            {uiText(lang).publicUi.votreProfilSurLaPlateforme}
-          </label>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <button
-              type="button"
-              onClick={() => setRole('client')}
-              aria-pressed={role === 'client'}
-              className={`text-start p-4 rounded-xl border transition-all flex items-start gap-3.5 cursor-pointer ${
-                role === 'client'
-                  ? 'border-emerald-600 bg-emerald-50/50 text-slate-900'
-                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-              }`}
-            >
-              <UserCheck
-                className={`w-5 h-5 shrink-0 mt-0.5 ${
-                  role === 'client' ? 'text-emerald-700' : 'text-slate-400'
-                }`}
-              />
-              <div>
-                <div className="text-sm font-semibold">{t.roleClientLabel}</div>
-                <div className="text-xs text-slate-600 mt-1">{t.roleClientDesc}</div>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setRole('provider')}
-              aria-pressed={role === 'provider'}
-              className={`text-start p-4 rounded-xl border transition-all flex items-start gap-3.5 cursor-pointer ${
-                role === 'provider'
-                  ? 'border-amber-600 bg-amber-50/40 text-slate-900'
-                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-              }`}
-            >
-              <Wrench
-                className={`w-5 h-5 shrink-0 mt-0.5 ${
-                  role === 'provider' ? 'text-amber-700' : 'text-slate-400'
-                }`}
-              />
-              <div>
-                <div className="text-sm font-semibold">{t.roleProviderLabel}</div>
-                <div className="text-xs text-slate-600 mt-1">{t.roleProviderDesc}</div>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setRole('both')}
-              aria-pressed={role === 'both'}
-              className={`text-start p-4 rounded-xl border transition-all flex items-start gap-3.5 cursor-pointer ${
-                role === 'both'
-                  ? 'border-blue-600 bg-blue-50/40 text-slate-900'
-                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-              }`}
-            >
-              <ShieldCheck
-                className={`w-5 h-5 shrink-0 mt-0.5 ${
-                  role === 'both' ? 'text-blue-700' : 'text-slate-400'
-                }`}
-              />
-              <div>
-                <div className="text-sm font-semibold">
-                  {uiText(lang).publicUi.clientMaalemDoubleRole}
-                </div>
-                <div className="text-xs text-slate-600 mt-1">
-                  {uiText(lang).publicUi.reservezDesInterventionsEtProposezVos}
-                </div>
-              </div>
-            </button>
-          </div>
-        </div>
-
-        {/* Core Firestore users/{uid} fields */}
+        {/* Personal Account Details (name, +212 phone, city/neighborhood, language) */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div>
             <label
@@ -730,72 +641,6 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
           </div>
         </div>
 
-        {/* Provider-Specific Fields */}
-        {(role === 'provider' || role === 'both') && (
-          <div className="pt-4 border-t border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div>
-              <label
-                htmlFor="onboarding-specialty"
-                className="block text-xs font-semibold text-slate-700 mb-1.5"
-              >
-                {t.specialtyLabel}
-              </label>
-              <select
-                id="onboarding-specialty"
-                value={specialty === 'none' ? 'Plomberie' : specialty}
-                onChange={(e) => setSpecialty(e.target.value as ServiceCategory)}
-                className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-              >
-                {SERVICE_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {t.categories[cat]}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="onboarding-rate"
-                className="block text-xs font-semibold text-slate-700 mb-1.5"
-              >
-                {t.hourlyRateInputLabel}
-              </label>
-              <input
-                id="onboarding-rate"
-                type="number"
-                min={50}
-                max={50000}
-                step={10}
-                value={hourlyRateMad}
-                onChange={(e) => setHourlyRateMad(Number(e.target.value))}
-                className="w-full px-3.5 py-2.5 text-sm font-mono-tabular bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-              />
-              {errors.hourlyRateMad && (
-                <p className="mt-1 text-xs text-rose-600">{errors.hourlyRateMad}</p>
-              )}
-            </div>
-
-            <div className="md:col-span-2">
-              <label
-                htmlFor="onboarding-bio"
-                className="block text-xs font-semibold text-slate-700 mb-1.5"
-              >
-                {t.bioLabel}
-              </label>
-              <textarea
-                id="onboarding-bio"
-                rows={3}
-                value={bio}
-                onChange={(e) => setBio(e.target.value)}
-                placeholder={t.bioPlaceholder}
-                className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-              />
-              {errors.bio && <p className="mt-1 text-xs text-rose-600">{errors.bio}</p>}
-            </div>
-          </div>
-        )}
-
         {saveSuccess && (
           <div
             role="status"
@@ -811,7 +656,7 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 text-xs font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors"
+              className="min-h-[44px] px-4 py-2.5 text-xs font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors cursor-pointer"
             >
               {t.closeBtn}
             </button>
@@ -819,12 +664,181 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
           <button
             type="submit"
             disabled={isSaving}
-            className="px-5 py-2.5 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 disabled:opacity-60 transition-colors whitespace-nowrap"
+            className="min-h-[44px] px-5 py-2.5 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
           >
             {isSaving ? t.savingProfileBtn : t.saveProfileBtn}
           </button>
         </div>
       </form>
+
+      {/* Password & Security Card */}
+      {firebaseUser?.email && (
+        <section
+          data-testid="account-password-security"
+          className="mt-6 p-4 sm:p-5 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3">
+            <KeyRound className="w-5 h-5 text-slate-600 shrink-0 mt-0.5" />
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                {uiText(lang).ux.passwordSecurityTitle}
+              </h3>
+              <p className="text-xs text-slate-600 mt-0.5">
+                {uiText(lang).ux.passwordSecurityDesc}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={isSendingPasswordReset}
+            data-testid="password-reset-btn"
+            onClick={() => {
+              void handleSignedInPasswordReset();
+            }}
+            className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {uiText(lang).ux.sendPasswordResetBtn}
+          </button>
+        </section>
+      )}
+
+      {/* Single "Devenir Maâlem" Onboarding CTA (or quick link to active Maâlem Workspace) */}
+      {firebaseUser && !isMaalem && onBecomeMaalem && (
+        <section
+          data-testid="become-maalem-cta-card"
+          className="mt-5 p-4 sm:p-5 bg-emerald-50/60 border border-emerald-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3">
+            <Wrench className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                {uiText(lang).ux.becomeMaalemCardTitle}
+              </h3>
+              <p className="text-xs text-slate-700 mt-0.5">
+                {uiText(lang).ux.becomeMaalemCardDesc}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            data-testid="become-maalem-btn"
+            onClick={onBecomeMaalem}
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <span>{uiText(lang).ux.becomeMaalemBtn}</span>
+            <ArrowIcon className="w-3.5 h-3.5" />
+          </button>
+        </section>
+      )}
+
+      {firebaseUser && isMaalem && onOpenProviderWorkspace && (
+        <section
+          data-testid="manage-maalem-workspace-card"
+          className="mt-5 p-4 sm:p-5 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3">
+            <Wrench className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                {uiText(lang).ux.manageMaalemWorkspaceTitle}
+              </h3>
+              <p className="text-xs text-slate-600 mt-0.5">
+                {uiText(lang).ux.manageMaalemWorkspaceDesc}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            data-testid="open-maalem-workspace-btn"
+            onClick={onOpenProviderWorkspace}
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 text-xs font-semibold text-emerald-800 bg-white border border-emerald-300 hover:bg-emerald-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <span>{uiText(lang).ux.openMaalemWorkspaceBtn}</span>
+            <ArrowIcon className="w-3.5 h-3.5" />
+          </button>
+        </section>
+      )}
+
+      {/* Collapsed Danger Zone at the very bottom of Account Settings */}
+      {firebaseUser && onDeleteAccount && (
+        <section
+          data-testid="account-danger-zone"
+          className="border border-rose-200/80 rounded-xl bg-white overflow-hidden"
+        >
+          <button
+            type="button"
+            data-testid="danger-zone-toggle"
+            aria-expanded={dangerZoneOpen}
+            onClick={() => {
+              setDangerZoneOpen((prev) => {
+                if (prev) setConfirmDeleteAccount(false);
+                return !prev;
+              });
+            }}
+            className="w-full min-h-[44px] px-4 py-3 flex items-center justify-between gap-3 text-start hover:bg-rose-50/40 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-2 text-xs font-semibold text-rose-800">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{uiText(lang).ux.dangerZoneTitle}</span>
+            </div>
+            {dangerZoneOpen ? (
+              <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+            )}
+          </button>
+
+          {dangerZoneOpen && (
+            <div className="px-4 pb-4 pt-3 border-t border-rose-100 space-y-3 bg-rose-50/30">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <p className="text-xs text-slate-700 leading-relaxed">
+                  {uiText(lang).ux.dangerZoneHint}
+                </p>
+                {!confirmDeleteAccount && (
+                  <button
+                    type="button"
+                    data-testid="danger-zone-delete-btn"
+                    onClick={() => setConfirmDeleteAccount(true)}
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold text-rose-700 bg-white border border-rose-300 rounded-lg hover:bg-rose-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{uiText(lang).publicUi.supprimerCompte}</span>
+                  </button>
+                )}
+              </div>
+
+              {confirmDeleteAccount && (
+                <div className="pt-3 border-t border-rose-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-rose-900 bg-rose-50 p-3 rounded-lg">
+                  <p className="leading-snug">
+                    {uiText(lang).publicUi.confirmerLaSuppressionDefinitiveDeVotre}
+                  </p>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteAccount(false)}
+                      className="px-3 py-1.5 font-medium bg-white border border-slate-300 text-slate-700 rounded-md hover:bg-slate-100 cursor-pointer"
+                    >
+                      {uiText(lang).common.annuler}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isDeletingAccount}
+                      onClick={() => {
+                        void handleConfirmAccountDelete();
+                      }}
+                      className="px-3 py-1.5 font-semibold bg-rose-700 text-white rounded-md hover:bg-rose-800 disabled:opacity-60 cursor-pointer"
+                    >
+                      {isDeletingAccount
+                        ? uiText(lang).publicUi.suppression
+                        : uiText(lang).publicUi.confirmerSuppression}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 };

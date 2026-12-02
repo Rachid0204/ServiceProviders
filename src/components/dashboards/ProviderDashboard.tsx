@@ -30,6 +30,13 @@ import type { SystemSettingsRecord } from '../../utils/adminMetrics';
 import type { SaveFullProviderCardInput } from '../../hooks/useMarketplaceAuth';
 import type { SubmitProposalPayload } from '../../hooks/useJobPosts';
 import { useProviderCardStudio } from '../../hooks/useProviderCardStudio';
+import { useProviderServices } from '../../hooks/useProviderServices';
+import { useProviderAvailability } from '../../hooks/useProviderAvailability';
+import { useProviderVerification } from '../../hooks/useProviderVerification';
+import {
+  computeUnifiedProviderOnboarding,
+  resolveProviderCoreTab,
+} from '../../utils/uxHelpers';
 import { ProviderActivationChecklist } from './ProviderActivationChecklist';
 import { ProviderLeadsTab } from './ProviderLeadsTab';
 import { ProviderMissionsTab } from './ProviderMissionsTab';
@@ -132,6 +139,22 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
     onPublished: () => setUpgradingFromClient(false),
   });
 
+  const { services: providerServices } = useProviderServices(firebaseUser?.uid, lang);
+  const { schedule: providerSchedule } = useProviderAvailability(firebaseUser?.uid, lang);
+  const { kycDoc: providerKycDoc } = useProviderVerification(firebaseUser?.uid, lang);
+
+  const onboarding = useMemo(
+    () =>
+      computeUnifiedProviderOnboarding({
+        profile: userProfile,
+        ownProvider,
+        activeServiceCount: providerServices.filter((s) => s.isActive).length,
+        hasAvailabilityConfigured: Boolean(providerSchedule.updatedAtIso),
+        hasKycSubmission: Boolean(providerKycDoc),
+      }),
+    [userProfile, ownProvider, providerServices, providerSchedule.updatedAtIso, providerKycDoc]
+  );
+
   const providerBookings = useMemo(() => {
     if (!firebaseUser) return [];
     return bookings.filter((b) => b.providerId === firebaseUser.uid);
@@ -196,6 +219,8 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
       ? 'card'
       : activeTab;
 
+  const activeCoreTab = resolveProviderCoreTab(effectiveTab);
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 lg:py-9 space-y-6">
       {/* Compact Maâlem Workspace Header */}
@@ -219,7 +244,7 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
                 : uiText(isAr).provider.configurationDeVotreFicheMaalem}
             </h1>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-              {ownProvider?.verifiedBadge ? (
+              {onboarding.isCinVerified ? (
                 <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
                   <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                   <span>{t.verifiedCinLabel}</span>
@@ -228,7 +253,7 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
                 <span className="inline-flex items-center gap-1 font-semibold text-amber-800">
                   <Clock className="w-3.5 h-3.5 shrink-0" />
                   <span>
-                    {ownProvider
+                    {onboarding.verificationState === 'pending_review' || ownProvider
                       ? uiText(isAr).provider.cinEnCoursDeVerification
                       : uiText(isAr).provider.completezVotreFichePourCommencer}
                   </span>
@@ -237,8 +262,11 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
               <span aria-hidden="true" className="text-slate-300">
                 ·
               </span>
-              <span className="font-medium text-slate-600 tabular-nums">
-                {interpolateCopy(uiText(isAr).provider.ficheA, { v0: studio.completeness.percent })}
+              <span
+                data-testid="provider-header-completion-percent"
+                className="font-medium text-slate-600 tabular-nums"
+              >
+                {interpolateCopy(uiText(isAr).provider.ficheA, { v0: onboarding.percent })}
               </span>
             </div>
             <p className="text-xs text-slate-600 mt-1">
@@ -250,10 +278,8 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
                     {formatMadCurrency(ownProvider.hourlyRateMAD, lang)}/h
                   </span>
                 </>
-              ) : isAr ? (
-                'أكمل معلوماتك (الاسم، المدينة، الخبرة، والصورة) لتظهر بطاقتك للزبناء وتبدأ بتقديم العروض.'
               ) : (
-                'Renseignez votre nom, localisation, expérience et photo pour publier votre carte et répondre aux offres clients.'
+                uiText(isAr).provider.activationChecklistSubtitle
               )}
             </p>
           </div>
@@ -282,91 +308,73 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
         )}
       </div>
 
-      {/* 4-Step Maâlem Activation Checklist */}
+      {/* Unified 4-Step Maâlem Onboarding Progress Tracker */}
       <ProviderActivationChecklist
         uid={firebaseUser.uid}
         lang={lang}
+        userProfile={userProfile}
         ownProvider={ownProvider}
+        onboarding={onboarding}
         onSelectTab={(tab) => setActiveTab(tab)}
       />
 
-      {/* Maâlem Navigation Tabs */}
+      {/* Maâlem Workspace 4 Core Tabs (Offres, Agenda, Ma Fiche, Revenus) */}
       <div
         role="tablist"
         aria-label="Maâlem Dashboard Tabs"
-        className="flex items-center gap-2 overflow-x-auto no-scrollbar sm:flex-wrap border-b border-slate-200 pb-3"
+        data-testid="provider-core-tabs"
+        className="grid grid-cols-4 gap-1.5 sm:flex sm:items-center sm:gap-2 border-b border-slate-200 pb-3"
       >
         {(
           [
             {
-              id: 'jobs' as const,
+              coreId: 'offers' as const,
+              targetTab: 'jobs' as ProviderTab,
               icon: Briefcase,
               disabled: !ownProvider,
-              badge: openJobPosts.filter((j) => j.clientId !== firebaseUser.uid).length,
-              labelFr: 'Offres Clients',
-              labelAr: 'طلبات الزبناء المنشورة',
+              badge:
+                openJobPosts.filter((j) => j.clientId !== firebaseUser.uid).length +
+                metrics.pendingCount,
+              label: uiText(isAr).ux.providerTabOffers,
             },
             {
-              id: 'missions' as const,
-              icon: Clock,
-              disabled: !ownProvider,
-              badge: metrics.pendingCount,
-              labelFr: `Mes Missions (${providerBookings.length})`,
-              labelAr: `مهامي (${providerBookings.length})`,
-            },
-            {
-              id: 'card' as const,
-              icon: IdCard,
-              disabled: false,
-              badge: studio.completeness.percent < 100 ? 1 : 0,
-              labelFr: 'Ma Fiche Maâlem',
-              labelAr: 'بطاقتي المهنية',
-            },
-            {
-              id: 'services' as const,
-              icon: Wrench,
-              disabled: false,
-              badge: 0,
-              labelFr: 'Mes Services',
-              labelAr: 'خدماتي',
-            },
-            {
-              id: 'calendar' as const,
+              coreId: 'calendar' as const,
+              targetTab: 'calendar' as ProviderTab,
               icon: Calendar,
               disabled: false,
               badge: 0,
-              labelFr: 'Mon Agenda',
-              labelAr: 'جدول المواعيد',
+              label: uiText(isAr).ux.providerTabAgenda,
             },
             {
-              id: 'verification' as const,
-              icon: ShieldCheck,
+              coreId: 'card' as const,
+              targetTab: 'card' as ProviderTab,
+              icon: IdCard,
               disabled: false,
-              badge: ownProvider?.verifiedBadge ? 0 : 1,
-              labelFr: 'Vérification CIN',
-              labelAr: 'توثيق البطاقة الوطنية',
+              badge: !ownProvider || !onboarding.isCinVerified ? 1 : 0,
+              label: uiText(isAr).ux.providerTabMyCard,
             },
             {
-              id: 'earnings' as const,
+              coreId: 'earnings' as const,
+              targetTab: 'earnings' as ProviderTab,
               icon: Wallet,
               disabled: !ownProvider,
               badge: 0,
-              labelFr: 'Revenus & Retraits',
-              labelAr: 'الأرباح والسحب',
+              label: uiText(isAr).ux.providerTabEarnings,
             },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
-          const active = effectiveTab === tab.id;
+          const active = activeCoreTab === tab.coreId;
           return (
             <button
-              key={tab.id}
+              key={tab.coreId}
               type="button"
               role="tab"
+              data-testid={`provider-core-tab-${tab.coreId}`}
               disabled={tab.disabled}
               aria-selected={active}
-              onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-colors ${
+              onClick={() => setActiveTab(tab.targetTab)}
+              className={`inline-flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 min-h-[44px] px-2 sm:px-4 py-2 text-xs font-semibold rounded-lg whitespace-nowrap transition-colors ${
                 tab.disabled
                   ? 'opacity-45 cursor-not-allowed bg-slate-100 text-slate-500'
                   : active
@@ -375,20 +383,11 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
-              <span>{isAr ? tab.labelAr : tab.labelFr}</span>
-              {tab.id === 'jobs' && tab.badge > 0 && (
+              <span className="truncate">{tab.label}</span>
+              {tab.coreId === 'offers' && tab.badge > 0 && (
                 <span
-                  className={`text-[11px] font-bold tabular-nums ${
+                  className={`hidden sm:inline text-[11px] font-bold tabular-nums ${
                     active ? 'text-emerald-100' : 'text-emerald-700'
-                  }`}
-                >
-                  ({tab.badge})
-                </span>
-              )}
-              {tab.id === 'missions' && tab.badge > 0 && (
-                <span
-                  className={`text-[11px] font-bold tabular-nums ${
-                    active ? 'text-amber-200' : 'text-amber-700'
                   }`}
                 >
                   ({tab.badge})
@@ -422,71 +421,209 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
         </div>
       )}
 
-      {effectiveTab === 'jobs' && ownProvider && (
-        <ProviderLeadsTab
-          lang={lang}
-          t={t}
-          currentUid={firebaseUser.uid}
-          ownProvider={ownProvider}
-          openJobPosts={openJobPosts}
-          myProposalsByJobId={myProposalsByJobId}
-          onSubmitJobProposal={onSubmitJobProposal}
-          onWithdrawJobProposal={onWithdrawJobProposal}
-        />
+      {/* Core Tab 1: Offres (Job Leads + Active Missions segmented sub-switch) */}
+      {activeCoreTab === 'offers' && ownProvider && (
+        <div className="space-y-5">
+          <div
+            role="tablist"
+            aria-label={uiText(isAr).ux.providerTabOffers}
+            className="inline-flex items-center p-1 bg-slate-100 border border-slate-200 rounded-xl gap-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              data-testid="provider-subtab-leads"
+              aria-selected={effectiveTab === 'jobs'}
+              onClick={() => setActiveTab('jobs')}
+              className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                effectiveTab === 'jobs'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Briefcase className="w-3.5 h-3.5 text-emerald-700" />
+              <span>{uiText(isAr).ux.providerSubtabLeads}</span>
+              <span className="text-[11px] font-bold text-emerald-700 tabular-nums">
+                ({openJobPosts.filter((j) => j.clientId !== firebaseUser.uid).length})
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-testid="provider-subtab-missions"
+              aria-selected={effectiveTab === 'missions'}
+              onClick={() => setActiveTab('missions')}
+              className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                effectiveTab === 'missions'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5 text-amber-700" />
+              <span>{uiText(isAr).ux.providerSubtabMissions}</span>
+              <span className="text-[11px] font-bold text-amber-700 tabular-nums">
+                ({providerBookings.length})
+              </span>
+            </button>
+          </div>
+
+          {effectiveTab === 'jobs' && (
+            <ProviderLeadsTab
+              lang={lang}
+              t={t}
+              currentUid={firebaseUser.uid}
+              ownProvider={ownProvider}
+              openJobPosts={openJobPosts}
+              myProposalsByJobId={myProposalsByJobId}
+              onSubmitJobProposal={onSubmitJobProposal}
+              onWithdrawJobProposal={onWithdrawJobProposal}
+            />
+          )}
+
+          {effectiveTab === 'missions' && (
+            <ProviderMissionsTab
+              lang={lang}
+              t={t}
+              ownProvider={ownProvider}
+              providerBookings={providerBookings}
+              pendingCount={metrics.pendingCount}
+              activeCount={metrics.activeCount}
+              completedCount={metrics.completedCount}
+              cashCollectedDirectlyMad={metrics.cashCollectedDirectlyMad}
+              onGoToJobs={() => setActiveTab('jobs')}
+              onOpenBookingDetail={onOpenBookingDetail}
+              onOpenChat={onOpenChat}
+              onOpenCancel={onOpenCancel}
+              onUpdateBookingStatus={onUpdateBookingStatus}
+            />
+          )}
+        </div>
       )}
 
-      {effectiveTab === 'missions' && ownProvider && (
-        <ProviderMissionsTab
-          lang={lang}
-          t={t}
-          ownProvider={ownProvider}
-          providerBookings={providerBookings}
-          pendingCount={metrics.pendingCount}
-          activeCount={metrics.activeCount}
-          completedCount={metrics.completedCount}
-          cashCollectedDirectlyMad={metrics.cashCollectedDirectlyMad}
-          onGoToJobs={() => setActiveTab('jobs')}
-          onOpenBookingDetail={onOpenBookingDetail}
-          onOpenChat={onOpenChat}
-          onOpenCancel={onOpenCancel}
-          onUpdateBookingStatus={onUpdateBookingStatus}
-        />
+      {/* Core Tab 2: Agenda (Availability toggle + weekly schedule) */}
+      {activeCoreTab === 'calendar' && (
+        <div className="space-y-5">
+          {ownProvider && (
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  {uiText(isAr).ux.providerAgendaAvailabilityTitle}
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {uiText(isAr).ux.providerAgendaAvailabilityHint}
+                </p>
+              </div>
+              <button
+                type="button"
+                data-testid="agenda-availability-toggle"
+                onClick={() => onToggleProviderAvailability(ownProvider)}
+                aria-pressed={ownProvider.isAvailableNow}
+                className={`min-h-[44px] px-4 py-2 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  ownProvider.isAvailableNow
+                    ? 'bg-emerald-700 text-white border-emerald-700 hover:bg-emerald-800'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                {ownProvider.isAvailableNow ? t.availableNowText : t.busyScheduledText}
+              </button>
+            </div>
+          )}
+          <ProviderAvailabilityCalendar uid={firebaseUser.uid} lang={lang} t={t} />
+        </div>
       )}
 
-      {effectiveTab === 'card' && (
-        <ProviderCardStudioTab lang={lang} t={t} ownProvider={ownProvider} studio={studio} />
+      {/* Core Tab 3: Ma Fiche (Services, MAD pricing & profile card, and CIN verification grouped) */}
+      {activeCoreTab === 'card' && (
+        <div className="space-y-5">
+          <div
+            role="tablist"
+            aria-label={uiText(isAr).ux.providerTabMyCard}
+            className="flex flex-wrap items-center p-1 bg-slate-100 border border-slate-200 rounded-xl gap-1 w-full sm:w-fit"
+          >
+            <button
+              type="button"
+              role="tab"
+              data-testid="provider-subtab-card"
+              aria-selected={effectiveTab === 'card'}
+              onClick={() => setActiveTab('card')}
+              className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                effectiveTab === 'card'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <IdCard className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+              <span>{uiText(isAr).ux.providerSubtabProfilePricing}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-testid="provider-subtab-services"
+              aria-selected={effectiveTab === 'services'}
+              onClick={() => setActiveTab('services')}
+              className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                effectiveTab === 'services'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Wrench className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+              <span>{uiText(isAr).ux.providerSubtabServices}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-testid="provider-subtab-verification"
+              aria-selected={effectiveTab === 'verification'}
+              onClick={() => setActiveTab('verification')}
+              className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                effectiveTab === 'verification'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <ShieldCheck
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  onboarding.isCinVerified ? 'text-emerald-700' : 'text-amber-600'
+                }`}
+              />
+              <span>{uiText(isAr).ux.providerSubtabCin}</span>
+            </button>
+          </div>
+
+          {effectiveTab === 'card' && (
+            <ProviderCardStudioTab lang={lang} t={t} ownProvider={ownProvider} studio={studio} />
+          )}
+
+          {effectiveTab === 'services' && (
+            <ProviderServicesManager
+              providerId={firebaseUser.uid}
+              defaultCategory={ownProvider?.category || 'Plomberie'}
+              hasProviderProfile={Boolean(ownProvider)}
+              lang={lang}
+              t={t}
+              onGoToCardSetup={() => setActiveTab('card')}
+            />
+          )}
+
+          {effectiveTab === 'verification' && (
+            <ProviderVerificationPanel
+              uid={firebaseUser.uid}
+              isVerifiedBadge={Boolean(ownProvider?.verifiedBadge || userProfile?.verifiedBadge)}
+              lang={lang}
+            />
+          )}
+        </div>
       )}
 
-      {effectiveTab === 'earnings' && ownProvider && (
+      {/* Core Tab 4: Revenus */}
+      {activeCoreTab === 'earnings' && ownProvider && (
         <ProviderEarningsTab
           lang={lang}
           firebaseUser={firebaseUser}
           ownProvider={ownProvider}
           providerBookings={providerBookings}
           systemSettings={systemSettings}
-        />
-      )}
-
-      {effectiveTab === 'services' && (
-        <ProviderServicesManager
-          providerId={firebaseUser.uid}
-          defaultCategory={ownProvider?.category || 'Plomberie'}
-          hasProviderProfile={Boolean(ownProvider)}
-          lang={lang}
-          t={t}
-          onGoToCardSetup={() => setActiveTab('card')}
-        />
-      )}
-
-      {effectiveTab === 'calendar' && (
-        <ProviderAvailabilityCalendar uid={firebaseUser.uid} lang={lang} t={t} />
-      )}
-
-      {effectiveTab === 'verification' && (
-        <ProviderVerificationPanel
-          uid={firebaseUser.uid}
-          isVerifiedBadge={Boolean(ownProvider?.verifiedBadge || userProfile?.verifiedBadge)}
-          lang={lang}
         />
       )}
     </div>

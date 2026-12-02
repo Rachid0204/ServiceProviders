@@ -73,6 +73,7 @@ export const ProfileSettingsPage: React.FC = () => {
             : ROUTE_PATHS.HOME
         )
       }
+      onBecomeMaalem={() => navigate(ROUTE_PATHS.PROVIDER_CARD)}
       onGoToProviderWorkspace={() => navigate(ROUTE_PATHS.PROVIDER_DASHBOARD)}
       onGoToClientWorkspace={() => navigate(ROUTE_PATHS.CUSTOMER_DASHBOARD)}
       onExploreServices={() => navigate(ROUTE_PATHS.SERVICES)}

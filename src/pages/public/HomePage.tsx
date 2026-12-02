@@ -1,5 +1,5 @@
 import { uiText } from '../../i18n/uiCopy';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -7,7 +7,6 @@ import {
   ArrowRight,
   ArrowLeft,
   Navigation,
-  MessageCircle,
   CheckCircle2,
   Plus,
   Search,
@@ -20,7 +19,8 @@ import {
   type MoroccanCity,
   type ServiceCategory,
 } from '../../utils/marketplace';
-import { formatMaalemCount, getTradeShortLabel } from '../../utils/tradeMeta';
+import { getTradeShortLabel } from '../../utils/tradeMeta';
+import { getHomepageTrustMetrics } from '../../utils/uxHelpers';
 import { useMarketplace } from '../../app/providers/MarketplaceContext';
 import { ROUTE_PATHS, buildServiceCategoryPath } from '../../app/routePaths';
 import { ProviderDiscoverySection } from '../../components/ProviderDiscoverySection';
@@ -32,11 +32,8 @@ export const HomePage: React.FC = () => {
     t,
     isAr,
     firebaseUser,
-    isVerified,
     userProfile,
     allProviders,
-    isLoadingProviders,
-    supportWhatsAppUrl,
     setAuthModalIntent,
     setIsPostJobModalOpen,
   } = useMarketplace();
@@ -48,7 +45,6 @@ export const HomePage: React.FC = () => {
     lng: number;
     label: string;
   } | null>(null);
-  const [showMobileStickyBar, setShowMobileStickyBar] = useState(false);
   const [heroTrade, setHeroTrade] = useState<ServiceCategory | 'ALL'>('ALL');
   const [heroCity, setHeroCity] = useState<MoroccanCity | 'ALL'>('ALL');
 
@@ -63,16 +59,6 @@ export const HomePage: React.FC = () => {
     const qs = params.toString();
     navigate(qs ? `${basePath}?${qs}` : basePath);
   };
-
-  // Reveal mobile quick-action bar only after scrolling past the Hero CTAs
-  useEffect(() => {
-    const onScroll = () => {
-      setShowMobileStickyBar(window.scrollY > 360);
-    };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
 
   const handleToggleNearMe = () => {
     if (nearMeActive) {
@@ -247,39 +233,30 @@ export const HomePage: React.FC = () => {
             </div>
           </div>
 
-          {/* Full-Width 4-Column KPI / Trust Row */}
-          <div className="mt-8 sm:mt-10 pt-7 border-t border-slate-200 grid grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
-            <div>
-              <div className="text-lg sm:text-xl font-bold tabular-nums text-slate-900">
-                {t.trustMetric1Value}
+          {/* Full-Width 4-Column KPI / Trust Row (Evergreen cold-start value props until > 100 verified pros) */}
+          <div
+            data-testid="homepage-kpi-bar"
+            className="mt-8 sm:mt-10 pt-7 border-t border-slate-200 grid grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6"
+          >
+            {getHomepageTrustMetrics({
+              verifiedProviderCount: allProviders.filter((p) => p.verifiedBadge).length,
+              lang,
+            }).map((metric) => (
+              <div key={metric.id} data-testid={`homepage-kpi-${metric.id}`}>
+                <div
+                  className={`text-lg sm:text-xl font-bold tabular-nums ${
+                    metric.tone === 'emerald'
+                      ? 'text-emerald-700'
+                      : metric.tone === 'amber'
+                      ? 'text-amber-700'
+                      : 'text-slate-900'
+                  }`}
+                >
+                  {metric.value}
+                </div>
+                <div className="text-xs text-slate-600 mt-1">{metric.label}</div>
               </div>
-              <div className="text-xs text-slate-600 mt-1">{t.trustMetric1Label}</div>
-            </div>
-            <div>
-              <div className="text-lg sm:text-xl font-bold tabular-nums text-slate-900">
-                {isLoadingProviders && allProviders.length === 0 ? (
-                  <span
-                    aria-label={t.routeLoadingLabel}
-                    className="inline-block h-6 w-24 rounded bg-slate-200 animate-pulse align-middle"
-                  />
-                ) : (
-                  formatMaalemCount(allProviders.length, lang)
-                )}
-              </div>
-              <div className="text-xs text-slate-600 mt-1">{t.trustMetric2Label}</div>
-            </div>
-            <div>
-              <div className="text-lg sm:text-xl font-bold tabular-nums text-emerald-700">
-                {t.trustMetric3Value}
-              </div>
-              <div className="text-xs text-slate-600 mt-1">{t.trustMetric3Label}</div>
-            </div>
-            <div>
-              <div className="text-lg sm:text-xl font-bold tabular-nums text-amber-700">
-                {t.trustMetric4Value}
-              </div>
-              <div className="text-xs text-slate-600 mt-1">{t.trustMetric4Label}</div>
-            </div>
+            ))}
           </div>
         </div>
       </section>
@@ -356,52 +333,6 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
       </section>
-
-      {/* Adaptive Scroll-Aware Mobile Quick-Action Bar (only for visitors when MobileBottomNav is hidden) */}
-      {showMobileStickyBar && !(firebaseUser && isVerified) && (
-        <div
-          role="region"
-          aria-label={uiText(isAr).publicUi.actionsRapidesMobile}
-          className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-sm border-t border-slate-200 px-3 py-2 shadow-sm"
-        >
-          <div
-            className={`grid gap-2 max-w-md mx-auto ${
-              supportWhatsAppUrl ? 'grid-cols-2' : 'grid-cols-1'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                if (!nearMeActive) handleToggleNearMe();
-                document.getElementById('providers')?.scrollIntoView({ behavior: 'smooth' });
-              }}
-              className={`inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                supportWhatsAppUrl
-                  ? 'text-slate-900 bg-slate-100 border border-slate-300 active:bg-slate-200'
-                  : 'text-white bg-emerald-700 active:bg-emerald-800'
-              }`}
-            >
-              <Navigation
-                className={`w-4 h-4 shrink-0 ${
-                  supportWhatsAppUrl ? 'text-emerald-700' : 'text-white'
-                }`}
-              />
-              <span className="truncate">{t.nearMeToggle}</span>
-            </button>
-            {supportWhatsAppUrl && (
-              <a
-                href={supportWhatsAppUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] text-xs font-semibold text-white bg-emerald-700 rounded-lg active:bg-emerald-800"
-              >
-                <MessageCircle className="w-4 h-4 shrink-0" />
-                <span className="truncate">{uiText(isAr).publicUi.whatsappRapide}</span>
-              </a>
-            )}
-          </div>
-        </div>
-      )}
     </>
   );
 };

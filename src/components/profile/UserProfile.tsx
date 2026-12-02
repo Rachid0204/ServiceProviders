@@ -5,7 +5,6 @@ import {
   ShieldCheck,
   LogIn,
   User as UserIcon,
-  Wrench,
   CalendarClock,
   ExternalLink,
 } from 'lucide-react';
@@ -22,10 +21,6 @@ import type {
 import type { SaveFullProviderCardInput } from '../../hooks/useMarketplaceAuth';
 import type { Translations } from '../../i18n/translations';
 import { OnboardingForm } from '../OnboardingModal';
-import { ProviderServicesManager } from '../dashboards/ProviderServicesManager';
-import { ProviderVerificationPanel } from '../dashboards/ProviderVerificationPanel';
-import { ProviderRatesCard } from './ProviderRatesCard';
-import { ProviderReadinessBar } from './ProviderReadinessBar';
 import { ClientBookingHistorySection } from './ClientBookingHistorySection';
 import {
   computeClientBookingHistorySummary,
@@ -60,9 +55,10 @@ export interface UserProfileProps {
     hourlyRateMad: number;
     bio: string;
   }) => Promise<void>;
-  onSaveFullProviderCard: (input: SaveFullProviderCardInput) => Promise<void>;
+  onSaveFullProviderCard?: (input: SaveFullProviderCardInput) => Promise<void>;
   onOpenAuth: () => void;
   onBack: () => void;
+  onBecomeMaalem?: () => void;
   onGoToProviderWorkspace?: () => void;
   onGoToClientWorkspace?: () => void;
   onExploreServices: () => void;
@@ -90,9 +86,9 @@ export const UserProfile: React.FC<UserProfileProps> = ({
   onSignOut,
   onDeleteAccount,
   onSaveProfile,
-  onSaveFullProviderCard,
   onOpenAuth,
   onBack,
+  onBecomeMaalem,
   onGoToProviderWorkspace,
   onGoToClientWorkspace,
   onExploreServices,
@@ -106,10 +102,11 @@ export const UserProfile: React.FC<UserProfileProps> = ({
 }) => {
   const isAr = lang === 'ar';
   const copy = uiText(isAr).profile;
+  const uxCopy = uiText(isAr).ux;
   const BackIcon = isAr ? ArrowRight : ArrowLeft;
 
   const effectiveRole: UserRole = currentProfile?.role || (isPureProvider ? 'provider' : 'client');
-  const isMaalem = effectiveRole === 'provider' || effectiveRole === 'both';
+  const isMaalem = effectiveRole === 'provider' || effectiveRole === 'both' || Boolean(ownProvider);
   const isClient = effectiveRole === 'client' || effectiveRole === 'both';
 
   const availableTabs = useMemo(
@@ -189,19 +186,11 @@ export const UserProfile: React.FC<UserProfileProps> = ({
   const isCinVerified = Boolean(ownProvider?.verifiedBadge || currentProfile?.verifiedBadge);
   const cityLabel = currentProfile?.city ? t.cities[currentProfile.city] : '';
 
-  const defaultCategory: ServiceCategory =
-    ownProvider?.category ||
-    (currentProfile?.specialty && currentProfile.specialty !== 'none'
-      ? currentProfile.specialty
-      : 'Plomberie');
-
   const tabMeta: Record<
     UserProfileTabId,
     { label: string; icon: React.ComponentType<{ className?: string }>; count?: number }
   > = {
     account: { label: copy.tabCompteSecurite, icon: UserIcon },
-    services_rates: { label: copy.tabServicesTarifs, icon: Wrench },
-    cin_verification: { label: copy.tabVerificationCin, icon: ShieldCheck },
     bookings: {
       label: copy.tabHistoriqueReservations,
       icon: CalendarClock,
@@ -209,8 +198,10 @@ export const UserProfile: React.FC<UserProfileProps> = ({
     },
   };
 
+  const hasMultipleTabs = availableTabs.length > 1;
+
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
       {/* Top Breadcrumb / Back & Header */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -249,7 +240,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
           </div>
         </div>
 
-        {/* Clean Identity Header (Single elevation, zero pill clutter) */}
+        {/* Clean Personal Identity Header */}
         <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight truncate">
@@ -277,7 +268,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
                     className={
                       isCinVerified
                         ? 'inline-flex items-center gap-1 font-semibold text-emerald-700'
-                        : 'text-amber-700 font-medium'
+                        : 'inline-flex items-center gap-1 text-amber-700 font-medium'
                     }
                   >
                     <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
@@ -286,7 +277,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
                 </>
               )}
             </div>
-            <p className="text-xs text-slate-500 max-w-2xl">{copy.espaceUnifieSubtitle}</p>
+            <p className="text-xs text-slate-500 max-w-2xl">{uxCopy.accountSettingsSubtitle}</p>
           </div>
 
           {firebaseUser.email && (
@@ -297,58 +288,57 @@ export const UserProfile: React.FC<UserProfileProps> = ({
         </div>
       </div>
 
-      {isMaalem && (
-        <ProviderReadinessBar
-          lang={lang}
-          currentProfile={currentProfile}
-          ownProvider={ownProvider}
-          onSelectTab={handleSelectTab}
-        />
-      )}
-
-      {/* Main 2-Column Workspace Layout (Sidebar Tabs + Content Viewport) */}
-      <div className="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-6 items-start">
-        <div
-          role="tablist"
-          aria-label={copy.monProfilUtilisateur}
-          className="bg-white border border-slate-200 rounded-xl p-2 flex lg:flex-col gap-1 overflow-x-auto"
-        >
-          {availableTabs.map((tabId) => {
-            const meta = tabMeta[tabId];
-            const Icon = meta.icon;
-            const active = activeTab === tabId;
-            return (
-              <button
-                key={tabId}
-                id={`profile-tab-${tabId}`}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                aria-controls={`profile-panel-${tabId}`}
-                data-testid={`profile-tab-${tabId}`}
-                onClick={() => handleSelectTab(tabId)}
-                className={`flex items-center justify-between gap-2 px-3 min-h-[40px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  active
-                    ? 'bg-emerald-50 text-emerald-800'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                }`}
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span>{meta.label}</span>
-                </span>
-                {typeof meta.count === 'number' && (
-                  <span className="tabular-nums text-[11px] text-slate-500">{meta.count}</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+      {/* Consolidated Account Settings Layout */}
+      <div
+        className={
+          hasMultipleTabs
+            ? 'grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-6 items-start'
+            : 'space-y-6'
+        }
+      >
+        {hasMultipleTabs && (
+          <div
+            role="tablist"
+            aria-label={copy.monProfilUtilisateur}
+            className="bg-white border border-slate-200 rounded-xl p-2 flex lg:flex-col gap-1 overflow-x-auto"
+          >
+            {availableTabs.map((tabId) => {
+              const meta = tabMeta[tabId];
+              const Icon = meta.icon;
+              const active = activeTab === tabId;
+              return (
+                <button
+                  key={tabId}
+                  id={`profile-tab-${tabId}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-controls={`profile-panel-${tabId}`}
+                  data-testid={`profile-tab-${tabId}`}
+                  onClick={() => handleSelectTab(tabId)}
+                  className={`flex items-center justify-between gap-2 px-3 min-h-[44px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-emerald-50 text-emerald-800'
+                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{meta.label}</span>
+                  </span>
+                  {typeof meta.count === 'number' && (
+                    <span className="tabular-nums text-[11px] text-slate-500">{meta.count}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <div
           id={`profile-panel-${activeTab}`}
-          role="tabpanel"
-          aria-labelledby={`profile-tab-${activeTab}`}
+          role={hasMultipleTabs ? 'tabpanel' : undefined}
+          aria-labelledby={hasMultipleTabs ? `profile-tab-${activeTab}` : undefined}
           className="min-w-0 space-y-6"
         >
           {activeTab === 'account' && (
@@ -357,6 +347,9 @@ export const UserProfile: React.FC<UserProfileProps> = ({
               t={t}
               firebaseUser={firebaseUser}
               currentProfile={currentProfile}
+              isMaalem={isMaalem}
+              onBecomeMaalem={onBecomeMaalem ?? onGoToProviderWorkspace}
+              onOpenProviderWorkspace={onGoToProviderWorkspace}
               onGoogleSignIn={onGoogleSignIn}
               onSignOut={onSignOut}
               onDeleteAccount={onDeleteAccount}
@@ -364,70 +357,13 @@ export const UserProfile: React.FC<UserProfileProps> = ({
             />
           )}
 
-          {activeTab === 'services_rates' && isMaalem && (
-            <div className="space-y-6">
-              <ProviderRatesCard
-                lang={lang}
-                t={t}
-                currentProfile={currentProfile}
-                ownProvider={ownProvider}
-                onSaveFullProviderCard={onSaveFullProviderCard}
-              />
-
-              <section
-                aria-labelledby="profile-services-heading"
-                className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4"
-              >
-                <div className="space-y-1 pb-3 border-b border-slate-100">
-                  <h2 id="profile-services-heading" className="text-base font-bold text-slate-900">
-                    {copy.catalogueServicesTitre}
-                  </h2>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    {copy.catalogueServicesSubtitle}
-                  </p>
-                </div>
-
-                <ProviderServicesManager
-                  providerId={firebaseUser.uid}
-                  defaultCategory={defaultCategory}
-                  hasProviderProfile={Boolean(ownProvider)}
-                  lang={lang}
-                  t={t}
-                  onGoToCardSetup={() => handleSelectTab('account')}
-                />
-              </section>
-            </div>
-          )}
-
-          {activeTab === 'cin_verification' && isMaalem && (
-            <section
-              aria-labelledby="profile-cin-heading"
-              className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4"
-            >
-              <div className="space-y-1 pb-3 border-b border-slate-100">
-                <h2 id="profile-cin-heading" className="text-base font-bold text-slate-900">
-                  {copy.verificationCinTitre}
-                </h2>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  {copy.verificationCinSubtitle}
-                </p>
-              </div>
-
-              <ProviderVerificationPanel
-                uid={firebaseUser.uid}
-                isVerifiedBadge={isCinVerified}
-                lang={lang}
-              />
-            </section>
-          )}
-
           {activeTab === 'bookings' && isClient && (
             <ClientBookingHistorySection
+              lang={lang}
+              t={t}
               clientUid={firebaseUser.uid}
               bookings={bookings}
               allProviders={allProviders}
-              lang={lang}
-              t={t}
               onExploreServices={onExploreServices}
               onOpenDetail={onOpenBookingDetail}
               onOpenChat={onOpenBookingChat}

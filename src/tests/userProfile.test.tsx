@@ -209,9 +209,9 @@ describe('UserProfile component', () => {
     vi.clearAllMocks();
   });
 
-  it('allows a Maâlem to manage services, validate & save rates, and view CIN verification status', async () => {
+  it('keeps /profile strictly focused on personal Account Settings for Maâlems with quick link to Maâlem Workspace', async () => {
     const user = userEvent.setup();
-    const onSaveFullProviderCard = vi.fn().mockResolvedValue(undefined);
+    const onGoToProviderWorkspace = vi.fn();
 
     render(
       <UserProfile
@@ -234,48 +234,20 @@ describe('UserProfile component', () => {
           } as UserProfileRecord,
           ownProvider: sampleProvider,
           isPureProvider: true,
-          onSaveFullProviderCard,
+          onGoToProviderWorkspace,
         })}
       />
     );
 
-    // Pure provider sees Account, Services & Rates, and CIN Verification (not Booking History)
-    expect(screen.getByTestId('profile-tab-account')).toBeInTheDocument();
-    expect(screen.getByTestId('profile-tab-services_rates')).toBeInTheDocument();
-    expect(screen.getByTestId('profile-tab-cin_verification')).toBeInTheDocument();
+    // Duplicate provider business tabs (services_rates & cin_verification) are consolidated into /provider/dashboard
+    expect(screen.queryByTestId('profile-tab-services_rates')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('profile-tab-cin_verification')).not.toBeInTheDocument();
     expect(screen.queryByTestId('profile-tab-bookings')).not.toBeInTheDocument();
 
-    // Switch to Services & Rates tab
-    await user.click(screen.getByTestId('profile-tab-services_rates'));
-    const hourlyInput = screen.getByLabelText(/Tarif horaire/i);
-    expect(hourlyInput).toHaveValue(180);
-
-    // Trigger rate validation error when hourly rate is below 50 MAD
-    await user.clear(hourlyInput);
-    await user.type(hourlyInput, '20');
-    await user.click(screen.getByRole('button', { name: /Enregistrer mes tarifs/i }));
-    expect(screen.getByRole('alert')).toBeInTheDocument();
-    expect(onSaveFullProviderCard).not.toHaveBeenCalled();
-
-    // Enter valid rate and save
-    await user.clear(hourlyInput);
-    await user.type(hourlyInput, '240');
-    await user.click(screen.getByRole('button', { name: /Enregistrer mes tarifs/i }));
-
-    await waitFor(() => {
-      expect(onSaveFullProviderCard).toHaveBeenCalledTimes(1);
-    });
-    expect(onSaveFullProviderCard.mock.calls[0][0]).toMatchObject({
-      hourlyRateMAD: 240,
-      fixedVisitFeeMAD: 100,
-      category: 'Plomberie',
-    });
-
-    // Switch to CIN Verification tab and confirm KYC panel renders live status
-    await user.click(screen.getByTestId('profile-tab-cin_verification'));
-    expect(
-      screen.getByRole('heading', { name: /Vérification d’Identité \(CIN\)/i })
-    ).toBeInTheDocument();
+    // Personal details + Password & Security + Maâlem Workspace shortcut render cleanly
+    expect(screen.getByTestId('account-password-security')).toBeInTheDocument();
+    await user.click(screen.getByTestId('open-maalem-workspace-btn'));
+    expect(onGoToProviderWorkspace).toHaveBeenCalledTimes(1);
   });
 
   it('allows a Client to filter, search, and trigger actions on booking history', async () => {
@@ -470,29 +442,26 @@ describe('UserProfile component', () => {
     };
 
     render(
-      <MemoryRouter initialEntries={['/profile?tab=services_rates']}>
+      <MemoryRouter initialEntries={['/profile?tab=bookings']}>
         <MarketplaceContext.Provider value={ctxValue}>
           <ProfileSettingsPage />
         </MarketplaceContext.Provider>
       </MemoryRouter>
     );
 
-    // Dual role sees all 4 tabs
+    // Dual role sees strictly consolidated tabs (Account & Bookings — provider tools live in /provider/dashboard)
     expect(screen.getByTestId('profile-tab-account')).toBeInTheDocument();
-    expect(screen.getByTestId('profile-tab-services_rates')).toBeInTheDocument();
-    expect(screen.getByTestId('profile-tab-cin_verification')).toBeInTheDocument();
     expect(screen.getByTestId('profile-tab-bookings')).toBeInTheDocument();
+    expect(screen.queryByTestId('profile-tab-services_rates')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('profile-tab-cin_verification')).not.toBeInTheDocument();
 
-    // Starts directly on services_rates from ?tab=services_rates
-    expect(screen.getByTestId('profile-tab-services_rates')).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
-    expect(screen.getByRole('heading', { name: /الأسعار الأساسية والتوفر/i })).toBeInTheDocument();
-
-    // Switch to bookings tab and verify Arabic bookings view loads
-    await user.click(screen.getByTestId('profile-tab-bookings'));
+    // Starts directly on bookings from ?tab=bookings in Arabic RTL
     expect(screen.getByTestId('profile-tab-bookings')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
+
+    // Switch back to Account Settings tab and verify Arabic personal settings + workspace shortcut load
+    await user.click(screen.getByTestId('profile-tab-account'));
+    expect(screen.getByTestId('profile-tab-account')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('manage-maalem-workspace-card')).toBeInTheDocument();
   });
 });

@@ -1,10 +1,6 @@
 import type { BookingRecord, BookingStatus, UserRole } from './marketplace';
 
-export type UserProfileTabId =
-  | 'account'
-  | 'services_rates'
-  | 'cin_verification'
-  | 'bookings';
+export type UserProfileTabId = 'account' | 'bookings';
 
 export type BookingHistoryFilter = 'all' | 'active' | 'completed' | 'cancelled';
 export type BookingHistorySort = 'newest' | 'oldest' | 'amount_desc';
@@ -31,19 +27,16 @@ export interface ClientBookingHistorySummary {
 }
 
 /**
- * Returns the ordered tabs visible inside the unified UserProfile workspace
- * based on the authenticated user's active role.
+ * Returns the ordered tabs visible inside Account Settings (/profile).
+ * Maâlem services, MAD pricing, and CIN verification live exclusively inside
+ * /provider/dashboard (Ma Fiche).
  */
 export function getAvailableProfileTabs(
   role: UserRole | null | undefined
 ): UserProfileTabId[] {
   if (role === 'provider') {
-    return ['account', 'services_rates', 'cin_verification'];
+    return ['account'];
   }
-  if (role === 'both') {
-    return ['account', 'services_rates', 'cin_verification', 'bookings'];
-  }
-  // Default ('client' or onboarding before role is persisted)
   return ['account', 'bookings'];
 }
 

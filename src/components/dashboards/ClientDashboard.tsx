@@ -240,10 +240,13 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   }
 
   const showEscrowKpi = cmiEscrowEnabled || metrics.escrowHeldMad > 0;
+  const isShowingEmptyState =
+    (activeTab === 'jobs' && myClientJobPosts.length === 0) ||
+    (activeTab === 'bookings' && filteredBookings.length === 0);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 lg:py-9 space-y-7">
-      {/* Client Header + Prominent Post Job & Explore CTAs */}
+      {/* Client Header + De-duplicated Action CTAs */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
@@ -257,14 +260,17 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 self-start">
-          <button
-            type="button"
-            onClick={onOpenPostJob}
-            className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 transition-colors cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{uiText(isAr).common.publierUnBesoin}</span>
-          </button>
+          {!isShowingEmptyState && (
+            <button
+              type="button"
+              data-testid="client-header-post-job-btn"
+              onClick={onOpenPostJob}
+              className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{uiText(isAr).common.publierUnBesoin}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onExploreProviders}
@@ -438,45 +444,50 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
       {/* TAB 2: DIRECT & ASSIGNED BOOKINGS */}
       {activeTab === 'bookings' && (
         <div className="space-y-5">
-          <div className="flex flex-wrap items-center gap-2">
-            {(
-              [
-                {
-                  id: 'all',
-                  labelFr: `Toutes (${clientBookings.length})`,
-                  labelAr: `الكل (${clientBookings.length})`,
-                },
-                {
-                  id: 'active',
-                  labelFr: `Actives (${metrics.activeCount})`,
-                  labelAr: `جارية (${metrics.activeCount})`,
-                },
-                {
-                  id: 'completed',
-                  labelFr: `Terminées (${metrics.completedCount})`,
-                  labelAr: `مكتملة (${metrics.completedCount})`,
-                },
-                {
-                  id: 'cancelled',
-                  labelFr: `Annulées (${clientBookings.filter((b) => b.status === 'cancelled').length})`,
-                  labelAr: `ملغاة (${clientBookings.filter((b) => b.status === 'cancelled').length})`,
-                },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setStatusFilter(tab.id)}
-                className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                  statusFilter === tab.id
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                {isAr ? tab.labelAr : tab.labelFr}
-              </button>
-            ))}
-          </div>
+          {clientBookings.length > 0 && (
+            <div
+              data-testid="client-booking-status-filters"
+              className="flex flex-wrap items-center gap-2"
+            >
+              {(
+                [
+                  {
+                    id: 'all',
+                    labelFr: `Toutes (${clientBookings.length})`,
+                    labelAr: `الكل (${clientBookings.length})`,
+                  },
+                  {
+                    id: 'active',
+                    labelFr: `Actives (${metrics.activeCount})`,
+                    labelAr: `جارية (${metrics.activeCount})`,
+                  },
+                  {
+                    id: 'completed',
+                    labelFr: `Terminées (${metrics.completedCount})`,
+                    labelAr: `مكتملة (${metrics.completedCount})`,
+                  },
+                  {
+                    id: 'cancelled',
+                    labelFr: `Annulées (${clientBookings.filter((b) => b.status === 'cancelled').length})`,
+                    labelAr: `ملغاة (${clientBookings.filter((b) => b.status === 'cancelled').length})`,
+                  },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                    statusFilter === tab.id
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {isAr ? tab.labelAr : tab.labelFr}
+                </button>
+              ))}
+            </div>
+          )}
 
           {filteredBookings.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-4">
@@ -494,19 +505,12 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
               <div className="flex flex-wrap items-center justify-center gap-2.5">
                 <button
                   type="button"
+                  data-testid="client-empty-post-job-btn"
                   onClick={onOpenPostJob}
                   className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   <span>{uiText(isAr).client.publierUnBesoin}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onExploreProviders}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-800 bg-slate-100 rounded-lg hover:bg-slate-200 cursor-pointer"
-                >
-                  <Compass className="w-4 h-4" />
-                  <span>{uiText(isAr).common.explorerLesMaalems}</span>
                 </button>
               </div>
             </div>

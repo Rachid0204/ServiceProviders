@@ -2,8 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   computeProviderReadiness,
+  computeUnifiedProviderOnboarding,
   countAdvancedDiscoveryFilters,
+  countAdvancedProviderLeadFilters,
+  createDefaultProviderLeadFilters,
   getCompactBookingStepState,
+  getHomepageTrustMetrics,
+  resolveActiveWorkspaceMode,
+  resolveProviderCoreTab,
   validateBookingStep,
   type BookingWizardValidationInput,
 } from './uxHelpers';
@@ -94,7 +100,7 @@ test('computeProviderReadiness calculates accurate completion score and target t
   assert.equal(partial.totalCount, 4);
   assert.equal(partial.percent, 25);
   assert.equal(partial.isComplete, false);
-  assert.equal(partial.items.find((i) => i.id === 'cin')?.targetTab, 'cin_verification');
+  assert.equal(partial.items.find((i) => i.id === 'cin')?.targetTab, 'account');
 
   const completeProvider: VettedProvider = {
     id: 'p-1',
@@ -166,3 +172,191 @@ test('countAdvancedDiscoveryFilters counts only drawer-scoped active filters', (
     5
   );
 });
+
+test('resolveActiveWorkspaceMode enforces single active-role navigation rules', () => {
+  // Pure provider is always in provider mode
+  assert.equal(
+    resolveActiveWorkspaceMode({
+      effectiveRole: 'provider',
+      preferredMode: 'client',
+      pathname: '/services',
+    }),
+    'provider'
+  );
+  // Pure client is always in client mode
+  assert.equal(
+    resolveActiveWorkspaceMode({
+      effectiveRole: 'client',
+      preferredMode: 'provider',
+      pathname: '/provider/dashboard',
+    }),
+    'client'
+  );
+  // Dual-role ('both') respects route context & preferred mode
+  assert.equal(
+    resolveActiveWorkspaceMode({
+      effectiveRole: 'both',
+      preferredMode: 'client',
+      pathname: '/provider/dashboard',
+    }),
+    'provider'
+  );
+  assert.equal(
+    resolveActiveWorkspaceMode({
+      effectiveRole: 'both',
+      preferredMode: 'provider',
+      pathname: '/dashboard',
+    }),
+    'client'
+  );
+  assert.equal(
+    resolveActiveWorkspaceMode({
+      effectiveRole: 'both',
+      preferredMode: 'provider',
+      pathname: '/profile',
+    }),
+    'provider'
+  );
+  assert.equal(
+    resolveActiveWorkspaceMode({
+      effectiveRole: 'both',
+      preferredMode: null,
+      pathname: '/',
+    }),
+    'client'
+  );
+});
+
+test('getHomepageTrustMetrics uses evergreen value props under 100 verified pros and live count above 100', () => {
+  const coldStartFr = getHomepageTrustMetrics({ verifiedProviderCount: 2, lang: 'fr' });
+  assert.equal(coldStartFr.length, 4);
+  assert.equal(coldStartFr[0].value, '100% CIN Vérifiée');
+  assert.equal(coldStartFr[1].value, '12 Métiers');
+  assert.equal(coldStartFr[2].value, 'Devis Gratuit en MAD');
+  assert.equal(coldStartFr[3].value, 'Réponse < 25 min');
+
+  const boundaryFr = getHomepageTrustMetrics({ verifiedProviderCount: 100, lang: 'fr' });
+  assert.equal(boundaryFr[1].value, '12 Métiers');
+
+  const scaledFr = getHomepageTrustMetrics({ verifiedProviderCount: 145, lang: 'fr' });
+  assert.equal(scaledFr[1].value, '145+ Maâlems');
+
+  const scaledAr = getHomepageTrustMetrics({ verifiedProviderCount: 145, lang: 'ar' });
+  assert.equal(scaledAr[1].value, '+145 معلم');
+});
+
+test('computeUnifiedProviderOnboarding provides a single source of truth from 0% to 100%', () => {
+  const empty = computeUnifiedProviderOnboarding({
+    profile: null,
+    ownProvider: null,
+    activeServiceCount: 0,
+    hasAvailabilityConfigured: false,
+    hasKycSubmission: false,
+  });
+  assert.equal(empty.percent, 0);
+  assert.equal(empty.completedCount, 0);
+  assert.equal(empty.totalCount, 4);
+  assert.equal(empty.isComplete, false);
+  assert.equal(empty.verificationState, 'unverified');
+
+  const mockProvider = {
+    id: 'p-1',
+    uid: 'p-1',
+    fullNameFr: 'Hassan',
+    fullNameAr: 'حسن',
+    category: 'Plomberie',
+    hourlyRateMAD: 160,
+    fixedVisitFeeMAD: 60,
+    experienceYears: 5,
+    verifiedBadge: false,
+    cinVerified: false,
+    cinNumberMasked: '',
+    isAvailableNow: true,
+    ratingAvg: 4.8,
+    reviewCount: 4,
+    completedJobs: 10,
+    phone: '+212661112233',
+    bioFr: 'Plombier qualifié.',
+    bioAr: 'سباك مؤهل.',
+    diplomaFr: 'OFPPT',
+    diplomaAr: 'OFPPT',
+    skills: ['Plomberie'],
+    skillsAr: ['سباكة'],
+    portfolioImages: [],
+    reviews: [],
+    location: { city: 'Casablanca', quartier: 'Maarif', lat: 33.58, lng: -7.63 },
+  } as VettedProvider;
+
+  const halfway = computeUnifiedProviderOnboarding({
+    profile: null,
+    ownProvider: mockProvider,
+    activeServiceCount: 2,
+    hasAvailabilityConfigured: false,
+    hasKycSubmission: true,
+  });
+  assert.equal(halfway.completedCount, 3);
+  assert.equal(halfway.percent, 75);
+  assert.equal(halfway.isComplete, false);
+  assert.equal(halfway.isCinVerified, false);
+  assert.equal(halfway.verificationState, 'pending_review');
+
+  const done = computeUnifiedProviderOnboarding({
+    profile: null,
+    ownProvider: { ...mockProvider, verifiedBadge: true },
+    activeServiceCount: 1,
+    hasAvailabilityConfigured: true,
+    hasKycSubmission: false,
+  });
+  assert.equal(done.completedCount, 4);
+  assert.equal(done.percent, 100);
+  assert.equal(done.isComplete, true);
+  assert.equal(done.isCinVerified, true);
+  assert.equal(done.verificationState, 'verified');
+});
+
+test('resolveProviderCoreTab collapses all 7 provider workspace routes into 4 core tabs', () => {
+  assert.equal(resolveProviderCoreTab('jobs'), 'offers');
+  assert.equal(resolveProviderCoreTab('missions'), 'offers');
+  assert.equal(resolveProviderCoreTab('calendar'), 'calendar');
+  assert.equal(resolveProviderCoreTab('card'), 'card');
+  assert.equal(resolveProviderCoreTab('services'), 'card');
+  assert.equal(resolveProviderCoreTab('verification'), 'card');
+  assert.equal(resolveProviderCoreTab('earnings'), 'earnings');
+});
+
+test('createDefaultProviderLeadFilters and countAdvancedProviderLeadFilters support smart default filtering', () => {
+  const provider = {
+    category: 'Électricité' as const,
+    location: { city: 'Rabat' as const, quartier: 'Agdal', lat: 34, lng: -6.8 },
+  };
+
+  const defaults = createDefaultProviderLeadFilters(provider);
+  assert.equal(defaults.category, 'Électricité');
+  assert.equal(defaults.city, 'Rabat');
+  assert.equal(defaults.urgency, 'ALL');
+  assert.equal(countAdvancedProviderLeadFilters(defaults, provider), 0);
+
+  // Toggling Urgent 24h inline chip does not increment advanced drawer count
+  assert.equal(
+    countAdvancedProviderLeadFilters({ ...defaults, urgency: 'urgent' }, provider),
+    0
+  );
+
+  // Selecting keyword, quartier, min budget, another trade, another city, or non-urgent urgency counts in drawer badge
+  assert.equal(
+    countAdvancedProviderLeadFilters(
+      {
+        searchQuery: 'tableau',
+        category: 'Plomberie',
+        city: 'Casablanca',
+        quartier: 'Maarif',
+        urgency: 'this_week',
+        minBudgetMad: 400,
+      },
+      provider
+    ),
+    6
+  );
+});
+
+

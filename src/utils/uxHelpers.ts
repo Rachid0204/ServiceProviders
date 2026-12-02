@@ -1,14 +1,17 @@
 import {
   validateServiceRequestInput,
   type BookingStatus,
+  type JobUrgency,
   type LanguageCode,
+  type MoroccanCity,
   type PaymentMethod,
+  type ServiceCategory,
   type TimeSlot,
   type UserProfileRecord,
   type VettedProvider,
 } from './marketplace';
 import type { UserProfileTabId } from './profileLogic';
-import { uiText } from '../i18n/uiCopy';
+import { interpolateCopy, uiText } from '../i18n/uiCopy';
 
 export type BookingWizardStep = 1 | 2 | 3;
 
@@ -123,9 +126,9 @@ export function computeProviderReadiness(
 
   const items: ProviderReadinessItem[] = [
     { id: 'profile', completed: profileComplete, targetTab: 'account' },
-    { id: 'rates', completed: ratesComplete, targetTab: 'services_rates' },
-    { id: 'skills', completed: skillsComplete, targetTab: 'services_rates' },
-    { id: 'cin', completed: cinComplete, targetTab: 'cin_verification' },
+    { id: 'rates', completed: ratesComplete, targetTab: 'account' },
+    { id: 'skills', completed: skillsComplete, targetTab: 'account' },
+    { id: 'cin', completed: cinComplete, targetTab: 'account' },
   ];
 
   const completedCount = items.filter((item) => item.completed).length;
@@ -181,3 +184,223 @@ export function countAdvancedDiscoveryFilters(state: AdvancedDiscoveryFilterStat
   if (state.nearMeActive) count += 1;
   return count;
 }
+
+export type ActiveWorkspaceMode = 'client' | 'provider';
+
+export const WORKSPACE_MODE_STORAGE_KEY = 'moul_lkhedma_workspace_mode';
+
+/**
+ * Resolves the single active workspace role ('client' or 'provider') for navigation chrome
+ * following the Airbnb/Fiverr single active-mode pattern.
+ */
+export function resolveActiveWorkspaceMode(params: {
+  effectiveRole: UserProfileRecord['role'] | null | undefined;
+  preferredMode: ActiveWorkspaceMode | null;
+  pathname: string;
+}): ActiveWorkspaceMode {
+  const { effectiveRole, preferredMode, pathname } = params;
+  if (effectiveRole === 'provider') return 'provider';
+  if (effectiveRole !== 'both') return 'client';
+
+  if (pathname.startsWith('/provider')) return 'provider';
+  if (pathname === '/dashboard' || pathname === '/requests') return 'client';
+  return preferredMode ?? 'client';
+}
+
+export const COLD_START_VERIFIED_PROVIDER_THRESHOLD = 100;
+
+export interface HomepageTrustMetric {
+  id: 'cin' | 'supply' | 'pricing' | 'response';
+  value: string;
+  label: string;
+  tone: 'neutral' | 'emerald' | 'amber';
+}
+
+/**
+ * Returns evergreen value propositions for the homepage KPI bar during cold-start
+ * (<= 100 verified pros), automatically switching to the live verified Maâlem counter
+ * once verified supply exceeds 100 pros.
+ */
+export function getHomepageTrustMetrics(params: {
+  verifiedProviderCount: number;
+  lang: LanguageCode;
+}): HomepageTrustMetric[] {
+  const { verifiedProviderCount, lang } = params;
+  const isAr = lang === 'ar';
+  const ux = uiText(isAr).ux;
+
+  const hasScaleSupply = verifiedProviderCount > COLD_START_VERIFIED_PROVIDER_THRESHOLD;
+  const supplyValue = hasScaleSupply
+    ? interpolateCopy(ux.trustMetricVerifiedProsValue, { v0: verifiedProviderCount })
+    : ux.trustMetricTradesValue;
+  const supplyLabel = hasScaleSupply
+    ? ux.trustMetricVerifiedProsLabel
+    : ux.trustMetricTradesLabel;
+
+  return [
+    {
+      id: 'cin',
+      value: ux.trustMetricCinValue,
+      label: ux.trustMetricCinLabel,
+      tone: 'neutral',
+    },
+    {
+      id: 'supply',
+      value: supplyValue,
+      label: supplyLabel,
+      tone: 'neutral',
+    },
+    {
+      id: 'pricing',
+      value: ux.trustMetricQuoteValue,
+      label: ux.trustMetricQuoteLabel,
+      tone: 'emerald',
+    },
+    {
+      id: 'response',
+      value: ux.trustMetricResponseValue,
+      label: ux.trustMetricResponseLabel,
+      tone: 'amber',
+    },
+  ];
+}
+
+export type UnifiedOnboardingStepId = 'card' | 'services' | 'calendar' | 'verification';
+export type ProviderVerificationState = 'verified' | 'pending_review' | 'unverified';
+
+export interface UnifiedProviderOnboardingStep {
+  id: UnifiedOnboardingStepId;
+  done: boolean;
+}
+
+export interface UnifiedProviderOnboardingSummary {
+  steps: UnifiedProviderOnboardingStep[];
+  completedCount: number;
+  totalCount: number;
+  percent: number;
+  isComplete: boolean;
+  isCinVerified: boolean;
+  verificationState: ProviderVerificationState;
+}
+
+/**
+ * Single source of truth for Maâlem onboarding completion percentage and verification status
+ * across the entire application (Maâlem Dashboard header, 4-step checklist, and Profile header).
+ */
+export function computeUnifiedProviderOnboarding(params: {
+  profile?: UserProfileRecord | null;
+  ownProvider: VettedProvider | null;
+  activeServiceCount: number;
+  hasAvailabilityConfigured: boolean;
+  hasKycSubmission: boolean;
+}): UnifiedProviderOnboardingSummary {
+  const {
+    profile,
+    ownProvider,
+    activeServiceCount,
+    hasAvailabilityConfigured,
+    hasKycSubmission,
+  } = params;
+
+  const isCinVerified = Boolean(ownProvider?.verifiedBadge || profile?.verifiedBadge);
+  const verificationState: ProviderVerificationState = isCinVerified
+    ? 'verified'
+    : hasKycSubmission
+    ? 'pending_review'
+    : 'unverified';
+
+  const steps: UnifiedProviderOnboardingStep[] = [
+    { id: 'card', done: Boolean(ownProvider) },
+    { id: 'services', done: activeServiceCount > 0 },
+    { id: 'calendar', done: hasAvailabilityConfigured },
+    { id: 'verification', done: isCinVerified || hasKycSubmission },
+  ];
+
+  const completedCount = steps.filter((s) => s.done).length;
+  const totalCount = steps.length;
+  const percent = Math.round((completedCount / totalCount) * 100);
+
+  return {
+    steps,
+    completedCount,
+    totalCount,
+    percent,
+    isComplete: completedCount === totalCount,
+    isCinVerified,
+    verificationState,
+  };
+}
+
+export type ProviderCoreTab = 'offers' | 'calendar' | 'card' | 'earnings';
+
+export type ProviderLegacyTab =
+  | 'jobs'
+  | 'missions'
+  | 'card'
+  | 'services'
+  | 'calendar'
+  | 'verification'
+  | 'earnings';
+
+/**
+ * Maps any granular provider workspace route tab to one of the 4 consolidated core tabs:
+ * - Offres (jobs + missions)
+ * - Agenda (availability toggle + weekly schedule)
+ * - Ma Fiche (card profile/pricing + services + CIN verification)
+ * - Revenus (earnings & payouts)
+ */
+export function resolveProviderCoreTab(tab: ProviderLegacyTab): ProviderCoreTab {
+  if (tab === 'jobs' || tab === 'missions') return 'offers';
+  if (tab === 'calendar') return 'calendar';
+  if (tab === 'earnings') return 'earnings';
+  return 'card';
+}
+
+export interface ProviderLeadFilterState {
+  searchQuery: string;
+  category: ServiceCategory | 'ALL';
+  city: MoroccanCity | 'ALL';
+  quartier: string;
+  urgency: JobUrgency | 'ALL';
+  minBudgetMad: number;
+}
+
+/**
+ * Smart default filters for Maâlems: automatically pre-filters open job leads
+ * using the artisan's registered trade and city.
+ */
+export function createDefaultProviderLeadFilters(
+  ownProvider: Pick<VettedProvider, 'category' | 'location'>
+): ProviderLeadFilterState {
+  return {
+    searchQuery: '',
+    category: ownProvider.category,
+    city: ownProvider.location.city,
+    quartier: '',
+    urgency: 'ALL',
+    minBudgetMad: 0,
+  };
+}
+
+/**
+ * Counts active advanced filters stored behind the "Filtres" drawer
+ * (excluding the 3 inline quick-toggle chips: Mon métier, Ma ville, Urgent 24h).
+ */
+export function countAdvancedProviderLeadFilters(
+  filters: ProviderLeadFilterState,
+  ownProvider: Pick<VettedProvider, 'category' | 'location'>
+): number {
+  let count = 0;
+  if (filters.searchQuery.trim() !== '') count += 1;
+  if (filters.quartier.trim() !== '') count += 1;
+  if (filters.minBudgetMad > 0) count += 1;
+  // Non-default category (another trade selected via drawer)
+  if (filters.category !== 'ALL' && filters.category !== ownProvider.category) count += 1;
+  // Non-default city (another city selected via drawer)
+  if (filters.city !== 'ALL' && filters.city !== ownProvider.location.city) count += 1;
+  // Non-urgent specific urgency selected via drawer
+  if (filters.urgency === 'this_week' || filters.urgency === 'flexible') count += 1;
+  return count;
+}
+
+
