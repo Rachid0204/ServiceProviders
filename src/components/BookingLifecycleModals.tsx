@@ -16,6 +16,9 @@ import {
   RefreshCw,
   Download,
   Scale,
+  Play,
+  Loader2,
+  Info,
 } from 'lucide-react';
 import {
   TIME_SLOTS,
@@ -23,6 +26,7 @@ import {
   formatMadCurrency,
   getTodayIsoDate,
   type BookingRecord,
+  type BookingStatus,
   type LanguageCode,
   type TimeSlot,
   type UserRole,
@@ -34,6 +38,7 @@ import {
 import { downloadBookingReceipt } from '../utils/paymentsAdapter';
 import type { Translations } from '../i18n/translations';
 import { BookingTimeline } from './BookingTimeline';
+import { useToast } from './ToastProvider';
 
 interface BookingDetailModalProps {
   booking: BookingRecord;
@@ -48,6 +53,11 @@ interface BookingDetailModalProps {
   onOpenReview: (booking: BookingRecord) => void;
   onOpenDispute?: (booking: BookingRecord) => void;
   onConfirmAndReleaseEscrow: (bookingId: string) => Promise<void>;
+  onUpdateBookingStatus?: (
+    bookingId: string,
+    nextStatus: BookingStatus,
+    actorRole: UserRole
+  ) => Promise<boolean | void> | void;
   onSubmitRevisedQuote?: (bookingId: string, input: RevisedQuoteInput) => Promise<void>;
   onRespondToRevisedQuote?: (
     bookingId: string,
@@ -69,11 +79,13 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
   onOpenReview,
   onOpenDispute,
   onConfirmAndReleaseEscrow: _onConfirmAndReleaseEscrow,
+  onUpdateBookingStatus,
   onSubmitRevisedQuote,
   onRespondToRevisedQuote,
   onRebookProvider,
 }) => {
   const isAr = lang === 'ar';
+  const { showToast } = useToast();
   const [showQuoteForm, setShowQuoteForm] = useState(false);
   const [laborMadInput, setLaborMadInput] = useState<string>(
     String(booking.revisedQuote?.laborMad ?? booking.estimatedMad)
@@ -85,6 +97,8 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [quoteSuccess, setQuoteSuccess] = useState<string | null>(null);
   const [isQuoteSubmitting, setIsQuoteSubmitting] = useState(false);
+  const [isStatusUpdating, setIsStatusUpdating] = useState(false);
+  const [statusError, setStatusError] = useState<string | null>(null);
 
   const canProviderProposeQuote =
     activeRole === 'provider' &&
@@ -160,6 +174,45 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
     'cancelled',
     effectiveActor
   );
+  const canAccept =
+    Boolean(onUpdateBookingStatus) &&
+    effectiveActor === 'provider' &&
+    canTransitionBookingStatus(booking.status, 'accepted', 'provider');
+  const canStart =
+    Boolean(onUpdateBookingStatus) &&
+    effectiveActor === 'provider' &&
+    canTransitionBookingStatus(booking.status, 'in_progress', 'provider');
+  const canComplete =
+    Boolean(onUpdateBookingStatus) &&
+    canTransitionBookingStatus(booking.status, 'completed', effectiveActor);
+
+  const handleAdvanceStatus = async (nextStatus: BookingStatus) => {
+    if (!onUpdateBookingStatus || isStatusUpdating) return;
+    setStatusError(null);
+    setIsStatusUpdating(true);
+    try {
+      const result = await onUpdateBookingStatus(booking.id, nextStatus, effectiveActor);
+      if (result === false) {
+        const msg = uiText(isAr).booking.impossibleDeMettreAJourLe;
+        setStatusError(msg);
+        showToast(msg, 'error');
+        return;
+      }
+      const ux = uiText(isAr).ux;
+      if (nextStatus === 'accepted') showToast(ux.toastStatusAccepted, 'success');
+      if (nextStatus === 'in_progress') showToast(ux.toastStatusInProgress, 'success');
+      if (nextStatus === 'completed') showToast(ux.toastStatusCompleted, 'success');
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : uiText(isAr).booking.impossibleDeMettreAJourLe;
+      setStatusError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsStatusUpdating(false);
+    }
+  };
 
   return (
     <div
@@ -226,6 +279,19 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
 
         {/* Visual Request & Booking Status Timeline */}
         <BookingTimeline booking={booking} lang={lang} t={t} />
+
+        {booking.status === 'in_progress' && effectiveActor === 'client' && (
+          <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-950 flex items-start gap-2">
+            <Info className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
+            <span>{uiText(isAr).booking.clientInProgressHint}</span>
+          </div>
+        )}
+
+        {statusError && (
+          <div role="alert" className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800">
+            {statusError}
+          </div>
+        )}
 
         {booking.rescheduleNote && (
           <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-900 flex items-start gap-2">
@@ -525,6 +591,67 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {canAccept && (
+              <button
+                type="button"
+                disabled={isStatusUpdating}
+                onClick={() => {
+                  void handleAdvanceStatus('accepted');
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg cursor-pointer"
+              >
+                {isStatusUpdating ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {isStatusUpdating ? uiText(isAr).booking.updatingStatus : t.providerAcceptBtn}
+                </span>
+              </button>
+            )}
+            {canStart && (
+              <button
+                type="button"
+                disabled={isStatusUpdating}
+                onClick={() => {
+                  void handleAdvanceStatus('in_progress');
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-60 rounded-lg cursor-pointer"
+              >
+                {isStatusUpdating ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Play className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {isStatusUpdating ? uiText(isAr).booking.updatingStatus : t.providerStartJobBtn}
+                </span>
+              </button>
+            )}
+            {canComplete && (
+              <button
+                type="button"
+                disabled={isStatusUpdating}
+                onClick={() => {
+                  void handleAdvanceStatus('completed');
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg cursor-pointer"
+              >
+                {isStatusUpdating ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {isStatusUpdating
+                    ? uiText(isAr).booking.updatingStatus
+                    : effectiveActor === 'provider'
+                    ? t.providerCompleteJobBtn
+                    : uiText(isAr).booking.clientConfirmCompletionBtn}
+                </span>
+              </button>
+            )}
             {(booking.status === 'completed' || booking.status === 'reviewed') &&
               activeRole !== 'provider' &&
               onRebookProvider && (

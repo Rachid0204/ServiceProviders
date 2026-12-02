@@ -717,7 +717,7 @@ service cloud.firestore {
             incoming().reviewCount == existing().reviewCount &&
             ('lastCompletedBookingId' in incoming()) &&
             incoming().lastCompletedBookingId != existing().get('lastCompletedBookingId', '') &&
-            incoming().completedJobs == (('completedJobs' in existing()) ? existing().completedJobs : 0) + 1 &&
+            incoming().completedJobs == existing().get('completedJobs', 0) + 1 &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'completedJobs',
               'lastCompletedBookingId',
@@ -889,13 +889,16 @@ service cloud.firestore {
                   'updatedAt'
                 ])
               ) ||
-              // Action 7: Provider marks an in_progress cash_on_completion booking completed (settles to paid)
+              // Action 7: Provider or Client marks an in_progress booking completed (COD settles to paid; legacy CMI preserves paymentStatus)
               (
                 incoming().estimatedMad == existing().estimatedMad &&
-                request.auth.uid == existing().providerId &&
+                (request.auth.uid == existing().providerId || request.auth.uid == existing().clientId) &&
                 existing().status == 'in_progress' &&
                 incoming().status == 'completed' &&
-                (existing().paymentMethod == 'cash_on_completion' && incoming().paymentStatus == 'paid') &&
+                (
+                  (existing().paymentMethod == 'cash_on_completion' && incoming().paymentStatus == 'paid') ||
+                  (existing().paymentMethod == 'cmi_escrow' && incoming().paymentStatus == existing().paymentStatus)
+                ) &&
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'status',
                   'paymentStatus',

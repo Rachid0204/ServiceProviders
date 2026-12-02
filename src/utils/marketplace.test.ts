@@ -211,10 +211,13 @@ test('canTransitionBookingStatus enforces strict sequential transitions and term
   assert.equal(canTransitionBookingStatus('in_progress', 'completed', 'provider'), true);
   assert.equal(canTransitionBookingStatus('in_progress', 'completed', 'both'), true);
 
-  // Client transitions: pending/accepted -> cancelled; completed -> reviewed
+  // Client transitions: pending/accepted -> cancelled; in_progress -> completed; completed -> reviewed
   assert.equal(canTransitionBookingStatus('pending', 'cancelled', 'client'), true);
   assert.equal(canTransitionBookingStatus('accepted', 'cancelled', 'client'), true);
   assert.equal(canTransitionBookingStatus('in_progress', 'cancelled', 'client'), false);
+  assert.equal(canTransitionBookingStatus('accepted', 'completed', 'client'), false);
+  assert.equal(canTransitionBookingStatus('pending', 'completed', 'client'), false);
+  assert.equal(canTransitionBookingStatus('in_progress', 'completed', 'client'), true);
   assert.equal(canTransitionBookingStatus('completed', 'reviewed', 'client'), true);
   assert.equal(canTransitionBookingStatus('pending', 'reviewed', 'client'), false);
 

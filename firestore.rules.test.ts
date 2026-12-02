@@ -142,7 +142,7 @@ test('Architect Audit Hardening: safe asset URLs, full array validation, financi
   assert.ok(rulesContent.includes("'cmiEscrowEnabled'"));
   assert.ok(rulesContent.includes('incoming().providerId != request.auth.uid'));
   assert.ok(rulesContent.includes("incoming().paymentStatus == 'unpaid_cod'"));
-  assert.ok(rulesContent.includes("incoming().completedJobs == (('completedJobs' in existing()) ? existing().completedJobs : 0) + 1"));
+  assert.ok(rulesContent.includes("incoming().completedJobs == existing().get('completedJobs', 0) + 1"));
   assert.ok(rulesContent.includes("getAfter(/databases/$(database)/documents/bookings/$(incoming().lastCompletedBookingId)).data.status == 'completed'"));
 
   // Chat list fixed via parent booking lookup + anti-spoofing on message creation
@@ -2248,6 +2248,278 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
     otherProposalsCg.status,
     403,
     'AUD-019: Provider querying another provider proposals via collectionGroup must be rejected'
+  );
+
+  // --- Booking Lifecycle E2E: pending -> accepted -> in_progress -> completed (Provider, Client, Legacy CMI) -> reviewed ---
+  const lifecycleBookingBase = {
+    bookingRef: 'MK-LIFE01',
+    clientId: 'client1',
+    clientName: 'Salma Bennani',
+    clientPhone: '+212661234567',
+    providerId: 'prov1',
+    providerName: 'Maâlem Karim',
+    providerPhone: '+212661987654',
+    category: 'Plomberie',
+    serviceType: 'Remplacement robinet',
+    city: 'Casablanca',
+    neighborhood: 'Maârif',
+    addressPin: 'Rue 12, Maârif, Casablanca',
+    description: 'Remplacement complet du robinet mélangeur de la cuisine.',
+    preferredDate: '2026-12-05',
+    preferredTimeSlot: '09:00 - 12:00',
+    paymentMethod: 'cash_on_completion',
+    paymentStatus: 'unpaid_cod',
+    estimatedMad: 280,
+    status: 'pending',
+  };
+
+  const lifeCreate = await commitWrite({
+    token: clientToken,
+    docPath: 'bookings/bk_life_1',
+    data: lifecycleBookingBase,
+    requestTimeFields: ['createdAt', 'updatedAt'],
+    currentDocumentExists: false,
+  });
+  assert.equal(lifeCreate.status, 200, `Lifecycle create failed: ${lifeCreate.body}`);
+  const lifeCreatedIso =
+    JSON.parse(lifeCreate.body).writeResults?.[0]?.transformResults?.[0]?.timestampValue ??
+    fixedCreatedIso;
+
+  // Guard 1: Skipping pending -> completed must be rejected
+  const skipToCompleted = await commitWrite({
+    token: providerToken,
+    docPath: 'bookings/bk_life_1',
+    data: { ...lifecycleBookingBase, status: 'completed', paymentStatus: 'paid' },
+    rawTimestampFields: { createdAt: lifeCreatedIso },
+    requestTimeFields: ['updatedAt'],
+    currentDocumentExists: true,
+  });
+  assert.equal(
+    skipToCompleted.status,
+    403,
+    'Lifecycle guard: skipping directly from pending to completed must be rejected'
+  );
+
+  // Step 1 -> 2: Provider accepts (pending -> accepted)
+  const lifeAccept = await commitWrite({
+    token: providerToken,
+    docPath: 'bookings/bk_life_1',
+    data: { ...lifecycleBookingBase, status: 'accepted' },
+    rawTimestampFields: { createdAt: lifeCreatedIso },
+    requestTimeFields: ['updatedAt'],
+    currentDocumentExists: true,
+  });
+  assert.equal(lifeAccept.status, 200, `Lifecycle accept failed: ${lifeAccept.body}`);
+
+  // Step 2 -> 3: Provider starts (accepted -> in_progress)
+  const lifeStart = await commitWrite({
+    token: providerToken,
+    docPath: 'bookings/bk_life_1',
+    data: { ...lifecycleBookingBase, status: 'in_progress' },
+    rawTimestampFields: { createdAt: lifeCreatedIso },
+    requestTimeFields: ['updatedAt'],
+    currentDocumentExists: true,
+  });
+  assert.equal(lifeStart.status, 200, `Lifecycle start failed: ${lifeStart.body}`);
+
+  // Guard 2: Unauthorized third-party (prov2) cannot complete bk_life_1
+  const thirdPartyComplete = await commitWrite({
+    token: provider2Token,
+    docPath: 'bookings/bk_life_1',
+    data: { ...lifecycleBookingBase, status: 'completed', paymentStatus: 'paid' },
+    rawTimestampFields: { createdAt: lifeCreatedIso },
+    requestTimeFields: ['updatedAt'],
+    currentDocumentExists: true,
+  });
+  assert.equal(
+    thirdPartyComplete.status,
+    403,
+    'Lifecycle guard: unauthorized third-party must not be able to complete booking'
+  );
+
+  // Guard 3: Tampering with estimatedMad during completion must be rejected
+  const tamperAmountComplete = await commitWrite({
+    token: clientToken,
+    docPath: 'bookings/bk_life_1',
+    data: { ...lifecycleBookingBase, status: 'completed', paymentStatus: 'paid', estimatedMad: 999 },
+    rawTimestampFields: { createdAt: lifeCreatedIso },
+    requestTimeFields: ['updatedAt'],
+    currentDocumentExists: true,
+  });
+  assert.equal(
+    tamperAmountComplete.status,
+    403,
+    'Lifecycle guard: tampering with estimatedMad on completion must be rejected'
+  );
+
+  // Step 3 -> 4 (Provider atomic batch): in_progress -> completed + providers/prov1 completedJobs 0 -> 1
+  const lifeProviderComplete = await commitBatch({
+    token: providerToken,
+    ops: [
+      {
+        docPath: 'bookings/bk_life_1',
+        data: { ...lifecycleBookingBase, status: 'completed', paymentStatus: 'paid' },
+        rawTimestampFields: { createdAt: lifeCreatedIso },
+        requestTimeFields: ['updatedAt'],
+        currentDocumentExists: true,
+      },
+      {
+        docPath: 'providers/prov1',
+        data: {
+          uid: 'prov1',
+          fullNameFr: 'Maâlem Karim',
+          fullNameAr: 'المعلم كريم',
+          category: 'Plomberie',
+          bioFr: 'Plombier professionnel certifié à Casablanca Maârif.',
+          bioAr: 'سباك محترف ومعتمد في الدار البيضاء المعاريف.',
+          hourlyRateMAD: 150,
+          fixedVisitFeeMAD: 70,
+          experienceYears: 8,
+          skills: ['Plomberie'],
+          portfolioImages: ['/src/assets/images/service_plumbing_repair_1794980477189.jpg'],
+          ratingAvg: 5,
+          reviewCount: 0,
+          completedJobs: 1,
+          lastCompletedBookingId: 'bk_life_1',
+          isAvailableNow: true,
+          verifiedBadge: true,
+          phone: '+212661987654',
+          location: { lat: 33.5883, lng: -7.6325, city: 'Casablanca', quartier: 'Maârif' },
+        },
+        rawTimestampFields: { createdAt: fixedCreatedIso },
+        requestTimeFields: ['updatedAt'],
+        currentDocumentExists: true,
+      },
+    ],
+  });
+  assert.equal(
+    lifeProviderComplete.status,
+    200,
+    `Lifecycle provider atomic completion must succeed: ${lifeProviderComplete.body}`
+  );
+
+  // Step 4 -> 5 (Client atomic review): completed -> reviewed + reviews/bk_life_1 + providers/prov1 ratingAvg/reviewCount
+  const lifeReview = await commitBatch({
+    token: clientToken,
+    ops: [
+      {
+        docPath: 'bookings/bk_life_1',
+        data: {
+          ...lifecycleBookingBase,
+          status: 'reviewed',
+          paymentStatus: 'paid',
+          reviewRating: 5,
+          reviewComment: 'Excellent travail rapide et propre, je recommande.',
+        },
+        rawTimestampFields: { createdAt: lifeCreatedIso },
+        requestTimeFields: ['updatedAt'],
+        currentDocumentExists: true,
+      },
+      {
+        docPath: 'reviews/bk_life_1',
+        data: {
+          bookingId: 'bk_life_1',
+          providerId: 'prov1',
+          clientId: 'client1',
+          clientName: 'Salma Bennani',
+          rating: 5,
+          comment: 'Excellent travail rapide et propre, je recommande.',
+        },
+        requestTimeFields: ['createdAt'],
+        currentDocumentExists: false,
+      },
+      {
+        docPath: 'providers/prov1',
+        data: {
+          uid: 'prov1',
+          fullNameFr: 'Maâlem Karim',
+          fullNameAr: 'المعلم كريم',
+          category: 'Plomberie',
+          bioFr: 'Plombier professionnel certifié à Casablanca Maârif.',
+          bioAr: 'سباك محترف ومعتمد في الدار البيضاء المعاريف.',
+          hourlyRateMAD: 150,
+          fixedVisitFeeMAD: 70,
+          experienceYears: 8,
+          skills: ['Plomberie'],
+          portfolioImages: ['/src/assets/images/service_plumbing_repair_1794980477189.jpg'],
+          ratingAvg: 5,
+          reviewCount: 1,
+          completedJobs: 1,
+          lastCompletedBookingId: 'bk_life_1',
+          lastReviewedBookingId: 'bk_life_1',
+          isAvailableNow: true,
+          verifiedBadge: true,
+          phone: '+212661987654',
+          location: { lat: 33.5883, lng: -7.6325, city: 'Casablanca', quartier: 'Maârif' },
+        },
+        rawTimestampFields: { createdAt: fixedCreatedIso },
+        requestTimeFields: ['updatedAt'],
+        currentDocumentExists: true,
+      },
+    ],
+  });
+  assert.equal(
+    lifeReview.status,
+    200,
+    `Lifecycle atomic client review must succeed: ${lifeReview.body}`
+  );
+
+  // Dual-party completion: Client marks an in_progress COD booking completed so evaluation unlocks
+  const clientCompBooking = {
+    ...lifecycleBookingBase,
+    bookingRef: 'MK-LIFE02',
+    status: 'in_progress',
+  };
+  const seedClientComp = await commitWrite({
+    token: 'owner',
+    docPath: 'bookings/bk_life_client_comp',
+    data: clientCompBooking,
+    rawTimestampFields: { createdAt: fixedCreatedIso, updatedAt: fixedCreatedIso },
+  });
+  assert.equal(seedClientComp.status, 200);
+
+  const clientCompleteRes = await commitWrite({
+    token: clientToken,
+    docPath: 'bookings/bk_life_client_comp',
+    data: { ...clientCompBooking, status: 'completed', paymentStatus: 'paid' },
+    rawTimestampFields: { createdAt: fixedCreatedIso },
+    requestTimeFields: ['updatedAt'],
+    currentDocumentExists: true,
+  });
+  assert.equal(
+    clientCompleteRes.status,
+    200,
+    `Client-initiated in_progress -> completed must succeed: ${clientCompleteRes.body}`
+  );
+
+  // Legacy CMI escrow booking: in_progress -> completed preserves paymentStatus: 'escrow_held'
+  const legacyCmiBooking = {
+    ...lifecycleBookingBase,
+    bookingRef: 'MK-CMI01',
+    paymentMethod: 'cmi_escrow',
+    paymentStatus: 'escrow_held',
+    status: 'in_progress',
+  };
+  const seedLegacyCmi = await commitWrite({
+    token: 'owner',
+    docPath: 'bookings/bk_life_cmi',
+    data: legacyCmiBooking,
+    rawTimestampFields: { createdAt: fixedCreatedIso, updatedAt: fixedCreatedIso },
+  });
+  assert.equal(seedLegacyCmi.status, 200);
+
+  const cmiCompleteRes = await commitWrite({
+    token: providerToken,
+    docPath: 'bookings/bk_life_cmi',
+    data: { ...legacyCmiBooking, status: 'completed', paymentStatus: 'escrow_held' },
+    rawTimestampFields: { createdAt: fixedCreatedIso },
+    requestTimeFields: ['updatedAt'],
+    currentDocumentExists: true,
+  });
+  assert.equal(
+    cmiCompleteRes.status,
+    200,
+    `Legacy CMI escrow in_progress -> completed preserving escrow_held must succeed: ${cmiCompleteRes.body}`
   );
 });
 

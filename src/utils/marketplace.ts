@@ -507,7 +507,7 @@ export function recalculateProviderRating(
 
 /**
  * Enforces the strict sequential booking lifecycle state machine (matching firestore.rules):
- * - Client: pending/accepted -> cancelled; completed -> reviewed
+ * - Client: pending/accepted -> cancelled; in_progress -> completed; completed -> reviewed
  * - Provider: pending -> accepted | cancelled; accepted -> in_progress | cancelled; in_progress -> completed
  */
 export function canTransitionBookingStatus(
@@ -522,6 +522,9 @@ export function canTransitionBookingStatus(
   if (actorRole === 'client') {
     if (nextStatus === 'cancelled') {
       return currentStatus === 'pending' || currentStatus === 'accepted';
+    }
+    if (nextStatus === 'completed') {
+      return currentStatus === 'in_progress';
     }
     if (nextStatus === 'reviewed') {
       return currentStatus === 'completed';

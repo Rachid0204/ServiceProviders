@@ -446,14 +446,14 @@ export function useBookings(params: {
     return bookingRef;
   };
 
-  // Enforces strict sequential booking state machine, payment status transitions, and atomic completedJobs increment
+  // Enforces strict sequential booking state machine, payment status transitions, and atomic completedJobs increment with resilient fallback
   const updateBookingStatus = async (
     bookingId: string,
     nextStatus: BookingStatus,
     actorRole: UserRole
-  ) => {
+  ): Promise<boolean> => {
     setBookingActionError(null);
-    if (!firebaseUser) return;
+    if (!firebaseUser) return false;
 
     if (nextStatus === 'cancelled') {
       await cancelBookingWithReason(
@@ -463,13 +463,22 @@ export function useBookings(params: {
           : 'Indisponibilité signalée par le Maâlem',
         actorRole
       );
-      return;
+      return true;
     }
 
     const target = bookings.find((b) => b.id === bookingId);
-    if (!target) return;
+    if (!target) return false;
+
+    const isClientActor = actorRole === 'client';
+    if (isClientActor && target.clientId !== firebaseUser.uid) {
+      return false;
+    }
+    if (!isClientActor && target.providerId !== firebaseUser.uid) {
+      return false;
+    }
+
     if (!canTransitionBookingStatus(target.status, nextStatus, actorRole)) {
-      return;
+      return false;
     }
 
     const nextPaymentStatus = getNextPaymentStatus(
@@ -511,27 +520,32 @@ export function useBookings(params: {
         status: nextStatus,
         updatedAt: serverTimestamp(),
       };
-      if (nextStatus === 'completed' && nextPaymentStatus !== target.paymentStatus) {
+      if (nextStatus === 'completed' && target.paymentMethod === 'cash_on_completion') {
         updatePayload.paymentStatus = nextPaymentStatus;
       }
 
-      if (nextStatus === 'completed' && target.providerId === firebaseUser.uid) {
+      if (nextStatus === 'completed' && !isClientActor && target.providerId === firebaseUser.uid) {
         const providerRef = doc(db, 'providers', firebaseUser.uid);
-        const providerSnap = await getDoc(providerRef);
-        if (providerSnap.exists()) {
-          const pData = providerSnap.data();
-          const currentJobs =
-            typeof pData.completedJobs === 'number' ? Math.round(pData.completedJobs) : 0;
-          const batch = writeBatch(db);
-          batch.update(doc(db, 'bookings', bookingId), updatePayload);
-          batch.update(providerRef, {
-            completedJobs: currentJobs + 1,
-            lastCompletedBookingId: bookingId,
-            updatedAt: serverTimestamp(),
-          });
-          await batch.commit();
-          notifyStatusChange();
-          return;
+        try {
+          const providerSnap = await getDoc(providerRef);
+          if (providerSnap.exists()) {
+            const pData = providerSnap.data();
+            const currentJobs =
+              typeof pData.completedJobs === 'number' ? Math.round(pData.completedJobs) : 0;
+            const batch = writeBatch(db);
+            batch.update(doc(db, 'bookings', bookingId), updatePayload);
+            batch.update(providerRef, {
+              completedJobs: currentJobs + 1,
+              lastCompletedBookingId: bookingId,
+              updatedAt: serverTimestamp(),
+            });
+            await batch.commit();
+            notifyStatusChange();
+            return true;
+          }
+        } catch (batchErr) {
+          // Resilient fallback: if /providers/{uid} rejects due to legacy schema drift, still complete the booking itself
+          reportFirestoreError(batchErr, OperationType.UPDATE, `providers/${firebaseUser.uid}`);
         }
       }
 
@@ -561,6 +575,7 @@ export function useBookings(params: {
           });
         }
       }
+      return true;
     } catch (err) {
       reportFirestoreError(err, OperationType.UPDATE, path);
       setBookingActionError(
@@ -568,6 +583,7 @@ export function useBookings(params: {
           ? 'تعذر تحديث حالة الطلب. تحقق من صلاحيات حسابك وحاول مرة أخرى.'
           : 'Impossible de mettre à jour le statut de la réservation. Vérifiez vos permissions.'
       );
+      return false;
     }
   };
 
@@ -931,11 +947,12 @@ export function useBookings(params: {
 
     const reviewPath = `reviews/${bookingId}`;
     let committedRating: { ratingAvg: number; reviewCount: number } | null = null;
-    try {
-      committedRating = await runTransaction(db, async (tx) => {
+    const runReviewTx = async (includeProviderStats: boolean) =>
+      runTransaction(db, async (tx) => {
         const bookingRef = doc(db, 'bookings', bookingId);
         const reviewRef = doc(db, 'reviews', bookingId);
-        const shouldUpdateProvider = targetBooking.providerId !== firebaseUser.uid;
+        const shouldUpdateProvider =
+          includeProviderStats && targetBooking.providerId !== firebaseUser.uid;
         const providerRef = doc(db, 'providers', targetBooking.providerId);
 
         const providerSnap = shouldUpdateProvider ? await tx.get(providerRef) : null;
@@ -976,9 +993,23 @@ export function useBookings(params: {
         }
         return null;
       });
+
+    try {
+      committedRating = await runReviewTx(true);
     } catch (err) {
-      reportFirestoreError(err, OperationType.WRITE, reviewPath);
-      throw err;
+      if (targetBooking.providerId !== firebaseUser.uid) {
+        // Resilient fallback: if /providers/{uid} rejects due to legacy schema drift, still commit booking + review atomically
+        reportFirestoreError(err, OperationType.UPDATE, `providers/${targetBooking.providerId}`);
+        try {
+          committedRating = await runReviewTx(false);
+        } catch (fallbackErr) {
+          reportFirestoreError(fallbackErr, OperationType.WRITE, reviewPath);
+          throw fallbackErr;
+        }
+      } else {
+        reportFirestoreError(err, OperationType.WRITE, reviewPath);
+        throw err;
+      }
     }
 
     if (targetProvider && committedRating) {

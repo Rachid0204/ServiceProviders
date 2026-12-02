@@ -72,6 +72,7 @@ export interface UserProfileProps {
   onOpenBookingCancel: (booking: BookingRecord) => void;
   onOpenBookingReview: (booking: BookingRecord) => void;
   onRebookProvider: (provider: VettedProvider) => void;
+  onCompleteBooking?: (booking: BookingRecord) => Promise<boolean | void> | void;
 }
 
 export const UserProfile: React.FC<UserProfileProps> = ({
@@ -101,6 +102,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
   onOpenBookingCancel,
   onOpenBookingReview,
   onRebookProvider,
+  onCompleteBooking,
 }) => {
   const isAr = lang === 'ar';
   const copy = uiText(isAr).profile;
@@ -433,6 +435,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
               onOpenCancel={onOpenBookingCancel}
               onOpenReview={onOpenBookingReview}
               onRebookProvider={onRebookProvider}
+              onCompleteBooking={onCompleteBooking}
             />
           )}
         </div>

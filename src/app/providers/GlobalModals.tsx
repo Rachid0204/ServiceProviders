@@ -48,6 +48,7 @@ export const GlobalModals: React.FC = () => {
     handleAuthSuccess,
     createJobPost,
     submitBooking,
+    updateBookingStatus,
     submitRevisedQuote,
     respondToRevisedQuote,
     clientConfirmAndReleaseEscrow,
@@ -159,6 +160,7 @@ export const GlobalModals: React.FC = () => {
             navigate(`${ROUTE_PATHS.DISPUTES}?bookingId=${encodeURIComponent(b.id)}`);
           }}
           onConfirmAndReleaseEscrow={clientConfirmAndReleaseEscrow}
+          onUpdateBookingStatus={updateBookingStatus}
           onSubmitRevisedQuote={submitRevisedQuote}
           onRespondToRevisedQuote={respondToRevisedQuote}
           onRebookProvider={

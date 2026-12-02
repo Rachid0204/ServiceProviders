@@ -19,6 +19,7 @@ import {
   Plus,
   Briefcase,
   RefreshCw,
+  Loader2,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
@@ -32,9 +33,11 @@ import {
   type LanguageCode,
   type PaymentStatus,
   type UserProfileRecord,
+  type UserRole,
 } from '../../utils/marketplace';
 import type { Translations } from '../../i18n/translations';
 import type { SaveProfileInput } from '../../hooks/useMarketplaceAuth';
+import { useToast } from '../ToastProvider';
 import { ClientQuickProfileBar } from './ClientQuickProfileBar';
 import { ClientJobsTab } from './ClientJobsTab';
 
@@ -65,6 +68,11 @@ interface ClientDashboardProps {
   onConfirmAndReleaseEscrow: (bookingId: string) => void;
   onOpenReview: (booking: BookingRecord) => void;
   onRebookProvider?: (booking: BookingRecord) => void;
+  onUpdateBookingStatus?: (
+    bookingId: string,
+    nextStatus: BookingStatus,
+    actorRole: UserRole
+  ) => Promise<boolean | void> | void;
 }
 
 type ClientTab = 'jobs' | 'bookings';
@@ -97,13 +105,33 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   onConfirmAndReleaseEscrow: _onConfirmAndReleaseEscrow,
   onOpenReview,
   onRebookProvider,
+  onUpdateBookingStatus,
 }) => {
   const isAr = lang === 'ar';
+  const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<ClientTab>(
     myClientJobPosts.length > 0 ? 'jobs' : 'bookings'
   );
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [acceptedBanner, setAcceptedBanner] = useState<string | null>(null);
+  const [completingBookingId, setCompletingBookingId] = useState<string | null>(null);
+
+  const handleClientMarkCompleted = async (bookingId: string) => {
+    if (!onUpdateBookingStatus || completingBookingId) return;
+    setCompletingBookingId(bookingId);
+    try {
+      const result = await onUpdateBookingStatus(bookingId, 'completed', 'client');
+      if (result === false) {
+        showToast(uiText(isAr).booking.impossibleDeMettreAJourLe, 'error');
+        return;
+      }
+      showToast(uiText(isAr).ux.toastStatusCompleted, 'success');
+    } catch {
+      showToast(uiText(isAr).booking.impossibleDeMettreAJourLe, 'error');
+    } finally {
+      setCompletingBookingId(null);
+    }
+  };
 
   // Strict client isolation: only bookings where clientId === firebaseUser.uid
   const clientBookings = useMemo(() => {
@@ -579,6 +607,12 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                         </button>
                       )}
 
+                      {booking.status === 'in_progress' && (
+                        <div className="p-2.5 bg-blue-50/70 border border-blue-200 rounded-lg text-[11px] text-blue-900 leading-relaxed">
+                          {uiText(isAr).booking.clientInProgressHint}
+                        </div>
+                      )}
+
                       {booking.status === 'reviewed' && booking.reviewRating && (
                         <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-lg text-xs space-y-1">
                           <div className="flex items-center justify-between">
@@ -637,6 +671,27 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                       </div>
 
                       <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                        {onUpdateBookingStatus &&
+                          canTransitionBookingStatus(booking.status, 'completed', 'client') && (
+                            <button
+                              type="button"
+                              disabled={completingBookingId === booking.id}
+                              onClick={() => void handleClientMarkCompleted(booking.id)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg cursor-pointer"
+                            >
+                              {completingBookingId === booking.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {completingBookingId === booking.id
+                                  ? uiText(isAr).booking.updatingStatus
+                                  : uiText(isAr).booking.clientConfirmCompletionBtn}
+                              </span>
+                            </button>
+                          )}
+
                         {(booking.status === 'completed' || booking.status === 'reviewed') &&
                           onRebookProvider && (
                             <button

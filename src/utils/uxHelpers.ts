@@ -143,7 +143,7 @@ export function computeProviderReadiness(
 
 export interface CompactBookingStepState {
   isCancelled: boolean;
-  /** 0..3 index corresponding to Requested -> Accepted -> In Progress -> Completed */
+  /** 0..4 index corresponding to Requested -> Accepted -> In Progress -> Completed -> Reviewed */
   activeIndex: number;
 }
 
@@ -154,7 +154,8 @@ export function getCompactBookingStepState(status: BookingStatus): CompactBookin
   if (status === 'pending') return { isCancelled: false, activeIndex: 0 };
   if (status === 'accepted') return { isCancelled: false, activeIndex: 1 };
   if (status === 'in_progress') return { isCancelled: false, activeIndex: 2 };
-  return { isCancelled: false, activeIndex: 3 };
+  if (status === 'completed') return { isCancelled: false, activeIndex: 3 };
+  return { isCancelled: false, activeIndex: 4 };
 }
 
 export interface AdvancedDiscoveryFilterState {

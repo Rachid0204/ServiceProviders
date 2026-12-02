@@ -11,8 +11,10 @@ import {
   CheckCircle2,
   AlertCircle,
   Compass,
+  Loader2,
 } from 'lucide-react';
 import {
+  canTransitionBookingStatus,
   formatMadCurrency,
   type BookingRecord,
   type BookingStatus,
@@ -28,6 +30,7 @@ import {
 } from '../../utils/profileLogic';
 import { uiText } from '../../i18n/uiCopy';
 import { CompactBookingStepper } from '../BookingTimeline';
+import { useToast } from '../ToastProvider';
 
 interface ClientBookingHistorySectionProps {
   clientUid: string;
@@ -42,6 +45,7 @@ interface ClientBookingHistorySectionProps {
   onOpenCancel: (booking: BookingRecord) => void;
   onOpenReview: (booking: BookingRecord) => void;
   onRebookProvider: (provider: VettedProvider) => void;
+  onCompleteBooking?: (booking: BookingRecord) => Promise<boolean | void> | void;
 }
 
 export const ClientBookingHistorySection: React.FC<ClientBookingHistorySectionProps> = ({
@@ -57,13 +61,33 @@ export const ClientBookingHistorySection: React.FC<ClientBookingHistorySectionPr
   onOpenCancel,
   onOpenReview,
   onRebookProvider,
+  onCompleteBooking,
 }) => {
   const isAr = lang === 'ar';
   const copy = uiText(isAr).profile;
+  const { showToast } = useToast();
 
   const [statusFilter, setStatusFilter] = useState<BookingHistoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<BookingHistorySort>('newest');
+  const [completingBookingId, setCompletingBookingId] = useState<string | null>(null);
+
+  const handleCompleteBooking = async (booking: BookingRecord) => {
+    if (!onCompleteBooking || completingBookingId) return;
+    setCompletingBookingId(booking.id);
+    try {
+      const result = await onCompleteBooking(booking);
+      if (result === false) {
+        showToast(uiText(isAr).booking.impossibleDeMettreAJourLe, 'error');
+        return;
+      }
+      showToast(uiText(isAr).ux.toastStatusCompleted, 'success');
+    } catch {
+      showToast(uiText(isAr).booking.impossibleDeMettreAJourLe, 'error');
+    } finally {
+      setCompletingBookingId(null);
+    }
+  };
 
   const summary = useMemo(
     () => computeClientBookingHistorySummary(bookings, clientUid),
@@ -249,6 +273,9 @@ export const ClientBookingHistorySection: React.FC<ClientBookingHistorySectionPr
             const StatusIcon = statusMeta.Icon;
             const matchedProvider = providersById.get(booking.providerId);
             const canModify = booking.status === 'pending' || booking.status === 'accepted';
+            const canComplete =
+              Boolean(onCompleteBooking) &&
+              canTransitionBookingStatus(booking.status, 'completed', 'client');
             const canReview = booking.status === 'completed';
             const canRebook =
               Boolean(matchedProvider) &&
@@ -360,6 +387,26 @@ export const ClientBookingHistorySection: React.FC<ClientBookingHistorySectionPr
                         <span>{copy.annuler}</span>
                       </button>
                     </>
+                  )}
+
+                  {canComplete && (
+                    <button
+                      type="button"
+                      disabled={completingBookingId === booking.id}
+                      onClick={() => void handleCompleteBooking(booking)}
+                      className="inline-flex items-center gap-1.5 px-3 min-h-[36px] text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      {completingBookingId === booking.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {completingBookingId === booking.id
+                          ? uiText(isAr).booking.updatingStatus
+                          : uiText(isAr).booking.clientConfirmCompletionBtn}
+                      </span>
+                    </button>
                   )}
 
                   {canReview && (

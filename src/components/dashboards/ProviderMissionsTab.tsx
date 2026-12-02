@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   CreditCard,
   FileText,
+  Loader2,
   MapPin,
   MessageCircle,
   MessageSquare,
@@ -24,6 +25,7 @@ import {
   type VettedProvider,
 } from '../../utils/marketplace';
 import type { Translations } from '../../i18n/translations';
+import { useToast } from '../ToastProvider';
 
 type MissionFilter = 'all' | 'pending' | 'active' | 'completed' | 'cancelled';
 
@@ -44,7 +46,7 @@ interface ProviderMissionsTabProps {
     bookingId: string,
     nextStatus: BookingStatus,
     actorRole: UserRole
-  ) => void;
+  ) => Promise<boolean | void> | void;
 }
 
 export const ProviderMissionsTab: React.FC<ProviderMissionsTabProps> = ({
@@ -63,7 +65,32 @@ export const ProviderMissionsTab: React.FC<ProviderMissionsTabProps> = ({
   onUpdateBookingStatus,
 }) => {
   const isAr = lang === 'ar';
+  const { showToast } = useToast();
   const [missionFilter, setMissionFilter] = useState<MissionFilter>('all');
+  const [updatingBookingId, setUpdatingBookingId] = useState<string | null>(null);
+
+  const handleAdvanceStatus = async (bookingId: string, nextStatus: BookingStatus) => {
+    if (updatingBookingId) return;
+    setUpdatingBookingId(bookingId);
+    try {
+      const result = await onUpdateBookingStatus(bookingId, nextStatus, 'provider');
+      if (result === false) {
+        showToast(uiText(isAr).booking.impossibleDeMettreAJourLe, 'error');
+        return;
+      }
+      if (nextStatus === 'accepted') {
+        showToast(uiText(isAr).ux.toastStatusAccepted, 'success');
+      } else if (nextStatus === 'in_progress') {
+        showToast(uiText(isAr).ux.toastStatusInProgress, 'info');
+      } else if (nextStatus === 'completed') {
+        showToast(uiText(isAr).ux.toastStatusCompleted, 'success');
+      }
+    } catch {
+      showToast(uiText(isAr).booking.impossibleDeMettreAJourLe, 'error');
+    } finally {
+      setUpdatingBookingId(null);
+    }
+  };
 
   const filteredMissions = useMemo(() => {
     if (missionFilter === 'all') return providerBookings;
@@ -334,10 +361,18 @@ export const ProviderMissionsTab: React.FC<ProviderMissionsTabProps> = ({
                     {canTransitionBookingStatus(booking.status, 'accepted', 'provider') && (
                       <button
                         type="button"
-                        onClick={() => onUpdateBookingStatus(booking.id, 'accepted', 'provider')}
-                        className="px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 cursor-pointer"
+                        disabled={updatingBookingId === booking.id}
+                        onClick={() => void handleAdvanceStatus(booking.id, 'accepted')}
+                        className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
                       >
-                        {t.providerAcceptBtn}
+                        {updatingBookingId === booking.id && (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        )}
+                        <span>
+                          {updatingBookingId === booking.id
+                            ? uiText(isAr).booking.updatingStatus
+                            : t.providerAcceptBtn}
+                        </span>
                       </button>
                     )}
                     {booking.status === 'accepted' &&
@@ -354,21 +389,39 @@ export const ProviderMissionsTab: React.FC<ProviderMissionsTabProps> = ({
                     {canTransitionBookingStatus(booking.status, 'in_progress', 'provider') && (
                       <button
                         type="button"
-                        onClick={() => onUpdateBookingStatus(booking.id, 'in_progress', 'provider')}
-                        className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 cursor-pointer"
+                        disabled={updatingBookingId === booking.id}
+                        onClick={() => void handleAdvanceStatus(booking.id, 'in_progress')}
+                        className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-60 cursor-pointer"
                       >
-                        <Play className="w-3.5 h-3.5" />
-                        <span>{t.providerStartJobBtn}</span>
+                        {updatingBookingId === booking.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Play className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {updatingBookingId === booking.id
+                            ? uiText(isAr).booking.updatingStatus
+                            : t.providerStartJobBtn}
+                        </span>
                       </button>
                     )}
                     {canTransitionBookingStatus(booking.status, 'completed', 'provider') && (
                       <button
                         type="button"
-                        onClick={() => onUpdateBookingStatus(booking.id, 'completed', 'provider')}
-                        className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 cursor-pointer"
+                        disabled={updatingBookingId === booking.id}
+                        onClick={() => void handleAdvanceStatus(booking.id, 'completed')}
+                        className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>{t.providerCompleteJobBtn}</span>
+                        {updatingBookingId === booking.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {updatingBookingId === booking.id
+                            ? uiText(isAr).booking.updatingStatus
+                            : t.providerCompleteJobBtn}
+                        </span>
                       </button>
                     )}
                   </div>

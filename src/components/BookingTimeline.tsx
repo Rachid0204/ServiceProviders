@@ -180,14 +180,20 @@ export const CompactBookingStepper: React.FC<{
     return null;
   }
 
-  const steps = [ux.stepperStep1, ux.stepperStep2, ux.stepperStep3, ux.stepperStep4];
+  const steps = [
+    ux.stepperStep1,
+    ux.stepperStep2,
+    ux.stepperStep3,
+    ux.stepperStep4,
+    ux.stepperStep5,
+  ];
 
   return (
     <div
       role="group"
       aria-label={ux.stepperAriaLabel}
       data-testid="compact-booking-stepper"
-      className="grid grid-cols-4 gap-2 pt-1"
+      className="grid grid-cols-5 gap-1.5 sm:gap-2 pt-1"
     >
       {steps.map((label, idx) => {
         const reached = idx <= state.activeIndex;

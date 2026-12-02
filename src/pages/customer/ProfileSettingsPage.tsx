@@ -27,6 +27,7 @@ export const ProfileSettingsPage: React.FC = () => {
     setReschedulingBooking,
     setCancellingBooking,
     setReviewingBooking,
+    updateBookingStatus,
     openBookingModal,
   } = useMarketplace();
 
@@ -80,6 +81,7 @@ export const ProfileSettingsPage: React.FC = () => {
       onOpenBookingReschedule={setReschedulingBooking}
       onOpenBookingCancel={setCancellingBooking}
       onOpenBookingReview={setReviewingBooking}
+      onCompleteBooking={(b) => updateBookingStatus(b.id, 'completed', 'client')}
       onRebookProvider={(provider) => openBookingModal(provider)}
     />
   );

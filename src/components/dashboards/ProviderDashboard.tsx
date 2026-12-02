@@ -81,7 +81,7 @@ interface ProviderDashboardProps {
     bookingId: string,
     nextStatus: BookingStatus,
     actorRole: UserRole
-  ) => void;
+  ) => Promise<boolean | void> | void;
 }
 
 export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({

@@ -29,6 +29,7 @@ export const CustomerDashboardPage: React.FC = () => {
     setReschedulingBooking,
     setCancellingBooking,
     clientConfirmAndReleaseEscrow,
+    updateBookingStatus,
     setReviewingBooking,
     openBookingModal,
   } = useMarketplace();
@@ -62,6 +63,7 @@ export const CustomerDashboardPage: React.FC = () => {
         void clientConfirmAndReleaseEscrow(id);
       }}
       onOpenReview={setReviewingBooking}
+      onUpdateBookingStatus={updateBookingStatus}
       onRebookProvider={(b) => {
         const provider = allProviders.find((p) => p.id === b.providerId || p.uid === b.providerId);
         if (provider) {

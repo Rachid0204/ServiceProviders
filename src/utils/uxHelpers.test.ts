@@ -135,7 +135,7 @@ test('getCompactBookingStepState maps every booking status cleanly', () => {
   assert.deepEqual(getCompactBookingStepState('accepted'), { isCancelled: false, activeIndex: 1 });
   assert.deepEqual(getCompactBookingStepState('in_progress'), { isCancelled: false, activeIndex: 2 });
   assert.deepEqual(getCompactBookingStepState('completed'), { isCancelled: false, activeIndex: 3 });
-  assert.deepEqual(getCompactBookingStepState('reviewed'), { isCancelled: false, activeIndex: 3 });
+  assert.deepEqual(getCompactBookingStepState('reviewed'), { isCancelled: false, activeIndex: 4 });
   assert.deepEqual(getCompactBookingStepState('cancelled'), { isCancelled: true, activeIndex: -1 });
 });
 

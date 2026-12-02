@@ -1,6 +1,6 @@
 import { uiText } from '../i18n/uiCopy';
 import React, { useState } from 'react';
-import { X, Star, CheckCircle2, ChevronDown, ChevronUp, Camera } from 'lucide-react';
+import { X, Star, CheckCircle2, ChevronDown, ChevronUp, Camera, AlertCircle } from 'lucide-react';
 import type {
   BookingRecord,
   LanguageCode,
@@ -8,6 +8,7 @@ import type {
 } from '../utils/marketplace';
 import type { Translations } from '../i18n/translations';
 import { uploadMarketplacePhoto } from '../utils/storageUpload';
+import { useToast } from './ToastProvider';
 
 interface ReviewModalProps {
   booking: BookingRecord;
@@ -33,11 +34,13 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
   onSubmitReview,
 }) => {
   const isAr = lang === 'ar';
+  const { showToast } = useToast();
   const [rating, setRating] = useState<number>(5);
   const [comment, setComment] = useState<string>('');
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState<boolean>(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [showOptionalCategories, setShowOptionalCategories] = useState<boolean>(false);
   const [punctuality, setPunctuality] = useState<number>(5);
   const [quality, setQuality] = useState<number>(5);
@@ -72,6 +75,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitError(null);
     setIsSubmitting(true);
     try {
       const categoriesPayload: ReviewCategoryBreakdown | undefined = showOptionalCategories
@@ -85,7 +89,15 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
         categoriesPayload,
         photoUrls.length > 0 ? photoUrls : undefined
       );
+      showToast(uiText(isAr).ux.toastReviewSubmitted, 'success');
       onClose();
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message && !err.message.toLowerCase().includes('permission')
+          ? err.message
+          : uiText(isAr).booking.reviewSubmitError;
+      setSubmitError(msg);
+      showToast(msg, 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -274,6 +286,16 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
               </div>
             )}
           </div>
+
+          {submitError && (
+            <div
+              role="alert"
+              className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 flex items-start gap-2"
+            >
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <span>{submitError}</span>
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-2">
             <button
