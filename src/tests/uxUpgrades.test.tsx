@@ -6,6 +6,8 @@ import { TRANSLATIONS } from '../i18n/translations';
 import { VETTED_PROVIDERS } from '../data/providers';
 import { ToastProvider } from '../components/ToastProvider';
 import { BookingModal } from '../components/BookingModal';
+import { PostJobModal } from '../components/PostJobModal';
+import { ProviderCard } from '../components/ProviderCard';
 import { UserProfile } from '../components/profile/UserProfile';
 import { Navbar } from '../components/Navbar';
 import { MobileBottomNav } from '../components/MobileBottomNav';
@@ -726,5 +728,199 @@ describe('UI/UX Upgrades & Cleanup Quick Wins', () => {
     expect(screen.getByTestId('mobile-nav-agenda').textContent).toContain('Agenda');
     expect(screen.getByTestId('mobile-nav-profile').textContent).toContain('Profil');
   });
+
+  it('guides clients through the 3-step PostJobModal wizard (Trade icons -> Urgency & 1-3 Photos -> WhatsApp Phone)', async () => {
+    const onCreateJobPost = vi.fn().mockResolvedValue('JOB-777');
+
+    render(
+      <PostJobModal
+        lang="fr"
+        t={TRANSLATIONS.fr}
+        firebaseUser={MOCK_USER}
+        userProfile={MOCK_MAALEM_PROFILE}
+        onCreateJobPost={onCreateJobPost}
+        onClose={vi.fn()}
+      />
+    );
+
+    // Step 1: Trade icon picker grid + title + description
+    expect(screen.getByTestId('post-job-step-1')).toBeInTheDocument();
+    expect(screen.getByTestId('post-job-trade-grid')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('post-job-trade-Électricité'));
+    fireEvent.change(screen.getByTestId('post-job-title-input'), {
+      target: { value: 'Disjoncteur qui saute dans la cuisine' },
+    });
+    fireEvent.change(screen.getByTestId('post-job-description-input'), {
+      target: { value: 'Le disjoncteur principal saute dès que le four démarre.' },
+    });
+    fireEvent.click(screen.getByTestId('post-job-next-btn'));
+
+    // Step 2: Urgency cards + neighborhood + 1-3 photo uploader
+    expect(screen.getByTestId('post-job-step-2')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('post-job-urgency-urgent'));
+    fireEvent.change(screen.getByTestId('post-job-neighborhood-input'), {
+      target: { value: 'Bernoussi' },
+    });
+    expect(screen.getByTestId('post-job-photo-section')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('post-job-next-btn'));
+
+    // Step 3: Phone confirmation for WhatsApp/SMS alerts + recap
+    expect(screen.getByTestId('post-job-step-3')).toBeInTheDocument();
+    expect(screen.getByTestId('post-job-summary-card').textContent).toContain('Bernoussi');
+    fireEvent.change(screen.getByTestId('post-job-phone-input'), {
+      target: { value: '0661234567' },
+    });
+    fireEvent.click(screen.getByTestId('post-job-submit-btn'));
+
+    await waitFor(() => {
+      expect(onCreateJobPost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          category: 'Électricité',
+          urgency: 'urgent',
+          neighborhood: 'Bernoussi',
+          clientPhone: '+212661234567',
+        })
+      );
+    });
+  });
+
+  it('displays transparent trust signals on ProviderCard (CIN tooltip, callout fee / Devis gratuit, proximity, response time, completed-booking reviews)', () => {
+    const providerWithFee: VettedProvider = {
+      ...MOCK_PROVIDER,
+      fixedVisitFeeMAD: 50,
+      responseMinutes: 18,
+      reviewCount: 14,
+      location: {
+        ...MOCK_PROVIDER.location,
+        city: 'Casablanca',
+        quartier: 'Bernoussi',
+        quartierAr: 'البرنوصي',
+      },
+    };
+
+    const { rerender } = render(
+      <ToastProvider>
+        <ProviderCard
+          provider={providerWithFee}
+          lang="fr"
+          t={TRANSLATIONS.fr}
+          onViewDetails={vi.fn()}
+          onBookProvider={vi.fn()}
+        />
+      </ToastProvider>
+    );
+
+    // Proximity formatted cleanly as Casablanca – Bernoussi
+    expect(screen.getByTestId('provider-proximity-label').textContent).toContain(
+      'Casablanca – Bernoussi'
+    );
+    // Starting call-out fee & response time
+    expect(screen.getByTestId('provider-callout-signal').textContent).toContain(
+      'Déplacement dès 50 DH'
+    );
+    expect(screen.getByTestId('provider-response-time').textContent).toContain('~18 min');
+    // Verified reviews tied to completed bookings
+    expect(screen.getByTestId('verified-reviews-signal').textContent).toContain(
+      'missions terminées uniquement'
+    );
+
+    // Interactive CIN Vérifiée tooltip explaining what was checked
+    expect(screen.queryByTestId('cin-verified-tooltip')).toBeNull();
+    fireEvent.click(screen.getByTestId('cin-verified-badge'));
+    const tooltip = screen.getByTestId('cin-verified-tooltip');
+    expect(tooltip).toBeInTheDocument();
+    expect(tooltip.textContent).toContain('OFPPT/ISTA');
+
+    // Free quote (fixedVisitFeeMAD = 0) + Arabic natural labels
+    rerender(
+      <ToastProvider>
+        <ProviderCard
+          provider={{ ...providerWithFee, fixedVisitFeeMAD: 0 }}
+          lang="ar"
+          t={TRANSLATIONS.ar}
+          onViewDetails={vi.fn()}
+          onBookProvider={vi.fn()}
+        />
+      </ToastProvider>
+    );
+
+    expect(screen.getByTestId('provider-proximity-label').textContent).toContain(
+      'الدار البيضاء – البرنوصي'
+    );
+    expect(screen.getByTestId('provider-callout-signal').textContent).toContain(
+      'معاينة وعرض ثمن مجاني'
+    );
+    expect(screen.getByTestId('cin-verified-badge').textContent).toContain('بطاقة وطنية موثقة');
+  });
+
+  it('renders WhatsApp alerts opt-in toggle during Maâlem onboarding and multi-photo gallery on open leads', () => {
+    render(
+      <ToastProvider>
+        <ProviderDashboard
+          lang="fr"
+          t={TRANSLATIONS.fr}
+          firebaseUser={MOCK_USER}
+          userProfile={MOCK_MAALEM_PROFILE}
+          signupRoleIntent={null}
+          ownProvider={MOCK_PROVIDER}
+          systemSettings={DEFAULT_SYSTEM_SETTINGS}
+          bookingActionError={null}
+          onDismissError={vi.fn()}
+          bookings={MOCK_BOOKINGS}
+          openJobPosts={[
+            {
+              id: 'job-multi-photo',
+              jobRef: 'JOB-555',
+              clientId: 'client-other',
+              clientName: 'Nadia',
+              clientPhone: '+212600112233',
+              category: 'Plomberie',
+              city: 'Casablanca',
+              neighborhood: 'Maârif',
+              title: 'Fuite tuyau salle de bain',
+              description: 'Voici 2 photos de la fuite sous la douche.',
+              preferredDate: '2026-06-20',
+              preferredTimeSlot: TIME_SLOTS[0],
+              budgetMad: 350,
+              urgency: 'urgent',
+              problemPhotoUrl: 'https://example.com/leak1.jpg',
+              problemPhotoUrls: [
+                'https://example.com/leak1.jpg',
+                'https://example.com/leak2.jpg',
+              ],
+              status: 'open',
+              proposalCount: 0,
+              createdAtIso: '2026-06-15',
+            },
+          ]}
+          myProposalsByJobId={{}}
+          jobActionError={null}
+          onDismissJobError={vi.fn()}
+          onSubmitJobProposal={vi.fn()}
+          onWithdrawJobProposal={vi.fn()}
+          onToggleProviderAvailability={vi.fn()}
+          onSaveFullProviderCard={vi.fn()}
+          onOpenAuth={vi.fn()}
+          onOpenChat={vi.fn()}
+          onOpenBookingDetail={vi.fn()}
+          onOpenCancel={vi.fn()}
+          onUpdateBookingStatus={vi.fn()}
+        />
+      </ToastProvider>
+    );
+
+    // Multi-photo gallery renders both attached problem photos on the lead card
+    const leadPhotos = screen.getByTestId('lead-photos-job-multi-photo');
+    expect(leadPhotos.querySelectorAll('img')).toHaveLength(2);
+
+    // Switch to Ma Fiche -> WhatsApp alerts opt-in toggle is present and enabled by default
+    fireEvent.click(screen.getByTestId('provider-core-tab-card'));
+    const waToggle = screen.getByTestId('whatsapp-alerts-optin-toggle') as HTMLInputElement;
+    expect(waToggle).toBeInTheDocument();
+    expect(waToggle.checked).toBe(true);
+    fireEvent.click(waToggle);
+    expect(waToggle.checked).toBe(false);
+  });
 });
+
 

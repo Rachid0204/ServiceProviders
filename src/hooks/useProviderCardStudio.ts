@@ -76,6 +76,9 @@ export function useProviderCardStudio(params: {
   const [cardAvailableNow, setCardAvailableNow] = useState<boolean>(
     ownProvider?.isAvailableNow ?? true
   );
+  const [cardWhatsappAlertsOptIn, setCardWhatsappAlertsOptIn] = useState<boolean>(
+    ownProvider?.whatsappAlertsOptIn ?? true
+  );
   const [cardBio, setCardBio] = useState(
     ownProvider ? (isAr ? ownProvider.bioAr : ownProvider.bioFr) : userProfile?.bio || ''
   );
@@ -109,6 +112,7 @@ export function useProviderCardStudio(params: {
       setCardHourlyRate(ownProvider.hourlyRateMAD);
       setCardVisitFee(ownProvider.fixedVisitFeeMAD);
       setCardAvailableNow(ownProvider.isAvailableNow);
+      setCardWhatsappAlertsOptIn(ownProvider.whatsappAlertsOptIn ?? true);
       setCardBio(isAr ? ownProvider.bioAr : ownProvider.bioFr);
       setCardSkills(ownProvider.skills);
       setCardPhotos(ownProvider.portfolioImages);
@@ -155,6 +159,7 @@ export function useProviderCardStudio(params: {
       completedJobs: ownProvider?.completedJobs ?? 0,
       responseMinutes: ownProvider?.responseMinutes,
       phone: cardPhone || '',
+      whatsappAlertsOptIn: cardWhatsappAlertsOptIn,
       location: {
         lat: cardCoords?.lat ?? cityRef.lat,
         lng: cardCoords?.lng ?? cityRef.lng,
@@ -176,6 +181,7 @@ export function useProviderCardStudio(params: {
     cardSkills,
     cardPhotos,
     cardAvailableNow,
+    cardWhatsappAlertsOptIn,
     cardDiploma,
     cardPhone,
     cardCoords,
@@ -318,6 +324,7 @@ export function useProviderCardStudio(params: {
         hourlyRateMAD: cardHourlyRate,
         fixedVisitFeeMAD: cardVisitFee,
         isAvailableNow: cardAvailableNow,
+        whatsappAlertsOptIn: cardWhatsappAlertsOptIn,
         bio: cardBio.trim(),
         skills: cardSkills.length > 0 ? cardSkills : [cardCategory],
         portfolioImages:
@@ -364,6 +371,8 @@ export function useProviderCardStudio(params: {
     setCardVisitFee,
     cardAvailableNow,
     setCardAvailableNow,
+    cardWhatsappAlertsOptIn,
+    setCardWhatsappAlertsOptIn,
     cardBio,
     setCardBio,
     cardSkills,

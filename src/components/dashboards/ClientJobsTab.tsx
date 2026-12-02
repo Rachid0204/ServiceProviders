@@ -22,6 +22,7 @@ import {
 import type { Translations } from '../../i18n/translations';
 import { useJobProposalsForClient } from '../../hooks/useJobPosts';
 import { mapProfileSaveError } from '../../utils/authHelpers';
+import { getJobPostPhotos } from '../../utils/uxHelpers';
 import { JobLifecycleStepper } from '../BookingTimeline';
 
 interface JobProposalsPanelProps {
@@ -381,6 +382,39 @@ export const ClientJobsTab: React.FC<ClientJobsTabProps> = ({
               </div>
 
               <p className="text-xs text-slate-700 leading-relaxed">{job.description}</p>
+              {(() => {
+                const photos = getJobPostPhotos(job);
+                if (photos.length === 0) return null;
+                return (
+                  <div
+                    className={`grid gap-2 ${
+                      photos.length === 1
+                        ? 'grid-cols-1'
+                        : photos.length === 2
+                        ? 'grid-cols-2'
+                        : 'grid-cols-3'
+                    }`}
+                  >
+                    {photos.map((photoUrl, idx) => (
+                      <a
+                        key={`${photoUrl}-${idx}`}
+                        href={photoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block rounded-lg overflow-hidden border border-slate-200 bg-slate-50"
+                      >
+                        <img
+                          src={photoUrl}
+                          alt={`${job.title} (${idx + 1})`}
+                          className={`w-full object-cover ${
+                            photos.length === 1 ? 'h-32' : 'h-24'
+                          }`}
+                        />
+                      </a>
+                    ))}
+                  </div>
+                );
+              })()}
               <JobLifecycleStepper job={job} lang={lang} />
             </div>
 

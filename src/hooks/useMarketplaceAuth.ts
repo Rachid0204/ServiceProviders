@@ -74,6 +74,7 @@ export interface SaveFullProviderCardInput {
   hourlyRateMAD: number;
   fixedVisitFeeMAD: number;
   isAvailableNow: boolean;
+  whatsappAlertsOptIn?: boolean;
   bio: string;
   skills: string[];
   portfolioImages: string[];
@@ -545,6 +546,9 @@ export function useMarketplaceAuth(onLanguageSync: (lang: LanguageCode) => void)
         isAvailableNow: Boolean(input.isAvailableNow),
         verifiedBadge: verifiedBadgeVal,
         phone: input.phone,
+        whatsappAlertsOptIn: Boolean(
+          input.whatsappAlertsOptIn ?? existingProvider?.whatsappAlertsOptIn ?? true
+        ),
         location: {
           lat: safeLat,
           lng: safeLng,

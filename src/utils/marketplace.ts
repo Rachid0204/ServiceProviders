@@ -194,6 +194,7 @@ export interface VettedProvider {
   completedJobs: number;
   responseMinutes?: number | null;
   phone: string;
+  whatsappAlertsOptIn?: boolean;
   location: ProviderLocation;
   reviews: ProviderReview[];
   distanceKm?: number | null;
@@ -948,6 +949,7 @@ export interface JobPostRecord {
   preferredDate: string;
   preferredTimeSlot: TimeSlot;
   problemPhotoUrl?: string;
+  problemPhotoUrls?: string[];
   status: JobPostStatus;
   proposalCount: number;
   assignedProviderId?: string;

@@ -1,6 +1,10 @@
 import {
+  formatMadCurrency,
+  isSafeImageUrl,
+  validateJobPostInput,
   validateServiceRequestInput,
   type BookingStatus,
+  type JobPostRecord,
   type JobUrgency,
   type LanguageCode,
   type MoroccanCity,
@@ -402,5 +406,129 @@ export function countAdvancedProviderLeadFilters(
   if (filters.urgency === 'this_week' || filters.urgency === 'flexible') count += 1;
   return count;
 }
+
+export type PostJobWizardStep = 1 | 2 | 3;
+
+export interface PostJobWizardValidationInput {
+  category: string;
+  title: string;
+  description: string;
+  urgency: JobUrgency;
+  city: string;
+  neighborhood: string;
+  budgetMad: number;
+  preferredDate: string;
+  todayIso: string;
+  preferredTimeSlot: string;
+  clientName: string;
+  clientPhone: string;
+}
+
+export interface PostJobWizardStepValidation {
+  valid: boolean;
+  errors: Record<string, string>;
+  normalizedPhone: string;
+}
+
+/**
+ * Validates only the fields belonging to a specific step of the 3-step
+ * "Post a Need" guided wizard:
+ * - Step 1: Trade category + title + problem description
+ * - Step 2: Urgency + city/neighborhood + budget + preferred date/slot
+ * - Step 3: Client name + Moroccan +212 phone for WhatsApp/SMS alerts
+ */
+export function validatePostJobStep(
+  step: PostJobWizardStep,
+  input: PostJobWizardValidationInput,
+  lang: LanguageCode
+): PostJobWizardStepValidation {
+  const full = validateJobPostInput(
+    {
+      clientName: input.clientName,
+      clientPhone: input.clientPhone,
+      title: input.title,
+      category: input.category,
+      city: input.city,
+      neighborhood: input.neighborhood,
+      description: input.description,
+      budgetMad: input.budgetMad,
+      preferredDate: input.preferredDate,
+      preferredTimeSlot: input.preferredTimeSlot,
+    },
+    lang
+  );
+
+  const errors: Record<string, string> = {};
+
+  if (step === 1) {
+    if (full.errors.category) errors.category = full.errors.category;
+    if (full.errors.title) errors.title = full.errors.title;
+    if (full.errors.description) errors.description = full.errors.description;
+  } else if (step === 2) {
+    if (full.errors.city) errors.city = full.errors.city;
+    if (full.errors.neighborhood) errors.neighborhood = full.errors.neighborhood;
+    if (full.errors.budgetMad) errors.budgetMad = full.errors.budgetMad;
+    if (full.errors.preferredDate) {
+      errors.preferredDate = full.errors.preferredDate;
+    } else if (input.preferredDate < input.todayIso) {
+      errors.preferredDate = uiText(lang).booking.veuillezChoisirUneDateEgaleOu;
+    }
+    if (full.errors.preferredTimeSlot) errors.preferredTimeSlot = full.errors.preferredTimeSlot;
+  } else {
+    if (full.errors.clientName) errors.clientName = full.errors.clientName;
+    if (full.errors.clientPhone) errors.clientPhone = full.errors.clientPhone;
+  }
+
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+    normalizedPhone: full.normalizedPhone,
+  };
+}
+
+/**
+ * Formats the transparent call-out fee signal on Maâlem cards:
+ * - > 0 MAD: "Déplacement dès 50 DH" / "التنقل ابتداءً من 50 د.م."
+ * - 0 MAD: "Devis gratuit" / "معاينة وعرض ثمن مجاني"
+ */
+export function formatProviderCalloutSignal(
+  fixedVisitFeeMAD: number,
+  lang: LanguageCode
+): string {
+  const ux = uiText(lang).ux;
+  const safeFee = Number.isFinite(fixedVisitFeeMAD) ? Math.max(0, Math.round(fixedVisitFeeMAD)) : 0;
+  if (safeFee <= 0) {
+    return ux.calloutFreeQuote;
+  }
+  return interpolateCopy(ux.calloutFromFee, {
+    v0: formatMadCurrency(safeFee, lang),
+  });
+}
+
+/**
+ * Normalizes 1-3 attached problem photos from a JobPostRecord, merging legacy
+ * `problemPhotoUrl` with `problemPhotoUrls`, deduplicating and enforcing safe URLs.
+ */
+export function getJobPostPhotos(
+  job: Pick<JobPostRecord, 'problemPhotoUrl' | 'problemPhotoUrls'>
+): string[] {
+  const combined: string[] = [];
+  if (Array.isArray(job.problemPhotoUrls)) {
+    for (const url of job.problemPhotoUrls) {
+      if (typeof url === 'string' && isSafeImageUrl(url) && !combined.includes(url)) {
+        combined.push(url);
+      }
+    }
+  }
+  if (
+    typeof job.problemPhotoUrl === 'string' &&
+    isSafeImageUrl(job.problemPhotoUrl) &&
+    !combined.includes(job.problemPhotoUrl)
+  ) {
+    combined.unshift(job.problemPhotoUrl);
+  }
+  return combined.slice(0, 3);
+}
+
 
 

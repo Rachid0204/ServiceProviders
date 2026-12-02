@@ -221,6 +221,7 @@ service cloud.firestore {
           'isAvailableNow',
           'verifiedBadge',
           'phone',
+          'whatsappAlertsOptIn',
           'diplomaFr',
           'diplomaAr',
           'completedJobs',
@@ -248,6 +249,7 @@ service cloud.firestore {
         data.isAvailableNow is bool &&
         data.verifiedBadge is bool &&
         (!('phone' in data) || (data.phone is string && data.phone.size() >= 12 && data.phone.size() <= 16 && data.phone.matches('^\\+212[5-7][0-9]{8}$'))) &&
+        (!('whatsappAlertsOptIn' in data) || data.whatsappAlertsOptIn is bool) &&
         (!('diplomaFr' in data) || (data.diplomaFr is string && data.diplomaFr.size() <= 160)) &&
         (!('diplomaAr' in data) || (data.diplomaAr is string && data.diplomaAr.size() <= 160)) &&
         (!('completedJobs' in data) || (data.completedJobs is int && data.completedJobs >= 0 && data.completedJobs <= 100000)) &&
@@ -701,6 +703,7 @@ service cloud.firestore {
               'portfolioImages',
               'isAvailableNow',
               'phone',
+              'whatsappAlertsOptIn',
               'diplomaFr',
               'diplomaAr',
               'completedJobs',
@@ -1114,6 +1117,14 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function isValidJobPhotoList(list) {
+      return list is list &&
+        list.size() <= 3 &&
+        (list.size() == 0 || isSafeAssetUrl(list[0])) &&
+        (list.size() <= 1 || isSafeAssetUrl(list[1])) &&
+        (list.size() <= 2 || isSafeAssetUrl(list[2]));
+    }
+
     // 20. Validation Blueprint: Client Job Post (/jobPosts/{jobId})
     function isValidJobPost(data) {
       return data.keys().hasAll([
@@ -1150,6 +1161,7 @@ service cloud.firestore {
           'preferredDate',
           'preferredTimeSlot',
           'problemPhotoUrl',
+          'problemPhotoUrls',
           'status',
           'proposalCount',
           'lastProposalProviderId',
@@ -1181,6 +1193,7 @@ service cloud.firestore {
           data.preferredTimeSlot == '18:00 - 20:00'
         ) &&
         (!('problemPhotoUrl' in data) || isSafeAssetUrl(data.problemPhotoUrl)) &&
+        (!('problemPhotoUrls' in data) || isValidJobPhotoList(data.problemPhotoUrls)) &&
         data.status is string && data.status.size() <= 16 && (
           data.status == 'open' ||
           data.status == 'assigned' ||

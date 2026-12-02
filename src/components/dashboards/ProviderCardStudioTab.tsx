@@ -1,6 +1,6 @@
 import { uiText } from '../../i18n/uiCopy';
 import React from 'react';
-import { AlertCircle, Award, CheckCircle2, Navigation } from 'lucide-react';
+import { AlertCircle, Award, CheckCircle2, MessageCircle, Navigation } from 'lucide-react';
 import {
   DEFAULT_CATEGORY_IMAGE,
   MOROCCAN_CITIES,
@@ -54,6 +54,8 @@ export const ProviderCardStudioTab: React.FC<ProviderCardStudioTabProps> = ({
     setCardVisitFee,
     cardAvailableNow,
     setCardAvailableNow,
+    cardWhatsappAlertsOptIn,
+    setCardWhatsappAlertsOptIn,
     cardBio,
     setCardBio,
     cardSkills,
@@ -333,7 +335,7 @@ export const ProviderCardStudioTab: React.FC<ProviderCardStudioTabProps> = ({
           </div>
 
           <div className="flex items-end">
-            <label className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+            <label className="w-full px-3 py-2 min-h-[42px] bg-slate-50 border border-slate-200 rounded-lg flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
                 checked={cardAvailableNow}
@@ -341,6 +343,35 @@ export const ProviderCardStudioTab: React.FC<ProviderCardStudioTabProps> = ({
                 className="w-4 h-4 rounded text-emerald-700"
               />
               <span>{t.availableNowText}</span>
+            </label>
+          </div>
+
+          {/* WhatsApp & Voice-First Alerts Opt-in */}
+          <div className="sm:col-span-3">
+            <label
+              data-testid="whatsapp-alerts-optin-card"
+              className={`w-full p-3.5 rounded-xl border flex items-start gap-3 transition-colors cursor-pointer ${
+                cardWhatsappAlertsOptIn
+                  ? 'bg-emerald-50/70 border-emerald-200'
+                  : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <input
+                type="checkbox"
+                data-testid="whatsapp-alerts-optin-toggle"
+                checked={cardWhatsappAlertsOptIn}
+                onChange={(e) => setCardWhatsappAlertsOptIn(e.target.checked)}
+                className="w-4 h-4 mt-0.5 rounded text-emerald-700 shrink-0"
+              />
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                  <MessageCircle className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span>{uiText(isAr).ux.whatsappAlertsTitle}</span>
+                </div>
+                <p className="text-[11px] text-slate-600 leading-relaxed">
+                  {uiText(isAr).ux.whatsappAlertsHint}
+                </p>
+              </div>
             </label>
           </div>
         </div>

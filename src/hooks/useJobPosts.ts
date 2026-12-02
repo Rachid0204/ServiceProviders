@@ -75,10 +75,36 @@ function mapFirestoreJobPost(id: string, data: DocumentData): JobPostRecord {
         : 'this_week',
     preferredDate: String(data.preferredDate || ''),
     preferredTimeSlot: (data.preferredTimeSlot as TimeSlot) || '09:00 - 12:00',
-    problemPhotoUrl:
-      typeof data.problemPhotoUrl === 'string' && isSafeImageUrl(data.problemPhotoUrl)
-        ? data.problemPhotoUrl
-        : undefined,
+    problemPhotoUrl: (() => {
+      if (typeof data.problemPhotoUrl === 'string' && isSafeImageUrl(data.problemPhotoUrl)) {
+        return data.problemPhotoUrl;
+      }
+      if (Array.isArray(data.problemPhotoUrls)) {
+        const first = data.problemPhotoUrls.find(
+          (u: unknown) => typeof u === 'string' && isSafeImageUrl(u)
+        );
+        if (typeof first === 'string') return first;
+      }
+      return undefined;
+    })(),
+    problemPhotoUrls: (() => {
+      const urls: string[] = [];
+      if (Array.isArray(data.problemPhotoUrls)) {
+        for (const u of data.problemPhotoUrls) {
+          if (typeof u === 'string' && isSafeImageUrl(u) && !urls.includes(u)) {
+            urls.push(u);
+          }
+        }
+      }
+      if (
+        typeof data.problemPhotoUrl === 'string' &&
+        isSafeImageUrl(data.problemPhotoUrl) &&
+        !urls.includes(data.problemPhotoUrl)
+      ) {
+        urls.unshift(data.problemPhotoUrl);
+      }
+      return urls.length > 0 ? urls.slice(0, 3) : undefined;
+    })(),
     status: (data.status as JobPostStatus) || 'open',
     proposalCount: typeof data.proposalCount === 'number' ? data.proposalCount : 0,
     assignedProviderId: data.assignedProviderId ? String(data.assignedProviderId) : undefined,
@@ -127,6 +153,7 @@ export interface CreateJobPostPayload {
   preferredDate: string;
   preferredTimeSlot: TimeSlot;
   problemPhotoUrl?: string;
+  problemPhotoUrls?: string[];
 }
 
 export interface SubmitProposalPayload {
@@ -269,9 +296,23 @@ export function useJobPosts(params: {
       const generated = generateJobPostIds();
       const jobId = payload.jobId || generated.jobId;
       const jobRef = payload.jobRef || generated.jobRef;
-      const safePhotoUrl = isSafeImageUrl(payload.problemPhotoUrl)
-        ? payload.problemPhotoUrl
-        : undefined;
+      const safePhotoUrls: string[] = [];
+      if (Array.isArray(payload.problemPhotoUrls)) {
+        for (const u of payload.problemPhotoUrls) {
+          if (typeof u === 'string' && isSafeImageUrl(u) && !safePhotoUrls.includes(u)) {
+            safePhotoUrls.push(u);
+          }
+        }
+      }
+      if (
+        typeof payload.problemPhotoUrl === 'string' &&
+        isSafeImageUrl(payload.problemPhotoUrl) &&
+        !safePhotoUrls.includes(payload.problemPhotoUrl)
+      ) {
+        safePhotoUrls.unshift(payload.problemPhotoUrl);
+      }
+      const boundedPhotos = safePhotoUrls.slice(0, 3);
+      const primaryPhotoUrl = boundedPhotos[0];
 
       const jobDocData = {
         jobRef,
@@ -287,7 +328,8 @@ export function useJobPosts(params: {
         urgency: payload.urgency,
         preferredDate: payload.preferredDate,
         preferredTimeSlot: payload.preferredTimeSlot,
-        ...(safePhotoUrl ? { problemPhotoUrl: safePhotoUrl } : {}),
+        ...(primaryPhotoUrl ? { problemPhotoUrl: primaryPhotoUrl } : {}),
+        ...(boundedPhotos.length > 0 ? { problemPhotoUrls: boundedPhotos } : {}),
         status: 'open',
         proposalCount: 0,
         createdAt: serverTimestamp(),

@@ -125,6 +125,9 @@ export function mapFirestoreProviderDoc(id: string, data: DocumentData): VettedP
       typeof data.phone === 'string' && data.phone
         ? data.phone
         : seeded?.phone || '',
+    ...(typeof data.whatsappAlertsOptIn === 'boolean'
+      ? { whatsappAlertsOptIn: data.whatsappAlertsOptIn }
+      : {}),
     location: {
       lat: Number(loc.lat || 33.5883),
       lng: Number(loc.lng || -7.6325),

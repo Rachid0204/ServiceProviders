@@ -6,12 +6,16 @@ import {
   countAdvancedDiscoveryFilters,
   countAdvancedProviderLeadFilters,
   createDefaultProviderLeadFilters,
+  formatProviderCalloutSignal,
   getCompactBookingStepState,
   getHomepageTrustMetrics,
+  getJobPostPhotos,
   resolveActiveWorkspaceMode,
   resolveProviderCoreTab,
   validateBookingStep,
+  validatePostJobStep,
   type BookingWizardValidationInput,
+  type PostJobWizardValidationInput,
 } from './uxHelpers';
 import type { UserProfileRecord, VettedProvider } from './marketplace';
 
@@ -358,5 +362,89 @@ test('createDefaultProviderLeadFilters and countAdvancedProviderLeadFilters supp
     6
   );
 });
+
+function makePostJobInput(
+  overrides: Partial<PostJobWizardValidationInput> = {}
+): PostJobWizardValidationInput {
+  return {
+    category: 'Plomberie',
+    title: 'Fuite tuyau sous évier cuisine',
+    description: 'Fuite importante sous le lavabo de la cuisine depuis ce matin.',
+    urgency: 'urgent',
+    city: 'Casablanca',
+    neighborhood: 'Bernoussi',
+    budgetMad: 250,
+    preferredDate: '2026-12-20',
+    todayIso: '2026-12-01',
+    preferredTimeSlot: '09:00 - 12:00',
+    clientName: 'Salma Berrada',
+    clientPhone: '0661223344',
+    ...overrides,
+  };
+}
+
+test('validatePostJobStep validates Steps 1, 2, and 3 independently and normalizes +212 phone', () => {
+  // Step 1 fails if title or description is too short, ignoring Step 3 bad phone
+  const s1Bad = validatePostJobStep(
+    1,
+    makePostJobInput({ title: 'Hi', description: 'Court', clientPhone: 'bad' }),
+    'fr'
+  );
+  assert.equal(s1Bad.valid, false);
+  assert.ok(s1Bad.errors.title);
+  assert.ok(s1Bad.errors.description);
+  assert.equal(s1Bad.errors.clientPhone, undefined);
+
+  // Step 1 succeeds even if Step 2 neighborhood is empty
+  const s1Ok = validatePostJobStep(1, makePostJobInput({ neighborhood: '' }), 'fr');
+  assert.equal(s1Ok.valid, true);
+
+  // Step 2 catches missing neighborhood or past date
+  const s2Bad = validatePostJobStep(
+    2,
+    makePostJobInput({ neighborhood: '', preferredDate: '2026-11-01' }),
+    'ar'
+  );
+  assert.equal(s2Bad.valid, false);
+  assert.ok(s2Bad.errors.neighborhood);
+  assert.ok(s2Bad.errors.preferredDate);
+
+  // Step 3 validates and normalizes Moroccan phone to +212
+  const s3Ok = validatePostJobStep(3, makePostJobInput({ clientPhone: '0661223344' }), 'fr');
+  assert.equal(s3Ok.valid, true);
+  assert.equal(s3Ok.normalizedPhone, '+212661223344');
+
+  const s3Bad = validatePostJobStep(3, makePostJobInput({ clientPhone: '12345' }), 'fr');
+  assert.equal(s3Bad.valid, false);
+  assert.ok(s3Bad.errors.clientPhone);
+});
+
+test('formatProviderCalloutSignal formats Déplacement dès X DH vs Devis gratuit in FR and AR', () => {
+  assert.equal(formatProviderCalloutSignal(50, 'fr'), 'Déplacement dès 50 DH');
+  assert.equal(formatProviderCalloutSignal(0, 'fr'), 'Devis gratuit');
+  assert.equal(formatProviderCalloutSignal(-10, 'fr'), 'Devis gratuit');
+
+  assert.equal(formatProviderCalloutSignal(50, 'ar'), 'التنقل ابتداءً من 50 د.م.');
+  assert.equal(formatProviderCalloutSignal(0, 'ar'), 'معاينة وعرض ثمن مجاني');
+});
+
+test('getJobPostPhotos merges legacy problemPhotoUrl and problemPhotoUrls, dedupes, filters unsafe URLs, and caps at 3', () => {
+  const photos = getJobPostPhotos({
+    problemPhotoUrl: 'https://example.com/1.jpg',
+    problemPhotoUrls: [
+      'https://example.com/1.jpg',
+      'https://example.com/2.jpg',
+      'javascript:alert(1)',
+      'https://example.com/3.jpg',
+      'https://example.com/4.jpg',
+    ],
+  });
+  assert.deepEqual(photos, [
+    'https://example.com/1.jpg',
+    'https://example.com/2.jpg',
+    'https://example.com/3.jpg',
+  ]);
+});
+
 
 

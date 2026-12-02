@@ -1,4 +1,4 @@
-import { uiText } from '../i18n/uiCopy';
+import { interpolateCopy, uiText } from '../i18n/uiCopy';
 import React, { useEffect, useState } from 'react';
 import {
   MapPin,
@@ -11,6 +11,8 @@ import {
   Clock,
   Lock,
   Heart,
+  Info,
+  BadgeCheck,
 } from 'lucide-react';
 import {
   DEFAULT_CATEGORY_IMAGE,
@@ -21,6 +23,7 @@ import {
   type VettedProvider,
 } from '../utils/marketplace';
 import { TRADE_META, getTradeShortLabel } from '../utils/tradeMeta';
+import { formatProviderCalloutSignal } from '../utils/uxHelpers';
 import type { Translations } from '../i18n/translations';
 import { useToast } from './ToastProvider';
 
@@ -46,17 +49,20 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
   onBookProvider,
 }) => {
   const [contactRevealed, setContactRevealed] = useState(false);
+  const [cinTooltipOpen, setCinTooltipOpen] = useState(false);
   const [imgSrc, setImgSrc] = useState(
     provider.portfolioImages[0] || DEFAULT_CATEGORY_IMAGE[provider.category]
   );
 
   useEffect(() => {
     setContactRevealed(false);
+    setCinTooltipOpen(false);
     setImgSrc(provider.portfolioImages[0] || DEFAULT_CATEGORY_IMAGE[provider.category]);
   }, [provider.id, provider.portfolioImages, provider.category]);
 
   const { showToast } = useToast();
   const isAr = lang === 'ar';
+  const ux = uiText(isAr).ux;
   const displayName = isAr ? provider.fullNameAr : provider.fullNameFr;
   const displayQuartier = isAr
     ? provider.location.quartierAr || provider.location.quartier
@@ -65,6 +71,15 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
   const displaySkills = isAr ? provider.skillsAr : provider.skills;
   const maskedPhone = maskMoroccanPhone(provider.phone);
   const TradeIcon = TRADE_META[provider.category].icon;
+  const calloutSignal = formatProviderCalloutSignal(provider.fixedVisitFeeMAD, lang);
+  const hasMeasuredResponse =
+    typeof provider.responseMinutes === 'number' && provider.responseMinutes > 0;
+  const responseLabel = hasMeasuredResponse
+    ? interpolateCopy(ux.responseMeasuredLabel, { v0: provider.responseMinutes as number })
+    : provider.isAvailableNow
+    ? ux.responseTypicalFast
+    : null;
+  const cinTooltipId = `cin-tooltip-${provider.id}`;
 
   const providerWhatsappUrl =
     contactRevealed && maskedPhone
@@ -81,13 +96,13 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
       : '';
 
   return (
-    <article className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col justify-between transition-transform duration-150 hover:-translate-y-0.5">
+    <article className="bg-white border border-slate-200 rounded-xl flex flex-col justify-between transition-transform duration-150 hover:-translate-y-0.5">
       <div>
-        <div className="relative h-44 bg-slate-100 overflow-hidden group">
+        <div className="relative h-44 bg-slate-100 rounded-t-xl overflow-hidden group">
           <button
             type="button"
             onClick={() => onViewDetails(provider)}
-            aria-label={`${uiText(isAr).ux.openProviderProfileAria} ${displayName}`}
+            aria-label={`${ux.openProviderProfileAria} ${displayName}`}
             className="block w-full h-full text-start cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
           >
             <img
@@ -107,10 +122,13 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
             <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
 
             <div className="absolute bottom-3 inset-x-4 flex items-center justify-between gap-2 text-white text-xs">
-              <span className="font-medium flex items-center gap-1 truncate">
+              <span
+                data-testid="provider-proximity-label"
+                className="font-medium flex items-center gap-1 truncate"
+              >
                 <MapPin className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                 <span className="truncate">
-                  {t.cities[provider.location.city]} · {displayQuartier}
+                  {t.cities[provider.location.city]} – {displayQuartier}
                 </span>
               </span>
               <span className="tabular-nums font-semibold flex items-center gap-1 shrink-0">
@@ -129,8 +147,8 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
                 onToggleFavorite(provider.id);
                 showToast(
                   isFavorite
-                    ? uiText(isAr).ux.toastFavoriteRemoved
-                    : uiText(isAr).ux.toastFavoriteAdded,
+                    ? ux.toastFavoriteRemoved
+                    : ux.toastFavoriteAdded,
                   'info'
                 );
               }}
@@ -178,10 +196,38 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
           {/* Editorial Unboxed Trust & Track-Record Metadata */}
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-500 pt-0.5">
             {provider.verifiedBadge ? (
-              <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>{t.verifiedCinLabel}</span>
-              </span>
+              <div
+                className="relative inline-flex items-center"
+                onMouseEnter={() => setCinTooltipOpen(true)}
+                onMouseLeave={() => setCinTooltipOpen(false)}
+              >
+                <button
+                  type="button"
+                  data-testid="cin-verified-badge"
+                  aria-label={ux.cinInfoAriaLabel}
+                  aria-expanded={cinTooltipOpen}
+                  aria-describedby={cinTooltipOpen ? cinTooltipId : undefined}
+                  onClick={() => setCinTooltipOpen((prev) => !prev)}
+                  onFocus={() => setCinTooltipOpen(true)}
+                  onBlur={() => setCinTooltipOpen(false)}
+                  className="inline-flex items-center gap-1 text-emerald-700 font-semibold hover:text-emerald-800 focus:outline-none focus-visible:underline cursor-pointer"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t.verifiedCinLabel}</span>
+                  <Info className="w-3 h-3 text-emerald-600/80 shrink-0" />
+                </button>
+                {cinTooltipOpen && (
+                  <div
+                    id={cinTooltipId}
+                    role="tooltip"
+                    data-testid="cin-verified-tooltip"
+                    className="absolute bottom-full start-0 mb-2 z-30 w-64 p-3 rounded-xl bg-slate-900 text-white text-[11px] leading-relaxed shadow-lg text-start"
+                  >
+                    <div className="font-bold text-emerald-300 mb-0.5">{ux.cinTooltipTitle}</div>
+                    <p className="text-slate-100">{ux.cinTooltipBody}</p>
+                  </div>
+                )}
+              </div>
             ) : (
               <span className="text-slate-500 font-medium">
                 {uiText(isAr).publicUi.verificationEnCours}
@@ -195,14 +241,15 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
             <span className="tabular-nums">
               {provider.completedJobs} {t.jobsCompleted}
             </span>
-            {typeof provider.responseMinutes === 'number' && provider.responseMinutes > 0 && (
+            {responseLabel && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1 tabular-nums text-slate-600">
+                <span
+                  data-testid="provider-response-time"
+                  className="inline-flex items-center gap-1 tabular-nums text-slate-600"
+                >
                   <Clock className="w-3 h-3 text-slate-400 shrink-0" />
-                  <span>
-                    ~{provider.responseMinutes} {uiText(isAr).publicUi.min}
-                  </span>
+                  <span>{responseLabel}</span>
                 </span>
               </>
             )}
@@ -215,6 +262,19 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
                 </span>
               </>
             )}
+          </div>
+
+          {/* Verified Reviews Tied Only to Completed Bookings */}
+          <div
+            data-testid="verified-reviews-signal"
+            className="flex items-center gap-1.5 text-[11px] text-slate-600"
+          >
+            <BadgeCheck className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span className="truncate">
+              {provider.reviewCount > 0
+                ? `${interpolateCopy(ux.verifiedReviewsCount, { v0: provider.reviewCount })} · ${ux.verifiedReviewsCompletedOnly}`
+                : ux.verifiedReviewsNewPro}
+            </span>
           </div>
 
           {displaySkills.length > 0 && (
@@ -235,18 +295,22 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
         </div>
       </div>
 
-      <div className="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 space-y-2">
+      <div className="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 rounded-b-xl space-y-2">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="text-sm font-bold tabular-nums text-slate-900">
               {formatMadCurrency(provider.hourlyRateMAD, lang)}{' '}
-              <span className="text-xs font-normal text-slate-500">/ h</span>
+              <span className="text-xs font-normal text-slate-500">{ux.perHourUnit}</span>
             </div>
-            <div className="text-[11px] text-slate-500 truncate">
-              {t.calloutFeeLabel}{' '}
-              {provider.fixedVisitFeeMAD > 0
-                ? formatMadCurrency(provider.fixedVisitFeeMAD, lang)
-                : t.freeCallout}
+            <div
+              data-testid="provider-callout-signal"
+              className={`text-[11px] truncate ${
+                provider.fixedVisitFeeMAD <= 0
+                  ? 'text-emerald-700 font-semibold'
+                  : 'text-slate-600 font-medium'
+              }`}
+            >
+              {calloutSignal}
             </div>
           </div>
 

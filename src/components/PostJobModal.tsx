@@ -1,26 +1,30 @@
-import { uiText } from '../i18n/uiCopy';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  X,
-  CheckCircle2,
   AlertCircle,
-  Camera,
   Calendar,
+  Camera,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   MapPin,
+  MessageCircle,
   Phone,
-  Zap,
   Sparkles,
+  Trash2,
+  X,
+  Zap,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import { interpolateCopy, uiText } from '../i18n/uiCopy';
 import {
   MOROCCAN_CITIES,
   SERVICE_CATEGORIES,
   TIME_SLOTS,
+  formatMadCurrency,
   generateJobPostIds,
   getTodayIsoDate,
-  validateJobPostInput,
-  formatMadCurrency,
   type JobUrgency,
   type LanguageCode,
   type MoroccanCity,
@@ -28,10 +32,20 @@ import {
   type TimeSlot,
   type UserProfileRecord,
 } from '../utils/marketplace';
+import { TRADE_META, getTradeShortLabel } from '../utils/tradeMeta';
+import {
+  validatePostJobStep,
+  type PostJobWizardStep,
+} from '../utils/uxHelpers';
 import type { Translations } from '../i18n/translations';
 import type { CreateJobPostPayload } from '../hooks/useJobPosts';
-import { uploadMarketplacePhoto, revokePreviewObjectUrl } from '../utils/storageUpload';
+import {
+  revokePreviewObjectUrl,
+  uploadMarketplacePhoto,
+} from '../utils/storageUpload';
 import { mapProfileSaveError } from '../utils/authHelpers';
+
+const MAX_PROBLEM_PHOTOS = 3;
 
 interface PostJobModalProps {
   lang: LanguageCode;
@@ -51,9 +65,12 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
   onClose,
 }) => {
   const isAr = lang === 'ar';
+  const copy = uiText(isAr);
+  const ux = copy.ux;
   const todayIso = useMemo(() => getTodayIsoDate(), []);
   const preGeneratedIds = useMemo(() => generateJobPostIds(), []);
 
+  const [step, setStep] = useState<PostJobWizardStep>(1);
   const [clientName, setClientName] = useState(
     userProfile?.fullName ?? firebaseUser?.displayName ?? ''
   );
@@ -63,11 +80,11 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
   const [city, setCity] = useState<MoroccanCity>(userProfile?.city ?? 'Casablanca');
   const [neighborhood, setNeighborhood] = useState(userProfile?.neighborhood ?? '');
   const [budgetMad, setBudgetMad] = useState<number>(300);
-  const [urgency, setUrgency] = useState<JobUrgency>('this_week');
+  const [urgency, setUrgency] = useState<JobUrgency>('urgent');
   const [preferredDate, setPreferredDate] = useState(todayIso);
   const [preferredTimeSlot, setPreferredTimeSlot] = useState<TimeSlot>('09:00 - 12:00');
   const [description, setDescription] = useState('');
-  const [problemPhotoUrl, setProblemPhotoUrl] = useState('');
+  const [problemPhotoUrls, setProblemPhotoUrls] = useState<string[]>([]);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -75,34 +92,109 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdJobRef, setCreatedJobRef] = useState<string | null>(null);
 
+  const photosRef = useRef<string[]>([]);
+  photosRef.current = problemPhotoUrls;
+
   useEffect(() => {
     return () => {
-      revokePreviewObjectUrl(problemPhotoUrl);
+      photosRef.current.forEach((url) => revokePreviewObjectUrl(url));
     };
-  }, [problemPhotoUrl]);
+  }, []);
+
+  const urgencyOptions: Array<{
+    id: JobUrgency;
+    title: string;
+    desc: string;
+    Icon: typeof Zap;
+  }> = [
+    {
+      id: 'urgent',
+      title: ux.postJobUrgencyTodayTitle,
+      desc: ux.postJobUrgencyTodayDesc,
+      Icon: Zap,
+    },
+    {
+      id: 'this_week',
+      title: ux.postJobUrgencyWeekTitle,
+      desc: ux.postJobUrgencyWeekDesc,
+      Icon: Calendar,
+    },
+    {
+      id: 'flexible',
+      title: ux.postJobUrgencyPlannedTitle,
+      desc: ux.postJobUrgencyPlannedDesc,
+      Icon: Clock,
+    },
+  ];
+
+  const wizardSteps: Array<{ id: PostJobWizardStep; label: string }> = [
+    { id: 1, label: ux.postJobStep1Label },
+    { id: 2, label: ux.postJobStep2Label },
+    { id: 3, label: ux.postJobStep3Label },
+  ];
+
+  const buildValidationInput = () => ({
+    category,
+    title,
+    description,
+    urgency,
+    city,
+    neighborhood,
+    budgetMad,
+    preferredDate,
+    todayIso,
+    preferredTimeSlot,
+    clientName,
+    clientPhone,
+  });
+
+  const handleNextStep = () => {
+    setSubmitError(null);
+    const check = validatePostJobStep(step, buildValidationInput(), lang);
+    if (!check.valid) {
+      setErrors(check.errors);
+      return;
+    }
+    setErrors({});
+    setStep((prev) => (prev < 3 ? ((prev + 1) as PostJobWizardStep) : prev));
+  };
+
+  const handlePrevStep = () => {
+    setErrors({});
+    setSubmitError(null);
+    setStep((prev) => (prev > 1 ? ((prev - 1) as PostJobWizardStep) : prev));
+  };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !firebaseUser) return;
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0 || !firebaseUser) return;
     setPhotoError(null);
+
+    const remainingSlots = MAX_PROBLEM_PHOTOS - problemPhotoUrls.length;
+    if (remainingSlots <= 0) {
+      setPhotoError(ux.postJobPhotosMaxReached);
+      e.target.value = '';
+      return;
+    }
+
+    const toUpload = files.slice(0, remainingSlots);
     setIsUploadingPhoto(true);
     try {
-      const res = await uploadMarketplacePhoto({
-        file,
-        scope: 'jobPosts',
-        entityId: preGeneratedIds.jobId,
-        userId: firebaseUser.uid,
-        lang,
-      });
-      setProblemPhotoUrl((prev) => {
-        revokePreviewObjectUrl(prev);
-        return res.url;
-      });
+      const uploadedUrls: string[] = [];
+      for (const file of toUpload) {
+        const res = await uploadMarketplacePhoto({
+          file,
+          scope: 'jobPosts',
+          entityId: preGeneratedIds.jobId,
+          userId: firebaseUser.uid,
+          lang,
+        });
+        uploadedUrls.push(res.url);
+      }
+      setProblemPhotoUrls((prev) => [...prev, ...uploadedUrls].slice(0, MAX_PROBLEM_PHOTOS));
     } catch (err) {
       setPhotoError(
-        err instanceof Error
-          ? err.message
-          : uiText(isAr).common.impossibleDeTeleverserLaPhoto
+        err instanceof Error ? err.message : copy.common.impossibleDeTeleverserLaPhoto
       );
     } finally {
       setIsUploadingPhoto(false);
@@ -110,36 +202,43 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
     }
   };
 
+  const handleRemovePhoto = (indexToRemove: number) => {
+    setProblemPhotoUrls((prev) => {
+      const removed = prev[indexToRemove];
+      if (removed) revokePreviewObjectUrl(removed);
+      return prev.filter((_, idx) => idx !== indexToRemove);
+    });
+    setPhotoError(null);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting || createdJobRef) return;
     setSubmitError(null);
 
-    const check = validateJobPostInput(
-      {
-        clientName,
-        clientPhone,
-        title,
-        category,
-        city,
-        neighborhood,
-        description,
-        budgetMad,
-        preferredDate,
-        preferredTimeSlot,
-      },
-      lang
-    );
-
-    if (!check.valid) {
-      setErrors(check.errors as Record<string, string>);
+    if (step < 3) {
+      handleNextStep();
       return;
     }
 
-    if (preferredDate < todayIso) {
-      setErrors({
-        preferredDate: uiText(isAr).booking.veuillezChoisirUneDateEgaleOu,
-      });
+    const step1Check = validatePostJobStep(1, buildValidationInput(), lang);
+    if (!step1Check.valid) {
+      setErrors(step1Check.errors);
+      setStep(1);
+      return;
+    }
+
+    const step2Check = validatePostJobStep(2, buildValidationInput(), lang);
+    if (!step2Check.valid) {
+      setErrors(step2Check.errors);
+      setStep(2);
+      return;
+    }
+
+    const step3Check = validatePostJobStep(3, buildValidationInput(), lang);
+    if (!step3Check.valid) {
+      setErrors(step3Check.errors);
+      setStep(3);
       return;
     }
 
@@ -150,7 +249,7 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
         jobId: preGeneratedIds.jobId,
         jobRef: preGeneratedIds.jobRef,
         clientName: clientName.trim(),
-        clientPhone: check.normalizedPhone,
+        clientPhone: step3Check.normalizedPhone,
         title: title.trim(),
         category,
         city,
@@ -160,7 +259,8 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
         urgency,
         preferredDate,
         preferredTimeSlot,
-        problemPhotoUrl: problemPhotoUrl || undefined,
+        problemPhotoUrl: problemPhotoUrls[0] || undefined,
+        problemPhotoUrls: problemPhotoUrls.length > 0 ? problemPhotoUrls : undefined,
       });
       setCreatedJobRef(ref);
     } catch (err) {
@@ -170,32 +270,38 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
     }
   };
 
+  const SelectedTradeIcon = TRADE_META[category].icon;
+  const selectedUrgencyObj =
+    urgencyOptions.find((u) => u.id === urgency) ?? urgencyOptions[0];
+  const NextArrow = isAr ? ChevronLeft : ChevronRight;
+  const BackArrow = isAr ? ChevronRight : ChevronLeft;
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="post-job-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-4 overflow-y-auto"
     >
-      <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-6 sm:p-7 shadow-xl my-8 max-h-[92vh] overflow-y-auto">
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200">
+      <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-5 sm:p-7 shadow-xl my-6 max-h-[92vh] overflow-y-auto">
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-100">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 mb-1">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>{uiText(isAr).booking.recevezDesDevisDeMaalems}</span>
+              <span>{copy.booking.recevezDesDevisDeMaalems}</span>
             </div>
-            <h2 id="post-job-modal-title" className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5">
-              {uiText(isAr).booking.publierUnBesoinUneMission}
+            <h2 id="post-job-modal-title" className="text-lg sm:text-xl font-bold text-slate-900">
+              {copy.booking.publierUnBesoinUneMission}
             </h2>
-            <p className="text-xs text-slate-600 mt-0.5">
-              {uiText(isAr).booking.decrivezVotreBesoinEtVotreBudget}
+            <p className="text-xs text-slate-600 mt-1">
+              {copy.booking.decrivezVotreBesoinEtVotreBudget}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={t.closeBtn}
-            className="p-2 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 cursor-pointer"
+            className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -203,342 +309,547 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
 
         {createdJobRef ? (
           <div className="py-8 text-center space-y-4">
-            <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
-              <CheckCircle2 className="w-6 h-6" />
+            <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+              <CheckCircle2 className="w-8 h-8" />
             </div>
-            <h3 className="text-lg font-bold text-slate-900">
-              {uiText(isAr).booking.votreAnnonceEstEnLigne}
-            </h3>
-            <p className="text-sm text-slate-600 max-w-md mx-auto">
-              {uiText(isAr).booking.votreBesoinEstDesormaisVisiblePar}
-            </p>
-            <div className="max-w-sm mx-auto p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1">
-              <div className="font-mono-tabular font-bold text-emerald-800">{createdJobRef}</div>
-              <div className="font-semibold text-slate-900">{title}</div>
-              <div className="text-slate-600">
-                {t.categories[category]} · {t.cities[city]} ({neighborhood}) ·{' '}
-                <span className="font-bold text-emerald-700">
-                  {formatMadCurrency(budgetMad, lang)}
-                </span>
-              </div>
+            <div className="space-y-1.5">
+              <h3 className="text-lg font-bold text-slate-900">
+                {copy.booking.votreAnnonceEstEnLigne}
+              </h3>
+              <p className="text-xs font-mono-tabular font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 inline-block px-3 py-1 rounded-full">
+                {createdJobRef}
+              </p>
+              <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed pt-1">
+                {copy.booking.votreBesoinEstDesormaisVisiblePar}
+              </p>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="px-6 py-2.5 text-xs font-semibold text-white bg-emerald-700 rounded-xl hover:bg-emerald-800 cursor-pointer"
+              className="px-6 min-h-[44px] text-xs font-semibold text-white bg-emerald-700 rounded-xl hover:bg-emerald-800 transition-colors cursor-pointer"
             >
-              {uiText(isAr).booking.voirDansMonTableauDeBord}
+              {copy.booking.voirDansMonTableauDeBord}
             </button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4">
-            {/* Title & Category */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
-              <div className="sm:col-span-7">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {uiText(isAr).booking.titreDuBesoin}{' '}
-                  <span className="text-rose-600">*</span>
-                </label>
-                <input
-                  type="text"
-                  maxLength={120}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder={
-                    uiText(isAr).booking.exReparationFuiteSousEvierPose
-                  }
-                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                />
-                {errors.title && <p className="mt-1 text-xs text-rose-600">{errors.title}</p>}
-              </div>
-
-              <div className="sm:col-span-5">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {uiText(isAr).booking.categorieMetier}{' '}
-                  <span className="text-rose-600">*</span>
-                </label>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value as ServiceCategory)}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                >
-                  {SERVICE_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {t.categories[cat]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* City, Neighborhood, Budget */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {t.cityLabel} <span className="text-rose-600">*</span>
-                </label>
-                <select
-                  value={city}
-                  onChange={(e) => setCity(e.target.value as MoroccanCity)}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                >
-                  {MOROCCAN_CITIES.map((c) => (
-                    <option key={c} value={c}>
-                      {t.cities[c]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {t.neighborhoodLabel} <span className="text-rose-600">*</span>
-                </label>
-                <div className="relative">
-                  <MapPin className="w-4 h-4 text-slate-400 absolute top-2.5 start-3 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={neighborhood}
-                    onChange={(e) => setNeighborhood(e.target.value)}
-                    placeholder={t.neighborhoodPlaceholder}
-                    className="w-full ps-9 pe-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  />
-                </div>
-                {errors.neighborhood && (
-                  <p className="mt-1 text-xs text-rose-600">{errors.neighborhood}</p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {uiText(isAr).booking.budgetEstimeDh}{' '}
-                  <span className="text-rose-600">*</span>
-                </label>
-                <input
-                  type="number"
-                  min={50}
-                  max={100000}
-                  step={10}
-                  value={budgetMad}
-                  onChange={(e) => setBudgetMad(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm font-mono-tabular bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                />
-                {errors.budgetMad && (
-                  <p className="mt-1 text-xs text-rose-600">{errors.budgetMad}</p>
-                )}
-              </div>
-            </div>
-
-            {/* Urgency Selector */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                {uiText(isAr).booking.niveauDUrgence}
-              </label>
-              <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    { id: 'urgent' as const, fr: 'Urgent (24h)', ar: 'مستعجل (24 ساعة)' },
-                    { id: 'this_week' as const, fr: 'Cette semaine', ar: 'هذا الأسبوع' },
-                    { id: 'flexible' as const, fr: 'Flexible', ar: 'مرن' },
-                  ] as const
-                ).map((u) => (
+          <form onSubmit={handleSubmit} noValidate className="pt-4 space-y-5">
+            {/* 3-Step Visual Progress Bar */}
+            <nav
+              aria-label={ux.wizardStepOf}
+              data-testid="post-job-wizard-stepper"
+              className="grid grid-cols-3 gap-2"
+            >
+              {wizardSteps.map((s) => {
+                const isActive = step === s.id;
+                const isCompleted = step > s.id;
+                return (
                   <button
-                    key={u.id}
+                    key={s.id}
                     type="button"
-                    onClick={() => setUrgency(u.id)}
-                    className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
-                      urgency === u.id
-                        ? u.id === 'urgent'
-                          ? 'bg-rose-50 border-rose-600 text-rose-800'
-                          : 'bg-emerald-50 border-emerald-600 text-emerald-900'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                    disabled={s.id > step}
+                    onClick={() => {
+                      if (s.id < step) {
+                        setErrors({});
+                        setStep(s.id);
+                      }
+                    }}
+                    className={`flex items-center justify-center gap-1.5 px-2.5 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold border transition-colors ${
+                      isActive
+                        ? 'bg-emerald-700 text-white border-emerald-700'
+                        : isCompleted
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100 cursor-pointer'
+                        : 'bg-slate-50 text-slate-400 border-slate-200 cursor-default'
                     }`}
                   >
-                    {u.id === 'urgent' && <Zap className="w-3.5 h-3.5" />}
-                    <span>{isAr ? u.ar : u.fr}</span>
+                    {isCompleted && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    <span className="truncate">{s.label}</span>
                   </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Date & Time Slot */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {t.preferredDateLabel} <span className="text-rose-600">*</span>
-                </label>
-                <div className="relative">
-                  <Calendar className="w-4 h-4 text-slate-400 absolute top-2.5 start-3 pointer-events-none" />
-                  <input
-                    type="date"
-                    min={todayIso}
-                    value={preferredDate}
-                    onChange={(e) => setPreferredDate(e.target.value)}
-                    className="w-full ps-9 pe-3 py-2 text-sm font-mono-tabular bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  />
-                </div>
-                {errors.preferredDate && (
-                  <p className="mt-1 text-xs text-rose-600">{errors.preferredDate}</p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {t.preferredTimeSlotLabel}
-                </label>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {TIME_SLOTS.map((slot) => (
-                    <button
-                      key={slot}
-                      type="button"
-                      onClick={() => setPreferredTimeSlot(slot)}
-                      className={`px-2 py-2 text-xs font-mono-tabular font-semibold rounded-lg border cursor-pointer flex items-center justify-center gap-1 ${
-                        preferredTimeSlot === slot
-                          ? 'bg-emerald-700 text-white border-emerald-700'
-                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Clock className="w-3 h-3 shrink-0" />
-                      <span>{slot.replace(' - ', '–')}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Description */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t.requestDescriptionLabel} <span className="text-rose-600">*</span>
-              </label>
-              <textarea
-                rows={3}
-                maxLength={800}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder={t.requestDescriptionPlaceholder}
-                className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-              />
-              {errors.description && (
-                <p className="mt-1 text-xs text-rose-600">{errors.description}</p>
-              )}
-            </div>
-
-            {/* Optional Photo Upload */}
-            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div className="text-xs font-semibold text-slate-800">{t.problemPhotoLabel}</div>
-                <div className="text-[11px] text-slate-500">{t.problemPhotoHint}</div>
-              </div>
-              <div className="flex items-center gap-2">
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 cursor-pointer">
-                  <Camera className="w-3.5 h-3.5 text-emerald-700" />
-                  <span>
-                    {isUploadingPhoto
-                      ? uiText(isAr).common.upload
-                      : uiText(isAr).booking.ajouterUnePhoto}
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    disabled={isUploadingPhoto}
-                    onChange={handlePhotoUpload}
-                    className="hidden"
-                  />
-                </label>
-                {problemPhotoUrl && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      revokePreviewObjectUrl(problemPhotoUrl);
-                      setProblemPhotoUrl('');
-                    }}
-                    className="px-2.5 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 rounded-lg cursor-pointer"
-                  >
-                    {t.removePhotoBtn}
-                  </button>
-                )}
-              </div>
-              {photoError && <p className="w-full text-xs text-rose-600">{photoError}</p>}
-              {problemPhotoUrl && (
-                <div className="w-full flex items-center gap-3 pt-1">
-                  <img
-                    src={problemPhotoUrl}
-                    alt="Preview"
-                    className="w-16 h-16 rounded-lg object-cover border border-slate-300"
-                  />
-                  <span className="text-xs text-emerald-700 font-medium">
-                    {uiText(isAr).booking.photoJointe}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* Contact Info */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {t.fullNameLabel} <span className="text-rose-600">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
-                  placeholder={t.fullNamePlaceholder}
-                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                />
-                {errors.clientName && (
-                  <p className="mt-1 text-xs text-rose-600">{errors.clientName}</p>
-                )}
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {t.phoneLabel} <span className="text-rose-600">*</span>
-                </label>
-                <div className="relative">
-                  <Phone className="w-4 h-4 text-slate-400 absolute top-2.5 start-3 pointer-events-none" />
-                  <input
-                    type="tel"
-                    dir="ltr"
-                    value={clientPhone}
-                    onChange={(e) => setClientPhone(e.target.value)}
-                    placeholder="+212661234567"
-                    className="w-full ps-9 pe-3.5 py-2 text-sm font-mono-tabular bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  />
-                </div>
-                {errors.clientPhone && (
-                  <p className="mt-1 text-xs text-rose-600">{errors.clientPhone}</p>
-                )}
-              </div>
-            </div>
+                );
+              })}
+            </nav>
 
             {submitError && (
               <div
                 role="alert"
-                className="p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-start gap-2 text-xs text-rose-800"
+                className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2"
               >
-                <AlertCircle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{submitError}</span>
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 text-xs font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 cursor-pointer"
-              >
-                {t.closeBtn}
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="px-5 py-2.5 text-xs font-semibold text-white bg-emerald-700 rounded-xl hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
-              >
-                {isSubmitting
-                  ? uiText(isAr).common.publication
-                  : uiText(isAr).booking.publierMonBesoin}
-              </button>
+            {/* STEP 1: Pick Trade Icon + Brief Problem Summary */}
+            {step === 1 && (
+              <div data-testid="post-job-step-1" className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-900 mb-2">
+                    {ux.postJobPickTradeTitle} <span className="text-rose-600">*</span>
+                  </label>
+                  <div
+                    data-testid="post-job-trade-grid"
+                    className="grid grid-cols-3 sm:grid-cols-4 gap-2"
+                  >
+                    {SERVICE_CATEGORIES.map((cat) => {
+                      const TradeIcon = TRADE_META[cat].icon;
+                      const selected = category === cat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          data-testid={`post-job-trade-${cat}`}
+                          aria-pressed={selected}
+                          onClick={() => setCategory(cat)}
+                          className={`flex flex-col items-center justify-center gap-1.5 p-2.5 min-h-[70px] rounded-xl border text-center transition-colors cursor-pointer ${
+                            selected
+                              ? 'bg-emerald-50 border-emerald-700 text-emerald-900 ring-1 ring-emerald-700'
+                              : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-300 hover:bg-slate-50'
+                          }`}
+                        >
+                          <TradeIcon
+                            className={`w-5 h-5 ${
+                              selected ? 'text-emerald-700' : 'text-slate-500'
+                            }`}
+                          />
+                          <span className="text-[11px] font-semibold leading-tight line-clamp-2">
+                            {getTradeShortLabel(cat, lang)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {errors.category && (
+                    <p className="text-xs text-rose-600 mt-1">{errors.category}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="post-job-title-input"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    {copy.booking.titreDuBesoin} <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    id="post-job-title-input"
+                    data-testid="post-job-title-input"
+                    type="text"
+                    maxLength={120}
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder={copy.booking.exReparationFuiteSousEvierPose}
+                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  />
+                  {errors.title && (
+                    <p className="text-xs text-rose-600 mt-1">{errors.title}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="post-job-description-input"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    {t.requestDescriptionLabel} <span className="text-rose-600">*</span>
+                  </label>
+                  <textarea
+                    id="post-job-description-input"
+                    data-testid="post-job-description-input"
+                    rows={3}
+                    maxLength={800}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder={t.requestDescriptionPlaceholder}
+                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  />
+                  {errors.description && (
+                    <p className="text-xs text-rose-600 mt-1">{errors.description}</p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* STEP 2: Urgency + City & Neighborhood + 1-3 Problem Photos + Budget/Schedule */}
+            {step === 2 && (
+              <div data-testid="post-job-step-2" className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-900 mb-2">
+                    {copy.booking.niveauDUrgence} <span className="text-rose-600">*</span>
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {urgencyOptions.map((u) => {
+                      const UrgencyIcon = u.Icon;
+                      const selected = urgency === u.id;
+                      return (
+                        <button
+                          key={u.id}
+                          type="button"
+                          data-testid={`post-job-urgency-${u.id}`}
+                          aria-pressed={selected}
+                          onClick={() => setUrgency(u.id)}
+                          className={`p-3 min-h-[64px] rounded-xl border text-start flex items-start gap-2.5 transition-colors cursor-pointer ${
+                            selected
+                              ? u.id === 'urgent'
+                                ? 'bg-amber-50 border-amber-600 text-amber-950 ring-1 ring-amber-600'
+                                : 'bg-emerald-50 border-emerald-700 text-emerald-950 ring-1 ring-emerald-700'
+                              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <UrgencyIcon
+                            className={`w-4 h-4 shrink-0 mt-0.5 ${
+                              selected
+                                ? u.id === 'urgent'
+                                  ? 'text-amber-700'
+                                  : 'text-emerald-700'
+                                : 'text-slate-400'
+                            }`}
+                          />
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold leading-snug">{u.title}</div>
+                            <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                              {u.desc}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label
+                      htmlFor="post-job-city-select"
+                      className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1"
+                    >
+                      <MapPin className="w-3.5 h-3.5 text-amber-600" />
+                      <span>
+                        {t.cityLabel} <span className="text-rose-600">*</span>
+                      </span>
+                    </label>
+                    <select
+                      id="post-job-city-select"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value as MoroccanCity)}
+                      className="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    >
+                      {MOROCCAN_CITIES.map((c) => (
+                        <option key={c} value={c}>
+                          {t.cities[c]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="post-job-neighborhood-input"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
+                      {t.neighborhoodLabel} <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      id="post-job-neighborhood-input"
+                      data-testid="post-job-neighborhood-input"
+                      type="text"
+                      value={neighborhood}
+                      onChange={(e) => setNeighborhood(e.target.value)}
+                      placeholder={t.neighborhoodPlaceholder}
+                      className="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    />
+                    {errors.neighborhood && (
+                      <p className="text-xs text-rose-600 mt-1">{errors.neighborhood}</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Optional 1-3 Problem Photos */}
+                <div
+                  data-testid="post-job-photo-section"
+                  className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                        <Camera className="w-4 h-4 text-emerald-700 shrink-0" />
+                        <span>{ux.postJobPhotosLabel}</span>
+                      </span>
+                      <p className="text-[11px] text-slate-600 mt-0.5">{ux.postJobPhotosHint}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[11px] font-mono-tabular font-semibold text-slate-600">
+                        {problemPhotoUrls.length}/{MAX_PROBLEM_PHOTOS}
+                      </span>
+                      {problemPhotoUrls.length < MAX_PROBLEM_PHOTOS && (
+                        <label className="inline-flex items-center gap-1.5 px-3 min-h-[38px] text-xs font-semibold text-emerald-800 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-50 cursor-pointer">
+                          <Camera className="w-3.5 h-3.5" />
+                          <span>
+                            {isUploadingPhoto ? copy.common.upload : ux.postJobAddPhotoBtn}
+                          </span>
+                          <input
+                            type="file"
+                            data-testid="post-job-photo-input"
+                            accept="image/*"
+                            multiple
+                            disabled={isUploadingPhoto}
+                            onChange={handlePhotoUpload}
+                            className="hidden"
+                          />
+                        </label>
+                      )}
+                    </div>
+                  </div>
+
+                  {photoError && <p className="text-xs text-rose-600">{photoError}</p>}
+
+                  {problemPhotoUrls.length > 0 && (
+                    <div className="grid grid-cols-3 gap-2.5 pt-1">
+                      {problemPhotoUrls.map((url, idx) => (
+                        <div
+                          key={`${url}-${idx}`}
+                          className="relative aspect-4/3 rounded-lg overflow-hidden border border-slate-200 bg-white"
+                        >
+                          <img
+                            src={url}
+                            alt={`${copy.booking.photo} ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            aria-label={t.removePhotoBtn}
+                            onClick={() => handleRemovePhoto(idx)}
+                            className="absolute top-1 end-1 w-7 h-7 rounded-md bg-slate-900/75 text-white inline-flex items-center justify-center hover:bg-rose-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Budget + Date + Time Slot */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label
+                      htmlFor="post-job-budget-input"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
+                      {copy.booking.budgetEstimeDh} <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      id="post-job-budget-input"
+                      type="number"
+                      min={50}
+                      max={100000}
+                      step={10}
+                      value={budgetMad}
+                      onChange={(e) => setBudgetMad(Number(e.target.value))}
+                      className="w-full px-3 py-2.5 text-sm font-mono-tabular bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    />
+                    {errors.budgetMad && (
+                      <p className="text-xs text-rose-600 mt-1">{errors.budgetMad}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="post-job-date-input"
+                      className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1"
+                    >
+                      <Calendar className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>{t.preferredDateLabel}</span>
+                    </label>
+                    <input
+                      id="post-job-date-input"
+                      type="date"
+                      min={todayIso}
+                      value={preferredDate}
+                      onChange={(e) => setPreferredDate(e.target.value)}
+                      className="w-full px-3 py-2.5 text-sm font-mono-tabular bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    />
+                    {errors.preferredDate && (
+                      <p className="text-xs text-rose-600 mt-1">{errors.preferredDate}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="post-job-slot-select"
+                      className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1"
+                    >
+                      <Clock className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>{t.preferredTimeSlotLabel}</span>
+                    </label>
+                    <select
+                      id="post-job-slot-select"
+                      value={preferredTimeSlot}
+                      onChange={(e) => setPreferredTimeSlot(e.target.value as TimeSlot)}
+                      className="w-full px-3 py-2.5 text-sm font-mono-tabular bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    >
+                      {TIME_SLOTS.map((slot) => (
+                        <option key={slot} value={slot}>
+                          {slot}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 3: Confirm Phone Number for WhatsApp/SMS Alerts + Recap */}
+            {step === 3 && (
+              <div data-testid="post-job-step-3" className="space-y-4">
+                <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-lg bg-emerald-700 text-white flex items-center justify-center shrink-0">
+                    <MessageCircle className="w-4 h-4" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <h3 className="text-sm font-bold text-slate-900">
+                      {ux.postJobPhoneConfirmTitle}
+                    </h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {ux.postJobPhoneConfirmHint}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="post-job-name-input"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
+                      {t.fullNameLabel} <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      id="post-job-name-input"
+                      data-testid="post-job-name-input"
+                      type="text"
+                      value={clientName}
+                      onChange={(e) => setClientName(e.target.value)}
+                      placeholder={t.fullNamePlaceholder}
+                      className="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    />
+                    {errors.clientName && (
+                      <p className="text-xs text-rose-600 mt-1">{errors.clientName}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="post-job-phone-input"
+                      className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1"
+                    >
+                      <Phone className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>
+                        {t.phoneLabel} <span className="text-rose-600">*</span>
+                      </span>
+                    </label>
+                    <input
+                      id="post-job-phone-input"
+                      data-testid="post-job-phone-input"
+                      type="tel"
+                      dir="ltr"
+                      value={clientPhone}
+                      onChange={(e) => setClientPhone(e.target.value)}
+                      placeholder="+212661234567"
+                      className="w-full px-3 py-2.5 text-sm font-mono-tabular bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    />
+                    {errors.clientPhone && (
+                      <p className="text-xs text-rose-600 mt-1">{errors.clientPhone}</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Compact Visual Summary Card */}
+                <div
+                  data-testid="post-job-summary-card"
+                  className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-slate-900">{ux.postJobSummaryTitle}</span>
+                    <button
+                      type="button"
+                      onClick={() => setStep(1)}
+                      className="text-emerald-700 font-semibold hover:underline cursor-pointer"
+                    >
+                      {ux.wizardEditStep}
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2 text-slate-900 font-semibold">
+                    <SelectedTradeIcon className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <span>{t.categories[category]}</span>
+                    <span className="text-slate-400">·</span>
+                    <span className="truncate">{title}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600">
+                    <span>{selectedUrgencyObj.title}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {t.cities[city]} – {neighborhood}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-tabular font-semibold text-emerald-800">
+                      {formatMadCurrency(budgetMad, lang)}
+                    </span>
+                    {problemPhotoUrls.length > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-emerald-700 font-medium">
+                          {interpolateCopy(ux.postJobAttachedPhotosCount, {
+                            v0: problemPhotoUrls.length,
+                          })}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Wizard Action Bar */}
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+              {step === 1 ? (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 min-h-[44px] text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                >
+                  {copy.common.annuler}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="post-job-back-btn"
+                  onClick={handlePrevStep}
+                  className="inline-flex items-center gap-1 px-4 min-h-[44px] text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+                >
+                  <BackArrow className="w-4 h-4" />
+                  <span>{ux.wizardBackBtn}</span>
+                </button>
+              )}
+
+              {step < 3 ? (
+                <button
+                  type="button"
+                  data-testid="post-job-next-btn"
+                  onClick={handleNextStep}
+                  className="inline-flex items-center gap-1.5 px-6 min-h-[44px] text-xs font-semibold text-white bg-emerald-700 rounded-xl hover:bg-emerald-800 transition-colors cursor-pointer"
+                >
+                  <span>{ux.wizardNextBtn}</span>
+                  <NextArrow className="w-4 h-4" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  data-testid="post-job-submit-btn"
+                  disabled={isSubmitting || isUploadingPhoto}
+                  className="px-6 min-h-[44px] text-xs font-semibold text-white bg-emerald-700 rounded-xl hover:bg-emerald-800 disabled:opacity-60 transition-colors cursor-pointer"
+                >
+                  {isSubmitting ? copy.common.publication : copy.booking.publierMonBesoin}
+                </button>
+              )}
             </div>
           </form>
         )}

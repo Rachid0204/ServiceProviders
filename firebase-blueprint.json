@@ -172,6 +172,10 @@
           "maxLength": 16,
           "pattern": "^\\+212[5-7][0-9]{8}$"
         },
+        "whatsappAlertsOptIn": {
+          "type": "boolean",
+          "description": "Whether the Maâlem opted in to receive urgent job alerts and problem photos on WhatsApp"
+        },
         "completedJobs": {
           "type": "number",
           "description": "Count of completed missions on the platform"
@@ -703,6 +707,116 @@
         "updatedByEmail",
         "updatedAt"
       ]
+    },
+    "JobPost": {
+      "title": "JobPost",
+      "description": "Client open job request posted in jobPosts/{jobId} with optional 1-3 problem photos for accurate Dirham quotes.",
+      "type": "object",
+      "properties": {
+        "jobRef": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32
+        },
+        "clientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "clientPhone": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 16,
+          "pattern": "^\\+212[5-7][0-9]{8}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Plomberie", "Électricité", "Peinture", "Soutien Scolaire", "Ménage", "Climatisation", "Menuiserie", "Serrurerie", "Électroménager", "Jardinage", "Déménagement", "Maçonnerie"]
+        },
+        "city": {
+          "type": "string",
+          "enum": ["Casablanca", "Rabat", "Marrakech", "Tangier", "Fes", "Agadir"]
+        },
+        "neighborhood": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 15,
+          "maxLength": 800
+        },
+        "budgetMad": {
+          "type": "number"
+        },
+        "urgency": {
+          "type": "string",
+          "enum": ["urgent", "this_week", "flexible"]
+        },
+        "preferredDate": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32
+        },
+        "preferredTimeSlot": {
+          "type": "string",
+          "enum": ["09:00 - 12:00", "14:00 - 17:00", "18:00 - 20:00"]
+        },
+        "problemPhotoUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "problemPhotoUrls": {
+          "type": "array",
+          "description": "Optional bounded list of up to 3 safe problem photo URLs"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "assigned", "closed", "cancelled"]
+        },
+        "proposalCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "jobRef",
+        "clientId",
+        "clientName",
+        "clientPhone",
+        "title",
+        "category",
+        "city",
+        "neighborhood",
+        "description",
+        "budgetMad",
+        "urgency",
+        "preferredDate",
+        "preferredTimeSlot",
+        "status",
+        "proposalCount",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -753,6 +867,12 @@
         "$ref": "#/entities/SystemSettings"
       },
       "description": "Platform configuration and escrow/commission parameters readable by authenticated users and editable exclusively by verified administrators."
+    },
+    "/jobPosts/{jobId}": {
+      "schema": {
+        "$ref": "#/entities/JobPost"
+      },
+      "description": "Open client job requests browsable by verified Maâlems with optional 1-3 problem photos."
     }
   }
 }

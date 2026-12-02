@@ -32,6 +32,7 @@ import { mapProfileSaveError } from '../../utils/authHelpers';
 import {
   countAdvancedProviderLeadFilters,
   createDefaultProviderLeadFilters,
+  getJobPostPhotos,
 } from '../../utils/uxHelpers';
 import { ProviderQuoteComposer } from './ProviderQuoteComposer';
 
@@ -570,13 +571,40 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
 
                   <p className="text-xs text-slate-700 leading-relaxed">{job.description}</p>
 
-                  {job.problemPhotoUrl && (
-                    <img
-                      src={job.problemPhotoUrl}
-                      alt={job.title}
-                      className="w-full h-40 object-cover rounded-xl border border-slate-200"
-                    />
-                  )}
+                  {(() => {
+                    const photos = getJobPostPhotos(job);
+                    if (photos.length === 0) return null;
+                    return (
+                      <div
+                        data-testid={`lead-photos-${job.id}`}
+                        className={`grid gap-2 ${
+                          photos.length === 1
+                            ? 'grid-cols-1'
+                            : photos.length === 2
+                            ? 'grid-cols-2'
+                            : 'grid-cols-3'
+                        }`}
+                      >
+                        {photos.map((photoUrl, idx) => (
+                          <a
+                            key={`${photoUrl}-${idx}`}
+                            href={photoUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block rounded-xl overflow-hidden border border-slate-200 bg-slate-50 hover:opacity-95 transition-opacity"
+                          >
+                            <img
+                              src={photoUrl}
+                              alt={`${job.title} (${idx + 1})`}
+                              className={`w-full object-cover ${
+                                photos.length === 1 ? 'h-40' : 'h-28'
+                              }`}
+                            />
+                          </a>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="pt-3 border-t border-slate-100 space-y-3">
