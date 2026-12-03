@@ -48,6 +48,7 @@ import {
   sanitizeServiceRadiusKm,
 } from '../../utils/serviceZones';
 import { formatOperatingHoursSummary } from '../../utils/operatingHours';
+import { resolveProviderServiceCtaMode } from '../../utils/bookingModeRules';
 import { useMarketplace } from '../../app/providers/MarketplaceContext';
 import { ROUTE_PATHS, buildServiceCategoryPath } from '../../app/routePaths';
 import { mapFirestoreProviderDoc } from '../../hooks/useProviders';
@@ -92,6 +93,7 @@ export const ProviderPublicProfilePage: React.FC = () => {
     toggleFavoriteProvider,
     setBookingProvider,
     openBookingModal,
+    setIsPostJobModalOpen,
   } = useMarketplace();
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [liveReviews, setLiveReviews] = useState<ProviderReview[]>([]);
@@ -505,6 +507,16 @@ export const ProviderPublicProfilePage: React.FC = () => {
                   </>
                 ))}
             </div>
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
+              <button
+                type="button"
+                data-testid="provider-custom-quote-link"
+                onClick={() => setIsPostJobModalOpen(true)}
+                className="text-emerald-700 hover:text-emerald-800 font-semibold hover:underline cursor-pointer"
+              >
+                {uiText(isAr).ux.customJobNeedQuoteLink}
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -547,13 +559,25 @@ export const ProviderPublicProfilePage: React.FC = () => {
                       ? getPricingModelLabel('quote_required', isAr)
                       : `${getPricingModelLabel(srv.pricingModel, isAr)} · ${formatMadCurrency(srv.priceMad, lang)}`}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => openBookingModal(provider, srv)}
-                    className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg cursor-pointer"
-                  >
-                    {t.bookProviderBtn}
-                  </button>
+                  {resolveProviderServiceCtaMode(srv) === 'direct_booking' ? (
+                    <button
+                      type="button"
+                      data-testid={`service-direct-book-${srv.id}`}
+                      onClick={() => openBookingModal(provider, srv)}
+                      className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg whitespace-nowrap cursor-pointer"
+                    >
+                      {uiText(isAr).ux.directBookFixedBtn}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid={`service-quote-request-${srv.id}`}
+                      onClick={() => setIsPostJobModalOpen(true)}
+                      className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-white border border-emerald-300 hover:bg-emerald-50 rounded-lg whitespace-nowrap cursor-pointer"
+                    >
+                      {uiText(isAr).ux.requestCustomQuoteBtn}
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

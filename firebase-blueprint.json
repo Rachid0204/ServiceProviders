@@ -961,7 +961,7 @@
       "type": "object",
       "properties": {
         "balance": { "type": "integer", "minimum": 0 },
-        "artisanRefCode": { "type": "string", "minLength": 7, "maxLength": 11 },
+        "artisanRefCode": { "type": "string", "minLength": 7, "maxLength": 11, "pattern": "^MK-[A-Z0-9]{4,8}$" },
         "welcomeBonusClaimed": { "type": "boolean" },
         "totalPurchasedMAD": { "type": "integer", "minimum": 0 },
         "proPassExpiresAt": { "type": ["string", "null"], "format": "date-time" },
@@ -986,7 +986,7 @@
       "description": "Append-only immutable audit entry for every credit grant, top-up, lead unlock debit, or refund.",
       "type": "object",
       "properties": {
-        "uid": { "type": "string" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "type": {
           "type": "string",
           "enum": [
@@ -1000,9 +1000,9 @@
           ]
         },
         "amount": { "type": "integer" },
-        "referenceId": { "type": "string" },
-        "idempotencyKey": { "type": "string" },
-        "note": { "type": "string" },
+        "referenceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "idempotencyKey": { "type": "string", "minLength": 4, "maxLength": 160, "pattern": "^[a-zA-Z0-9_\\-]{4,160}$" },
+        "note": { "type": "string", "minLength": 1, "maxLength": 300 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": [
@@ -1020,16 +1020,16 @@
       "description": "Stage 1 cash-friendly credit pack top-up request (Virement, CashPlus, Wafacash) verified by admin.",
       "type": "object",
       "properties": {
-        "uid": { "type": "string" },
-        "artisanRefCode": { "type": "string" },
-        "providerName": { "type": "string" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "artisanRefCode": { "type": "string", "minLength": 7, "maxLength": 11, "pattern": "^MK-[A-Z0-9]{4,8}$" },
+        "providerName": { "type": "string", "minLength": 1, "maxLength": 100 },
         "packId": { "type": "string", "enum": ["depart", "artisan", "equipe"] },
         "amountMAD": { "type": "integer" },
         "creditsToGrant": { "type": "integer" },
         "method": { "type": "string", "enum": ["virement", "cashplus", "wafacash"] },
         "receiptUrl": { "type": ["string", "null"] },
         "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
-        "rejectionReason": { "type": "string" },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
         "createdAt": { "type": "string", "format": "date-time" },
         "reviewedAt": { "type": ["string", "null"], "format": "date-time" },
         "reviewedBy": { "type": ["string", "null"] }
@@ -1053,17 +1053,17 @@
       "description": "Masked client service lead readable by verified Maâlems with dynamic creditCost and 3-artisan unlock cap.",
       "type": "object",
       "properties": {
-        "clientId": { "type": "string" },
-        "jobRef": { "type": "string" },
-        "title": { "type": "string" },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jobRef": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
         "trade": { "type": "string" },
         "city": { "type": "string" },
-        "neighborhood": { "type": "string" },
-        "description": { "type": "string" },
+        "neighborhood": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 800 },
         "photos": { "type": "array", "items": { "type": "string" }, "maxItems": 3 },
         "budgetMad": { "type": "integer" },
         "urgency": { "type": "string", "enum": ["urgent", "this_week", "flexible"] },
-        "preferredDate": { "type": "string" },
+        "preferredDate": { "type": "string", "minLength": 8, "maxLength": 16 },
         "preferredTimeSlot": { "type": "string" },
         "creditCost": { "type": "integer", "minimum": 1, "maximum": 5 },
         "unlockedCount": { "type": "integer", "minimum": 0, "maximum": 3 },
@@ -1104,14 +1104,14 @@
     },
     "LeadPrivateContact": {
       "title": "LeadPrivateContact",
-      "description": "Protected client phone/WhatsApp/address subdocument readable strictly by the client owner, unlocked Maâlems, or admin.",
+      "description": "Protected client phone/WhatsApp/address subdocument readable strictly by the client owner, active CIN-verified unlocked Maâlems (non-refunded), or admin.",
       "type": "object",
       "properties": {
-        "clientId": { "type": "string" },
-        "clientName": { "type": "string" },
-        "clientPhone": { "type": "string" },
-        "clientWhatsapp": { "type": "string" },
-        "exactAddress": { "type": "string" },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "clientPhone": { "type": "string", "minLength": 12, "maxLength": 16, "pattern": "^\\+212[5-7][0-9]{8}$" },
+        "clientWhatsapp": { "type": "string", "minLength": 12, "maxLength": 16, "pattern": "^\\+212[5-7][0-9]{8}$" },
+        "exactAddress": { "type": "string", "maxLength": 200 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["clientId", "clientName", "clientPhone", "clientWhatsapp", "updatedAt"]

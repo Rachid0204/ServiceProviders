@@ -23,6 +23,7 @@ import type { Translations } from '../../i18n/translations';
 import { useJobProposalsForClient } from '../../hooks/useJobPosts';
 import { mapProfileSaveError } from '../../utils/authHelpers';
 import { getJobPostPhotos } from '../../utils/uxHelpers';
+import { getJobQuoteCapStatus } from '../../utils/bookingModeRules';
 import { JobLifecycleStepper } from '../BookingTimeline';
 
 interface JobProposalsPanelProps {
@@ -419,36 +420,52 @@ export const ClientJobsTab: React.FC<ClientJobsTabProps> = ({
             </div>
 
             <div className="space-y-3">
-              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setExpandedJobId(isExpanded ? null : job.id)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 cursor-pointer"
-                >
-                  <span>
-                    {interpolateCopy(uiText(isAr).client.voirLesDevisRecus, {
-                      v0: job.proposalCount,
-                    })}
-                  </span>
-                  {isExpanded ? (
-                    <ChevronUp className="w-3.5 h-3.5" />
-                  ) : (
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  )}
-                </button>
+              {(() => {
+                const quoteCap = getJobQuoteCapStatus(job.proposalCount);
+                return (
+                  <div className="pt-3 border-t border-slate-100 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        data-testid={`job-quote-cap-${job.id}`}
+                        onClick={() => setExpandedJobId(isExpanded ? null : job.id)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 cursor-pointer tabular-nums"
+                      >
+                        <span>
+                          {quoteCap.isFull
+                            ? uiText(isAr).ux.clientQuotesCapFullBadge
+                            : interpolateCopy(uiText(isAr).ux.clientQuotesCapProgress, {
+                                v0: quoteCap.receivedCount,
+                                v1: quoteCap.maxQuotes,
+                              })}
+                        </span>
+                        {isExpanded ? (
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        )}
+                      </button>
 
-                {job.status === 'open' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void onCancelJobPost(job.id);
-                    }}
-                    className="text-xs font-medium text-rose-700 hover:underline cursor-pointer"
-                  >
-                    {uiText(isAr).client.annulerLAnnonce}
-                  </button>
-                )}
-              </div>
+                      {job.status === 'open' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void onCancelJobPost(job.id);
+                          }}
+                          className="text-xs font-medium text-rose-700 hover:underline cursor-pointer"
+                        >
+                          {uiText(isAr).client.annulerLAnnonce}
+                        </button>
+                      )}
+                    </div>
+                    {job.status === 'open' && (
+                      <p className="text-[11px] text-slate-500">
+                        {uiText(isAr).ux.clientQuotesCapProtectionHint}
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
 
               <JobProposalsPanel
                 job={job}

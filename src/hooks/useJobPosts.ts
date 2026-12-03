@@ -45,6 +45,7 @@ import {
 } from '../utils/marketplace';
 import { buildBootstrapClientProfile } from '../utils/authHelpers';
 import { MAX_LEAD_UNLOCKS, computeLeadCreditCost } from '../config/pricing';
+import { MAX_QUOTES_PER_JOB_POST } from '../utils/bookingModeRules';
 import { dispatchUserNotification } from './useNotifications';
 import type { DispatchLeadAlertsJobInput } from './useLeadAlerts';
 
@@ -575,6 +576,13 @@ export function useJobPosts(params: {
               typeof liveJobSnap.data().proposalCount === 'number'
                 ? Math.round(liveJobSnap.data().proposalCount)
                 : job.proposalCount || 0;
+            if (currentCount >= MAX_QUOTES_PER_JOB_POST) {
+              throw new Error(
+                lang === 'ar'
+                  ? `وصل هذا الطلب إلى الحد الأقصى (${MAX_QUOTES_PER_JOB_POST} عروض ثمن) لضمان اختيار عادل بدون إزعاج.`
+                  : `Cette demande a déjà atteint la limite de ${MAX_QUOTES_PER_JOB_POST} devis pour garantir une sélection équitable.`
+              );
+            }
             tx.set(proposalRef, proposalData);
             tx.update(jobDocRef, {
               proposalCount: currentCount + 1,

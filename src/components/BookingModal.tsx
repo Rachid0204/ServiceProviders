@@ -52,6 +52,7 @@ import {
   mapProfileSaveError,
 } from '../utils/authHelpers';
 import { validateBookingStep, type BookingWizardStep } from '../utils/uxHelpers';
+import { isServiceDirectBookable } from '../utils/bookingModeRules';
 import { useToast } from './ToastProvider';
 
 interface BookingModalProps {
@@ -64,6 +65,7 @@ interface BookingModalProps {
   currentProfile: UserProfileRecord | null;
   onGoogleSignIn?: () => Promise<void>;
   onOpenAuthModal?: () => void;
+  onSwitchToPostJob?: () => void;
   onClose: () => void;
   onSubmitBooking: (payload: {
     bookingId?: string;
@@ -95,6 +97,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   currentProfile,
   onGoogleSignIn,
   onOpenAuthModal,
+  onSwitchToPostJob,
   onClose,
   onSubmitBooking,
 }) => {
@@ -102,8 +105,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     lang === 'ar' && provider.skillsAr.length > 0 ? provider.skillsAr : provider.skills;
   const { services: rawCatalogServices } = useProviderServices(provider.id, lang);
   const catalogServices = useMemo(
-    () => rawCatalogServices.filter((s) => s.isActive),
-    [rawCatalogServices]
+    () =>
+      rawCatalogServices.filter(
+        (s) => s.isActive && (isServiceDirectBookable(s) || s.id === initialService?.id)
+      ),
+    [rawCatalogServices, initialService?.id]
   );
   const { schedule: providerSchedule } = useProviderAvailability(provider.id, lang);
 
@@ -689,6 +695,24 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       )}
                     </optgroup>
                   </select>
+                  {selectedCatalogService?.pricingModel === 'quote_required' && (
+                    <div
+                      data-testid="booking-modal-quote-only-notice"
+                      className="mt-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2"
+                    >
+                      <p>{uiText(lang).ux.bookingModalQuoteOnlyNotice}</p>
+                      {onSwitchToPostJob && (
+                        <button
+                          type="button"
+                          data-testid="booking-modal-switch-to-quote-btn"
+                          onClick={onSwitchToPostJob}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg cursor-pointer"
+                        >
+                          {uiText(lang).ux.bookingModalSwitchToQuoteBtn}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div>

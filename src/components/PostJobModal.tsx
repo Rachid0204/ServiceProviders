@@ -490,6 +490,12 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
             {/* STEP 1: Pick Trade Icon + Brief Problem Summary */}
             {step === 1 && (
               <div data-testid="post-job-step-1" className="space-y-4">
+                <p
+                  data-testid="post-job-quote-cap-banner"
+                  className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5"
+                >
+                  {ux.postJobQuoteCapBanner}
+                </p>
                 <div>
                   <label className="block text-xs font-bold text-slate-900 mb-2">
                     {ux.postJobPickTradeTitle} <span className="text-rose-600">*</span>

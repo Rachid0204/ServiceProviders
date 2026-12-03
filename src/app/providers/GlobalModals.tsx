@@ -139,6 +139,10 @@ export const GlobalModals: React.FC = () => {
             await signInWithGoogle();
           }}
           onOpenAuthModal={() => setAuthModalIntent('client')}
+          onSwitchToPostJob={() => {
+            setBookingProvider(null);
+            setIsPostJobModalOpen(true);
+          }}
           onClose={() => setBookingProvider(null)}
           onSubmitBooking={submitBooking}
         />

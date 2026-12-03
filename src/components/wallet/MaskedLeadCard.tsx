@@ -95,14 +95,20 @@ export const MaskedLeadCard: React.FC<MaskedLeadCardProps> = ({
     computeLeadCreditCost({ budgetMad: job.budgetMad, urgency: job.urgency });
   const maxUnlocks = leadMeta?.maxUnlocks ?? MAX_LEAD_UNLOCKS;
   const unlockedBy = leadMeta?.unlockedBy ?? [];
-  const unlockedCount = leadMeta?.unlockedCount ?? unlockedBy.length;
+  const unlockedCount = Math.max(
+    leadMeta?.unlockedCount ?? unlockedBy.length,
+    job.proposalCount ?? 0
+  );
   const remainingSlots = Math.max(0, maxUnlocks - unlockedCount);
 
   // If the artisan already unlocked this lead (or already submitted a legacy proposal), treat as unlocked
   const isUnlocked =
     unlockedBy.includes(currentUid) || Boolean(unlockedContact) || Boolean(existingProposal);
   const isFullOrClosed =
-    !isUnlocked && (leadMeta?.status === 'closed_to_quotes' || remainingSlots === 0);
+    !isUnlocked &&
+    (leadMeta?.status === 'closed_to_quotes' ||
+      remainingSlots === 0 ||
+      (job.proposalCount ?? 0) >= maxUnlocks);
   const isRefunded = Boolean(leadMeta?.refundedUids?.includes(currentUid));
 
   const alreadyFlagged = Boolean(leadMeta?.unreachableFlags?.includes(currentUid));

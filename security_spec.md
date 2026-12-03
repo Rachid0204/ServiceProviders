@@ -36,3 +36,24 @@
 - **Admin Review Moderation (`/reviews/{reviewId}`)**: Verified admins can delete policy-violating reviews; non-admins are denied.
 - **Immutable Audit Trail (`/adminLogs/{logId}`)**: Only verified admins can read and append audit log entries (`incoming().adminUid == request.auth.uid && incoming().createdAt == request.time`). Updates and deletes on `/adminLogs/{logId}` are permanently forbidden for all actors, including admins.
 
+## 4. Lead Credit Financial Isolation & Private Contact Master Gate
+1. **Provider Wallets (`/provider_wallets/{uid}`)**:
+   - `get` restricted to the owning registered provider (`request.auth.uid == uid && isRegisteredProvider()`) or verified admin (`isAdmin()`). Non-provider clients and other providers are denied.
+   - `list` restricted strictly to `isAdmin()`.
+   - `create` by owner requires `isRegisteredProvider()` and enforces zero-balance bootstrap (`balance == 0`, `welcomeBonusClaimed == false`, `totalPurchasedMAD == 0`, `proPassExpiresAt == null`, no `priorityNeighborhoods`).
+   - `update` by owner forbids increasing balance or modifying `artisanRefCode`, `welcomeBonusClaimed`, `totalPurchasedMAD`, or `proPassExpiresAt`. Balance decrements (1..5 credits) require `isVerifiedCinProvider()`; `priorityNeighborhoods` edits require an active Pro Pass (`existing().proPassExpiresAt > request.time`).
+   - `delete` is permanently forbidden (`false`).
+2. **Immutable Wallet Ledger (`/wallet_ledger/{txId}`)**:
+   - `get` restricted to owning registered provider (`existing().uid == request.auth.uid && isRegisteredProvider()`) or `isAdmin()`.
+   - `list` enforces `resource.data.uid == request.auth.uid || isAdmin()`.
+   - `create` enforces sign-vs-type invariants (`lead_unlock` strictly `-5..-1`; `welcome_bonus`/`topup_*`/`refund` strictly `1..1000`). Non-admins may ONLY append `lead_unlock` entries paired atomically with both a verified CIN lead unlock (`leads/{leadId}`) and an exact wallet balance debit (`provider_wallets/{uid}`).
+   - `update` and `delete` are permanently forbidden for all actors (`false`).
+3. **Top-Up Requests (`/topup_requests/{reqId}`)**:
+   - Only registered providers (`isRegisteredProvider()`) may read their own requests or submit `pending` top-up requests matching fixed pack tuples (`depart`, `artisan`, `equipe`). Only `isAdmin()` may transition `pending` -> `approved` or `rejected` with an explicit `affectedKeys().hasOnly(...)` gate preserving `receiptUrl`.
+4. **Private Lead Contact Master Gate (`/leads/{leadId}/private/contact`)**:
+   - `list` is permanently forbidden (`false`).
+   - `get` is restricted to `isAdmin()`, the owning client verified against parent `leads/{leadId}.clientId`, or an active CIN-verified provider (`isActiveVerifiedUser() && isVerifiedCinProvider()`) who is currently listed in `leads/{leadId}.unlockedBy`, NOT in `refundedUids`, while the lead status is `'open'` or `'closed_to_quotes'`.
+   - `create` verifies parent lead ownership via `existsAfter` + `getAfter(leads/{leadId}).data.clientId == request.auth.uid` to prevent contact hijacking.
+   - `update` verifies parent lead ownership and enforces `affectedKeys().hasOnly(['clientName', 'clientPhone', 'clientWhatsapp', 'exactAddress', 'updatedAt'])`.
+
+

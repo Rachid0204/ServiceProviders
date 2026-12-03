@@ -378,6 +378,35 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
         </div>
       )}
 
+      {/* Clean 2-Path Guide: Quote Requests (Custom, max 3 quotes) vs Direct Bookings (Fixed-Price) */}
+      <div
+        data-testid="client-path-clarity-guide"
+        className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-slate-200 bg-white border border-slate-200 rounded-xl"
+      >
+        <div className="p-3.5 sm:px-4 flex items-start gap-2.5 text-xs">
+          <Briefcase className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+          <div>
+            <div className="font-semibold text-slate-900">
+              {uiText(isAr).ux.quoteRequestPathTitle}
+            </div>
+            <p className="text-slate-600 mt-0.5 leading-relaxed">
+              {uiText(isAr).ux.quoteRequestPathSubtitle}
+            </p>
+          </div>
+        </div>
+        <div className="p-3.5 sm:px-4 flex items-start gap-2.5 text-xs">
+          <Calendar className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+          <div>
+            <div className="font-semibold text-slate-900">
+              {uiText(isAr).ux.directBookingPathTitle}
+            </div>
+            <p className="text-slate-600 mt-0.5 leading-relaxed">
+              {uiText(isAr).ux.directBookingPathSubtitle}
+            </p>
+          </div>
+        </div>
+      </div>
+
       {/* Client Workspace Tabs */}
       <div
         role="tablist"
@@ -386,6 +415,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
         <button
           type="button"
           role="tab"
+          data-testid="client-tab-jobs"
           aria-selected={activeTab === 'jobs'}
           onClick={() => setActiveTab('jobs')}
           className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
@@ -396,7 +426,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
         >
           <Briefcase className="w-4 h-4 shrink-0" />
           <span>
-            {interpolateCopy(uiText(isAr).client.mesBesoinsPubliesDevis, {
+            {interpolateCopy(uiText(isAr).ux.clientTabQuotesLabel, {
               v0: myClientJobPosts.length,
             })}
           </span>
@@ -405,6 +435,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
         <button
           type="button"
           role="tab"
+          data-testid="client-tab-bookings"
           aria-selected={activeTab === 'bookings'}
           onClick={() => setActiveTab('bookings')}
           className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
@@ -415,7 +446,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
         >
           <Calendar className="w-4 h-4 shrink-0" />
           <span>
-            {interpolateCopy(uiText(isAr).client.mesReservations, {
+            {interpolateCopy(uiText(isAr).ux.clientTabBookingsLabel, {
               v0: clientBookings.length,
             })}
           </span>

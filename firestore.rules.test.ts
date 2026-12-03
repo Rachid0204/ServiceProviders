@@ -325,6 +325,124 @@ test('WhatsApp Neighborhood Lead-Alert Loop Rules & Composite Indexes: /leadAler
   assert.ok(groups.has('leadAlerts'), 'Missing composite index for leadAlerts in firestore.indexes.json');
 });
 
+test('Lead Credit Financial Isolation & Private Contact Master Gate: /provider_wallets, /wallet_ledger, /topup_requests, /leads, and /leads/{leadId}/private/contact', () => {
+  // 1. Registered & CIN-verified provider role primitives
+  assert.ok(
+    rulesContent.includes('function isRegisteredProvider()') &&
+      rulesContent.includes('exists(/databases/$(database)/documents/providers/$(request.auth.uid))'),
+    'Missing isRegisteredProvider() primitive in firestore.rules'
+  );
+  assert.ok(
+    rulesContent.includes('function isVerifiedCinProvider()') &&
+      rulesContent.includes('get(/databases/$(database)/documents/providers/$(request.auth.uid)).data.verifiedBadge == true'),
+    'Missing isVerifiedCinProvider() primitive in firestore.rules'
+  );
+
+  // 2. /provider_wallets/{uid} strict financial isolation
+  const walletStart = rulesContent.indexOf('match /provider_wallets/{uid}');
+  const ledgerStart = rulesContent.indexOf('match /wallet_ledger/{txId}');
+  assert.ok(walletStart > 0 && ledgerStart > walletStart, 'Missing /provider_wallets/{uid} block');
+  const walletBlock = rulesContent.slice(walletStart, ledgerStart);
+  assert.ok(
+    walletBlock.includes('(request.auth.uid == uid && isRegisteredProvider())') &&
+      walletBlock.includes('allow list: if isAdmin();'),
+    '/provider_wallets must restrict get to owning registered provider or admin, and list to admin only'
+  );
+  assert.ok(
+    walletBlock.includes('incoming().balance == 0') &&
+      walletBlock.includes('incoming().welcomeBonusClaimed == false') &&
+      walletBlock.includes('incoming().totalPurchasedMAD == 0') &&
+      walletBlock.includes('incoming().proPassExpiresAt == null') &&
+      walletBlock.includes("!('priorityNeighborhoods' in incoming())"),
+    '/provider_wallets create must lock self-bootstrapped wallets to zero balance and no Pro Pass'
+  );
+  assert.ok(
+    walletBlock.includes("incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'updatedAt'])") &&
+      walletBlock.includes('incoming().balance < existing().balance') &&
+      walletBlock.includes('isVerifiedCinProvider()'),
+    '/provider_wallets update debit action must require CIN-verified provider and balance decrement only'
+  );
+  assert.ok(
+    walletBlock.includes("incoming().diff(existing()).affectedKeys().hasOnly(['priorityNeighborhoods', 'updatedAt'])") &&
+      walletBlock.includes('existing().proPassExpiresAt > request.time'),
+    '/provider_wallets priorityNeighborhoods update must require an active Pro Pass'
+  );
+  assert.ok(walletBlock.includes('allow delete: if false;'), '/provider_wallets must forbid deletes');
+
+  // 3. /wallet_ledger/{txId} immutable append-only financial audit log
+  const topupStart = rulesContent.indexOf('match /topup_requests/{reqId}');
+  assert.ok(topupStart > ledgerStart, 'Missing /wallet_ledger/{txId} block');
+  const ledgerBlock = rulesContent.slice(ledgerStart, topupStart);
+  assert.ok(
+    rulesContent.includes("(data.type == 'lead_unlock' && data.amount <= -1 && data.amount >= -5)") &&
+      rulesContent.includes("(data.type != 'lead_unlock' && data.amount >= 1 && data.amount <= 1000)"),
+    'isValidWalletLedgerEntry must enforce strict sign-vs-type bounds'
+  );
+  assert.ok(
+    ledgerBlock.includes('(existing().uid == request.auth.uid && isRegisteredProvider())') &&
+      ledgerBlock.includes('resource.data.uid == request.auth.uid || isAdmin()'),
+    '/wallet_ledger must restrict get to owning registered provider or admin and scope list without get()/exists()'
+  );
+  assert.ok(
+    ledgerBlock.includes("txId == 'unlock_' + incoming().referenceId + '_' + request.auth.uid") &&
+      ledgerBlock.includes('incoming().idempotencyKey == txId') &&
+      ledgerBlock.includes('isVerifiedCinProvider()') &&
+      ledgerBlock.includes('request.auth.uid in getAfter(/databases/$(database)/documents/leads/$(incoming().referenceId)).data.unlockedBy') &&
+      ledgerBlock.includes('getAfter(/databases/$(database)/documents/provider_wallets/$(request.auth.uid)).data.balance =='),
+    '/wallet_ledger lead_unlock create must atomically verify deterministic idempotency key, CIN badge, lead unlock, and wallet debit'
+  );
+  assert.ok(ledgerBlock.includes('allow update, delete: if false;'), '/wallet_ledger must be immutable (no update/delete)');
+
+  // 4. /topup_requests/{reqId} cash-friendly top-up hardening
+  const leadsStart = rulesContent.indexOf('match /leads/{leadId}');
+  assert.ok(leadsStart > topupStart, 'Missing /leads/{leadId} block');
+  const topupBlock = rulesContent.slice(topupStart, leadsStart);
+  assert.ok(
+    topupBlock.includes('(existing().uid == request.auth.uid && isRegisteredProvider())') &&
+      topupBlock.includes('incoming().receiptUrl == existing().receiptUrl') &&
+      topupBlock.includes("incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rejectionReason', 'reviewedAt', 'reviewedBy'])") &&
+      topupBlock.includes('allow delete: if false;'),
+    '/topup_requests must isolate reads to owning registered provider/admin and lock admin review fields'
+  );
+
+  // 5. /leads/{leadId} & /leads/{leadId}/private/contact Master Gate
+  const privateContactStart = rulesContent.indexOf('match /private/contact', leadsStart);
+  assert.ok(privateContactStart > leadsStart, 'Missing /leads/{leadId}/private/contact block');
+  const leadsBlock = rulesContent.slice(leadsStart, privateContactStart);
+  const contactBlock = rulesContent.slice(privateContactStart);
+
+  assert.ok(
+    leadsBlock.includes('(existing().clientPhoneVerified == true && isRegisteredProvider())') &&
+      leadsBlock.includes('existsAfter(/databases/$(database)/documents/leads/$(leadId)/private/contact)') &&
+      leadsBlock.includes('isVerifiedCinProvider()'),
+    '/leads must gate provider reads/unlocks and require atomic private/contact creation'
+  );
+  assert.ok(
+    rulesContent.includes("data.clientPhone.matches('^\\\\+212[5-7][0-9]{8}$')") &&
+      rulesContent.includes("data.clientWhatsapp.matches('^\\\\+212[5-7][0-9]{8}$')"),
+    'isValidLeadPrivateContact must validate Moroccan +212 phone and WhatsApp formats'
+  );
+  assert.ok(contactBlock.includes('allow list: if false;'), '/leads/{leadId}/private/contact must forbid list queries');
+  assert.ok(
+    contactBlock.includes('isActiveVerifiedUser()') &&
+      contactBlock.includes('isVerifiedCinProvider()') &&
+      contactBlock.includes("get(/databases/$(database)/documents/leads/$(leadId)).data.status == 'open'") &&
+      contactBlock.includes("get(/databases/$(database)/documents/leads/$(leadId)).data.status == 'closed_to_quotes'") &&
+      contactBlock.includes('request.auth.uid in get(/databases/$(database)/documents/leads/$(leadId)).data.unlockedBy') &&
+      contactBlock.includes("!(request.auth.uid in get(/databases/$(database)/documents/leads/$(leadId)).data.get('refundedUids', []))"),
+    '/leads/{leadId}/private/contact get must enforce Master Gate (active CIN-verified unlocked provider, non-refunded, open/closed_to_quotes lead)'
+  );
+  assert.ok(
+    contactBlock.includes('existsAfter(/databases/$(database)/documents/leads/$(leadId))') &&
+      contactBlock.includes('getAfter(/databases/$(database)/documents/leads/$(leadId)).data.clientId == request.auth.uid'),
+    '/leads/{leadId}/private/contact create must verify parent lead ownership to block contact hijacking'
+  );
+  assert.ok(
+    contactBlock.includes('allow delete: if isAdmin() && isValidId(leadId);'),
+    '/leads/{leadId}/private/contact delete must be admin-only'
+  );
+});
+
 test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-003, AUD-004, AUD-005', async (t) => {
   const { spawn } = await import('node:child_process');
   const http = await import('node:http');
