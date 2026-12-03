@@ -859,3 +859,90 @@ test('AUD-013 & AUD-016: selectCompetingPendingProposals isolates competing pend
   assert.equal(maskMoroccanPhone('12345'), '');
 });
 
+test('Quote acceptance payload builder: buildAcceptedProposalBookingPayload normalizes phones, clamps dates/descriptions, and falls back to multi-photo problemPhotoUrls', async () => {
+  const { buildAcceptedProposalBookingPayload } = await import('./marketplace');
+
+  const longDesc = 'A'.repeat(750);
+  const bundle = buildAcceptedProposalBookingPayload({
+    bookingRef: 'MK-ABC123',
+    clientId: 'client-uid-1',
+    job: {
+      jobRef: 'JOB-123456',
+      clientName: '  RM rachid  ',
+      clientPhone: '06 61 98 30 45',
+      title: 'Fuite sous évier cuisine',
+      category: 'Plomberie',
+      city: 'Casablanca',
+      neighborhood: 'Maârif',
+      description: longDesc,
+      preferredDate: '2026-12-09T10:30:00.000Z',
+      preferredTimeSlot: '09:00 - 12:00',
+      problemPhotoUrl: 'javascript:alert(1)',
+      problemPhotoUrls: [
+        'https://firebasestorage.googleapis.com/v0/b/app/o/photo1.jpg?alt=media',
+        'https://firebasestorage.googleapis.com/v0/b/app/o/photo2.jpg?alt=media',
+      ],
+    },
+    proposal: {
+      providerId: 'dTv70e5j9BZOeoqgvP3sbrDWUMl1',
+      providerName: 'Rachid',
+      providerPhone: '0661983045',
+      proposedPriceMad: 400.4,
+      estimatedDuration: 'Disponible sous 24h · ~2h',
+    },
+  });
+
+  assert.equal(bundle.bookingFields.clientName, 'RM rachid');
+  assert.equal(bundle.bookingFields.clientPhone, '+212661983045');
+  assert.equal(bundle.bookingFields.providerPhone, '+212661983045');
+  assert.equal(bundle.bookingFields.estimatedMad, 400);
+  assert.equal(Number.isInteger(bundle.bookingFields.estimatedMad), true);
+  assert.equal(bundle.preferredDate, '2026-12-09');
+  assert.equal(bundle.bookingFields.preferredDate, '2026-12-09');
+  assert.ok(bundle.preferredDate.length <= 16);
+  assert.ok(bundle.bookingFields.description.length <= 600);
+  assert.ok(bundle.bookingFields.description.length >= 10);
+  assert.equal(
+    bundle.bookingFields.problemPhotoUrl,
+    'https://firebasestorage.googleapis.com/v0/b/app/o/photo1.jpg?alt=media'
+  );
+  assert.equal(bundle.bookingFields.paymentMethod, 'cash_on_completion');
+  assert.equal(bundle.bookingFields.paymentStatus, 'unpaid_cod');
+  assert.equal(bundle.bookingFields.status, 'pending');
+  assert.equal(bundle.assignedProviderName, 'Rachid');
+
+  // When all photo URLs are unsafe, problemPhotoUrl is omitted completely
+  const noPhotoBundle = buildAcceptedProposalBookingPayload({
+    bookingRef: 'MK-DEF456',
+    clientId: 'client-uid-1',
+    job: {
+      jobRef: 'JOB-654321',
+      clientName: 'A',
+      clientPhone: '+212661234567',
+      title: 'Fix',
+      category: 'Électricité',
+      city: 'Rabat',
+      neighborhood: 'X',
+      description: 'Short',
+      preferredDate: '2026-12-10',
+      preferredTimeSlot: '14:00 - 17:00',
+      problemPhotoUrl: 'http://insecure.example/x.jpg',
+      problemPhotoUrls: ['data:text/html,<svg/>'],
+    },
+    proposal: {
+      providerId: 'prov-2',
+      providerName: 'M',
+      providerPhone: '+212661111111',
+      proposedPriceMad: 25,
+      estimatedDuration: '1h',
+    },
+  });
+  assert.equal('problemPhotoUrl' in noPhotoBundle.bookingFields, false);
+  assert.equal(noPhotoBundle.bookingFields.clientName, 'Client');
+  assert.equal(noPhotoBundle.bookingFields.providerName, 'Maâlem');
+  assert.equal(noPhotoBundle.bookingFields.neighborhood, 'Centre');
+  assert.equal(noPhotoBundle.bookingFields.estimatedMad, 50);
+  assert.ok(noPhotoBundle.bookingFields.description.length >= 10);
+});
+
+

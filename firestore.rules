@@ -53,7 +53,7 @@ service cloud.firestore {
     }
 
     function isActiveVerifiedUser() {
-      return isVerifiedUser() && (isAdmin() || isNotSuspended());
+      return isVerifiedUser() && (isNotSuspended() || isAdmin());
     }
 
     function isValidCity(city) {
@@ -814,7 +814,10 @@ service cloud.firestore {
         ) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        existsAfter(/databases/$(database)/documents/users/$(request.auth.uid));
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+          existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        );
 
       allow update: if isActiveVerifiedUser() &&
         isValidId(bookingId) &&
@@ -1117,12 +1120,17 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    function isValidJobPhotoList(list) {
-      return list is list &&
-        list.size() <= 3 &&
-        (list.size() == 0 || isSafeAssetUrl(list[0])) &&
-        (list.size() <= 1 || isSafeAssetUrl(list[1])) &&
-        (list.size() <= 2 || isSafeAssetUrl(list[2]));
+    function isValidJobPhotoList(photos) {
+      return photos is list &&
+        photos.size() <= 3 &&
+        (photos.size() == 0 || isSafeAssetUrl(photos[0])) &&
+        (photos.size() <= 1 || isSafeAssetUrl(photos[1])) &&
+        (photos.size() <= 2 || isSafeAssetUrl(photos[2]));
+    }
+
+    function isJobPostAssignedToProvider(jobAfterData, providerId) {
+      return jobAfterData.status == 'assigned' &&
+        jobAfterData.assignedProviderId == providerId;
     }
 
     // 20. Validation Blueprint: Client Job Post (/jobPosts/{jobId})
@@ -1312,7 +1320,6 @@ service cloud.firestore {
         incoming().clientId == existing().clientId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          isAdmin() ||
           // Action 1: Posting client cancels or closes their open job post
           (
             request.auth.uid == existing().clientId &&
@@ -1354,7 +1361,8 @@ service cloud.firestore {
             ]) &&
             !exists(/databases/$(database)/documents/jobPosts/$(jobId)/proposals/$(request.auth.uid)) &&
             existsAfter(/databases/$(database)/documents/jobPosts/$(jobId)/proposals/$(request.auth.uid))
-          )
+          ) ||
+          isAdmin()
         );
 
       allow delete: if isAdmin() && isValidId(jobId);
@@ -1402,7 +1410,6 @@ service cloud.firestore {
           incoming().providerId == existing().providerId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time && (
-            isAdmin() ||
             // Client owner accepts a pending proposal (on an open job) or rejects competing pending proposals (AUD-013)
             (
               request.auth.uid == existing().clientId &&
@@ -1413,8 +1420,10 @@ service cloud.firestore {
                 (
                   incoming().status == 'accepted' &&
                   get(/databases/$(database)/documents/jobPosts/$(jobId)).data.status == 'open' &&
-                  getAfter(/databases/$(database)/documents/jobPosts/$(jobId)).data.status == 'assigned' &&
-                  getAfter(/databases/$(database)/documents/jobPosts/$(jobId)).data.assignedProviderId == existing().providerId
+                  isJobPostAssignedToProvider(
+                    getAfter(/databases/$(database)/documents/jobPosts/$(jobId)).data,
+                    existing().providerId
+                  )
                 )
               ) &&
               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
@@ -1451,7 +1460,8 @@ service cloud.firestore {
                 'status',
                 'updatedAt'
               ])
-            )
+            ) ||
+            isAdmin()
           );
 
         allow delete: if isAdmin() && isValidId(jobId) && isValidId(providerId);
@@ -1713,6 +1723,14 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidScheduleLockForBooking(lockData, bookingData) {
+      return (bookingData.status == 'pending' || bookingData.status == 'accepted') &&
+        bookingData.clientId == lockData.clientId &&
+        bookingData.providerId == lockData.providerId &&
+        bookingData.preferredDate == lockData.preferredDate &&
+        bookingData.preferredTimeSlot == lockData.preferredTimeSlot;
+    }
+
     match /scheduleLocks/{lockId} {
       allow get: if isVerifiedUser() && isValidId(lockId);
       allow list: if isAdmin();
@@ -1727,14 +1745,10 @@ service cloud.firestore {
         ) &&
         incoming().createdAt == request.time &&
         existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)) &&
-        (
-          getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.status == 'pending' ||
-          getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.status == 'accepted'
-        ) &&
-        getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.clientId == incoming().clientId &&
-        getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.providerId == incoming().providerId &&
-        getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.preferredDate == incoming().preferredDate &&
-        getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.preferredTimeSlot == incoming().preferredTimeSlot;
+        isValidScheduleLockForBooking(
+          incoming(),
+          getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data
+        );
 
       allow update: if false;
 
@@ -1892,6 +1906,7 @@ service cloud.firestore {
           data.type == 'quote_received' ||
           data.type == 'quote_accepted' ||
           data.type == 'quote_rejected' ||
+          data.type == 'lead_alert' ||
           data.type == 'message_received' ||
           data.type == 'review_received' ||
           data.type == 'dispute_opened' ||
@@ -2209,6 +2224,141 @@ service cloud.firestore {
       );
       allow create, update: if isAdmin() && isValidId(refundId);
       allow delete: if false;
+    }
+
+    // 37. Validation Blueprint & Match: Automated WhatsApp Lead Alerts (/leadAlerts/{alertId})
+    function isValidLeadAlert(data) {
+      return data.keys().hasAll([
+          'jobId',
+          'jobRef',
+          'clientId',
+          'providerId',
+          'providerName',
+          'providerPhoneMasked',
+          'category',
+          'city',
+          'neighborhood',
+          'jobTitle',
+          'budgetMad',
+          'urgency',
+          'preferredDate',
+          'preferredTimeSlot',
+          'photoCount',
+          'matchScope',
+          'channel',
+          'deliveryStatus',
+          'quotePath',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'jobId',
+          'jobRef',
+          'clientId',
+          'providerId',
+          'providerName',
+          'providerPhoneMasked',
+          'category',
+          'city',
+          'neighborhood',
+          'jobTitle',
+          'budgetMad',
+          'urgency',
+          'preferredDate',
+          'preferredTimeSlot',
+          'photoCount',
+          'matchScope',
+          'channel',
+          'deliveryStatus',
+          'quotePath',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.jobId) &&
+        data.jobRef is string && data.jobRef.size() >= 3 && data.jobRef.size() <= 32 &&
+        isValidId(data.clientId) &&
+        isValidId(data.providerId) &&
+        data.providerName is string && data.providerName.size() >= 2 && data.providerName.size() <= 80 &&
+        data.providerPhoneMasked is string && data.providerPhoneMasked.size() >= 6 && data.providerPhoneMasked.size() <= 32 &&
+        isValidCategory(data.category) &&
+        isValidCity(data.city) &&
+        data.neighborhood is string && data.neighborhood.size() >= 2 && data.neighborhood.size() <= 80 &&
+        data.jobTitle is string && data.jobTitle.size() >= 3 && data.jobTitle.size() <= 120 &&
+        data.budgetMad is int && data.budgetMad >= 50 && data.budgetMad <= 100000 &&
+        data.urgency is string && (
+          data.urgency == 'urgent' ||
+          data.urgency == 'this_week' ||
+          data.urgency == 'flexible'
+        ) &&
+        data.preferredDate is string && data.preferredDate.size() >= 8 && data.preferredDate.size() <= 16 &&
+        data.preferredTimeSlot in ['09:00 - 12:00', '14:00 - 17:00', '18:00 - 20:00'] &&
+        data.photoCount is int && data.photoCount >= 0 && data.photoCount <= 3 &&
+        data.matchScope is string && (data.matchScope == 'neighborhood' || data.matchScope == 'city') &&
+        data.channel is string && (
+          data.channel == 'whatsapp_cloud' ||
+          data.channel == 'twilio_whatsapp' ||
+          data.channel == 'whatsapp_deeplink'
+        ) &&
+        data.deliveryStatus is string && (
+          data.deliveryStatus == 'sent' ||
+          data.deliveryStatus == 'queued' ||
+          data.deliveryStatus == 'failed' ||
+          data.deliveryStatus == 'opened' ||
+          data.deliveryStatus == 'quoted'
+        ) &&
+        data.quotePath is string && data.quotePath.size() >= 10 && data.quotePath.size() <= 200 &&
+        data.quotePath.matches('^/provider/jobs\\?jobId=[a-zA-Z0-9_\\-]+(&quote=1)?$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /leadAlerts/{alertId} {
+      allow get: if isVerifiedUser() && isValidId(alertId) && (
+        existing().providerId == request.auth.uid ||
+        existing().clientId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow list: if isVerifiedUser() && (
+        resource.data.providerId == request.auth.uid ||
+        resource.data.clientId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isActiveVerifiedUser() &&
+        isValidId(alertId) &&
+        isValidLeadAlert(incoming()) &&
+        alertId == incoming().jobId + '_' + incoming().providerId &&
+        incoming().clientId == request.auth.uid &&
+        incoming().providerId != request.auth.uid &&
+        (
+          incoming().deliveryStatus == 'sent' ||
+          incoming().deliveryStatus == 'queued' ||
+          incoming().deliveryStatus == 'failed'
+        ) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/jobPosts/$(incoming().jobId)) &&
+        get(/databases/$(database)/documents/jobPosts/$(incoming().jobId)).data.clientId == request.auth.uid &&
+        exists(/databases/$(database)/documents/providers/$(incoming().providerId));
+
+      allow update: if isActiveVerifiedUser() &&
+        isValidId(alertId) &&
+        isValidLeadAlert(incoming()) &&
+        incoming().jobId == existing().jobId &&
+        incoming().clientId == existing().clientId &&
+        incoming().providerId == existing().providerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (
+            existing().providerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['deliveryStatus', 'updatedAt']) &&
+            (incoming().deliveryStatus == 'opened' || incoming().deliveryStatus == 'quoted')
+          ) ||
+          isAdmin()
+        );
+
+      allow delete: if isAdmin() && isValidId(alertId);
     }
   }
 }

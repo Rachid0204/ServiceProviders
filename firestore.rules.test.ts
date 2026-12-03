@@ -236,6 +236,11 @@ test('Phase 3 Quotations & Scheduling Rules: itemized proposal totals invariant,
   assert.ok(rulesContent.includes('function isValidScheduleLock(data)'));
   assert.ok(rulesContent.includes('match /scheduleLocks/{lockId}'));
   assert.ok(rulesContent.includes('existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId))'));
+  assert.ok(rulesContent.includes('function isValidJobPhotoList(photos)'));
+  assert.equal(rulesContent.includes('function isValidJobPhotoList(list)'), false);
+  assert.ok(rulesContent.includes('function isJobPostAssignedToProvider(jobAfterData, providerId)'));
+  assert.ok(rulesContent.includes('function isValidScheduleLockForBooking(lockData, bookingData)'));
+  assert.ok(rulesContent.includes('return isVerifiedUser() && (isNotSuspended() || isAdmin());'));
 });
 
 test('Phase 4 Messaging & Notifications Security Rules and Composite Indexes', () => {
@@ -290,6 +295,27 @@ test('Phase 6 Complete Admin Portal Rules: CNDP document_viewed audit logs, KYC 
   for (const col of ['providerDocuments', 'disputes', 'reviewReports', 'chatReports']) {
     assert.ok(rulesContent.includes(`data.targetCollection == '${col}'`), `Missing adminLog targetCollection ${col}`);
   }
+});
+
+test('WhatsApp Neighborhood Lead-Alert Loop Rules & Composite Indexes: /leadAlerts/{alertId} and lead_alert notification type', () => {
+  assert.ok(rulesContent.includes("data.type == 'lead_alert'"), 'Missing lead_alert notification type in firestore.rules');
+  assert.ok(rulesContent.includes('function isValidLeadAlert(data)'), 'Missing isValidLeadAlert validator');
+  assert.ok(rulesContent.includes('match /leadAlerts/{alertId}'), 'Missing /leadAlerts/{alertId} match block');
+  assert.ok(
+    rulesContent.includes("alertId == incoming().jobId + '_' + incoming().providerId"),
+    'Missing deterministic alertId enforcement in /leadAlerts'
+  );
+  assert.ok(
+    rulesContent.includes("incoming().deliveryStatus == 'opened' || incoming().deliveryStatus == 'quoted'"),
+    'Missing provider opened/quoted transition rule in /leadAlerts'
+  );
+  assert.ok(envExampleContent.includes('WHATSAPP_ACCESS_TOKEN='), 'Missing WHATSAPP_ACCESS_TOKEN in .env.example');
+  assert.ok(envExampleContent.includes('TWILIO_ACCOUNT_SID='), 'Missing TWILIO_ACCOUNT_SID in .env.example');
+
+  const indexesRaw = fs.readFileSync(path.resolve(import.meta.dirname, 'firestore.indexes.json'), 'utf8');
+  const parsed = JSON.parse(indexesRaw) as { indexes: Array<{ collectionGroup: string }> };
+  const groups = new Set(parsed.indexes.map((i) => i.collectionGroup));
+  assert.ok(groups.has('leadAlerts'), 'Missing composite index for leadAlerts in firestore.indexes.json');
 });
 
 test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-003, AUD-004, AUD-005', async (t) => {

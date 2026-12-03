@@ -258,6 +258,7 @@ export function shouldShowNotificationForPreferences(
     case 'quote_received':
     case 'quote_accepted':
     case 'quote_rejected':
+    case 'lead_alert':
       return prefs.quotationUpdates;
     case 'message_received':
       return prefs.chatMessages;

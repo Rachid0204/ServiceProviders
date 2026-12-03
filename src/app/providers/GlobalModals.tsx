@@ -47,6 +47,8 @@ export const GlobalModals: React.FC = () => {
     signInWithGoogle,
     handleAuthSuccess,
     createJobPost,
+    lastLeadAlertDispatch,
+    clearLastLeadAlertDispatch,
     submitBooking,
     updateBookingStatus,
     submitRevisedQuote,
@@ -118,6 +120,8 @@ export const GlobalModals: React.FC = () => {
           firebaseUser={firebaseUser}
           userProfile={userProfile}
           onCreateJobPost={createJobPost}
+          lastLeadAlertDispatch={lastLeadAlertDispatch ?? null}
+          onClearLastLeadAlertDispatch={clearLastLeadAlertDispatch}
           onClose={() => setIsPostJobModalOpen(false)}
         />
       )}

@@ -1176,6 +1176,7 @@ export type NotificationType =
   | 'quote_received'
   | 'quote_accepted'
   | 'quote_rejected'
+  | 'lead_alert'
   | 'message_received'
   | 'review_received'
   | 'dispute_opened'
@@ -1860,3 +1861,172 @@ export function selectCompetingPendingProposals<
     return proposal.status === 'pending' && pid !== acceptedProviderId;
   });
 }
+
+export interface AcceptedProposalBookingBundle {
+  bookingFields: {
+    bookingRef: string;
+    clientId: string;
+    clientName: string;
+    clientPhone: string;
+    providerId: string;
+    providerName: string;
+    providerPhone: string;
+    category: ServiceCategory;
+    serviceType: string;
+    city: MoroccanCity;
+    neighborhood: string;
+    addressPin: string;
+    description: string;
+    problemPhotoUrl?: string;
+    preferredDate: string;
+    preferredTimeSlot: TimeSlot;
+    paymentMethod: 'cash_on_completion';
+    paymentStatus: 'unpaid_cod';
+    estimatedMad: number;
+    status: 'pending';
+  };
+  assignedProviderName: string;
+  preferredDate: string;
+  preferredTimeSlot: TimeSlot;
+}
+
+/**
+ * Builds schema-compliant booking, job assignment, and schedule-lock fields when
+ * a client accepts a Maâlem's job proposal, normalizing phones, clamping lengths,
+ * stripping unsafe image URLs, and keeping preferredDate within scheduleLocks' 16-char limit.
+ */
+export function buildAcceptedProposalBookingPayload(params: {
+  bookingRef: string;
+  clientId: string;
+  job: Pick<
+    JobPostRecord,
+    | 'jobRef'
+    | 'clientName'
+    | 'clientPhone'
+    | 'title'
+    | 'category'
+    | 'city'
+    | 'neighborhood'
+    | 'description'
+    | 'preferredDate'
+    | 'preferredTimeSlot'
+    | 'problemPhotoUrl'
+    | 'problemPhotoUrls'
+  >;
+  proposal: Pick<
+    JobProposalRecord,
+    'providerId' | 'providerName' | 'providerPhone' | 'proposedPriceMad' | 'estimatedDuration'
+  >;
+  liveJobData?: Record<string, unknown>;
+  livePropData?: Record<string, unknown>;
+}): AcceptedProposalBookingBundle {
+  const { bookingRef, clientId, job, proposal, liveJobData = {}, livePropData = {} } = params;
+
+  const rawClientName = String(liveJobData.clientName || job.clientName || 'Client').trim();
+  const clientName = (rawClientName.length >= 2 ? rawClientName : 'Client').slice(0, 80);
+
+  const rawProviderName = String(livePropData.providerName || proposal.providerName || 'Maâlem').trim();
+  const providerName = (rawProviderName.length >= 2 ? rawProviderName : 'Maâlem').slice(0, 80);
+
+  const clientPhone = normalizeMoroccanPhone(String(liveJobData.clientPhone || job.clientPhone || ''));
+  const providerPhone = normalizeMoroccanPhone(
+    String(livePropData.providerPhone || proposal.providerPhone || '')
+  );
+
+  const category = (
+    SERVICE_CATEGORIES.includes(liveJobData.category as ServiceCategory)
+      ? liveJobData.category
+      : job.category
+  ) as ServiceCategory;
+  const city = (
+    MOROCCAN_CITIES.includes(liveJobData.city as MoroccanCity)
+      ? liveJobData.city
+      : job.city
+  ) as MoroccanCity;
+
+  const rawNeighborhood = String(liveJobData.neighborhood || job.neighborhood || 'Centre').trim();
+  const neighborhood = (rawNeighborhood.length >= 2 ? rawNeighborhood : 'Centre').slice(0, 80);
+
+  const rawTitle = String(liveJobData.title || job.title || category).trim();
+  const serviceType = (rawTitle.length >= 2 ? rawTitle : category).slice(0, 120);
+
+  const safeJobRef = String(liveJobData.jobRef || job.jobRef || 'JOB').trim().slice(0, 32);
+  const rawAddressPin = `${neighborhood}, ${city} (${safeJobRef})`.trim();
+  const addressPin = (rawAddressPin.length >= 2 ? rawAddressPin : `${city}`).slice(0, 160);
+
+  const rawDescription = String(liveJobData.description || job.description || '').trim();
+  const rawDuration = String(livePropData.estimatedDuration || proposal.estimatedDuration || '').trim();
+  const combinedDesc = rawDuration
+    ? `${rawDescription} — Devis accepté (${rawDuration})`
+    : rawDescription;
+  const description = (
+    combinedDesc.length >= 10 ? combinedDesc : `${combinedDesc} — Intervention confirmée`
+  ).slice(0, 600);
+
+  const rawDate = String(liveJobData.preferredDate || job.preferredDate || getTodayIsoDate()).trim();
+  const isoDateMatch = /^(\d{4}-\d{2}-\d{2})/.exec(rawDate);
+  const preferredDate = isoDateMatch
+    ? isoDateMatch[1]
+    : rawDate.length >= 8
+    ? rawDate.slice(0, 16)
+    : getTodayIsoDate();
+
+  const rawSlot = liveJobData.preferredTimeSlot || job.preferredTimeSlot;
+  const preferredTimeSlot: TimeSlot = TIME_SLOTS.includes(rawSlot as TimeSlot)
+    ? (rawSlot as TimeSlot)
+    : '09:00 - 12:00';
+
+  const estimatedMad = Math.max(
+    50,
+    Math.min(100000, Math.round(Number(livePropData.proposedPriceMad ?? proposal.proposedPriceMad) || 50))
+  );
+
+  // Resolve primary photo safely from problemPhotoUrl or first valid entry in problemPhotoUrls
+  let safeProblemPhotoUrl: string | undefined;
+  const directPhoto =
+    typeof liveJobData.problemPhotoUrl === 'string'
+      ? liveJobData.problemPhotoUrl
+      : job.problemPhotoUrl;
+  if (isSafeImageUrl(directPhoto)) {
+    safeProblemPhotoUrl = directPhoto;
+  } else {
+    const listCandidate = Array.isArray(liveJobData.problemPhotoUrls)
+      ? liveJobData.problemPhotoUrls
+      : job.problemPhotoUrls;
+    if (Array.isArray(listCandidate)) {
+      const firstSafe = listCandidate.find(
+        (u): u is string => typeof u === 'string' && isSafeImageUrl(u)
+      );
+      if (firstSafe) safeProblemPhotoUrl = firstSafe;
+    }
+  }
+
+  return {
+    bookingFields: {
+      bookingRef: bookingRef.slice(0, 32),
+      clientId,
+      clientName,
+      clientPhone,
+      providerId: proposal.providerId,
+      providerName,
+      providerPhone,
+      category,
+      serviceType,
+      city,
+      neighborhood,
+      addressPin,
+      description,
+      ...(safeProblemPhotoUrl ? { problemPhotoUrl: safeProblemPhotoUrl } : {}),
+      preferredDate,
+      preferredTimeSlot,
+      paymentMethod: 'cash_on_completion',
+      paymentStatus: 'unpaid_cod',
+      estimatedMad,
+      status: 'pending',
+    },
+    assignedProviderName: providerName,
+    preferredDate,
+    preferredTimeSlot,
+  };
+}
+

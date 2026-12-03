@@ -29,6 +29,8 @@ import type { Translations } from '../../i18n/translations';
 import type { SystemSettingsRecord } from '../../utils/adminMetrics';
 import type { SaveFullProviderCardInput } from '../../hooks/useMarketplaceAuth';
 import type { SubmitProposalPayload } from '../../hooks/useJobPosts';
+import type { TestWhatsAppAlertResult } from '../../hooks/useLeadAlerts';
+import type { LeadAlertRecord } from '../../utils/whatsappLeadAlerts';
 import { useProviderCardStudio } from '../../hooks/useProviderCardStudio';
 import { useProviderServices } from '../../hooks/useProviderServices';
 import { useProviderAvailability } from '../../hooks/useProviderAvailability';
@@ -78,6 +80,12 @@ interface ProviderDashboardProps {
   onDismissJobError: () => void;
   onSubmitJobProposal: (job: JobPostRecord, payload: SubmitProposalPayload) => Promise<void>;
   onWithdrawJobProposal: (jobId: string) => Promise<void>;
+  highlightedJobId?: string | null;
+  autoOpenQuote?: boolean;
+  providerLeadAlerts?: LeadAlertRecord[];
+  onToggleWhatsappAlerts?: (provider: VettedProvider) => Promise<void> | void;
+  onTestWhatsappAlert?: (provider: VettedProvider) => Promise<TestWhatsAppAlertResult>;
+  onMarkLeadAlertOpened?: (jobId: string) => void;
   onToggleProviderAvailability: (provider: VettedProvider) => void;
   onSaveFullProviderCard: (input: SaveFullProviderCardInput) => Promise<void>;
   onOpenAuth: () => void;
@@ -110,6 +118,12 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
   onDismissJobError,
   onSubmitJobProposal,
   onWithdrawJobProposal,
+  highlightedJobId,
+  autoOpenQuote,
+  providerLeadAlerts,
+  onToggleWhatsappAlerts,
+  onTestWhatsappAlert,
+  onMarkLeadAlertOpened,
   onToggleProviderAvailability,
   onSaveFullProviderCard,
   onOpenAuth,
@@ -475,6 +489,12 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
               ownProvider={ownProvider}
               openJobPosts={openJobPosts}
               myProposalsByJobId={myProposalsByJobId}
+              highlightedJobId={highlightedJobId}
+              autoOpenQuote={autoOpenQuote}
+              leadAlerts={providerLeadAlerts}
+              onToggleWhatsappAlerts={onToggleWhatsappAlerts}
+              onTestWhatsappAlert={onTestWhatsappAlert}
+              onMarkLeadAlertOpened={onMarkLeadAlertOpened}
               onSubmitJobProposal={onSubmitJobProposal}
               onWithdrawJobProposal={onWithdrawJobProposal}
             />

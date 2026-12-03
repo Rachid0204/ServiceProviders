@@ -29,6 +29,7 @@ import { useSystemSettings } from '../../hooks/useSystemSettings';
 import { useProviders } from '../../hooks/useProviders';
 import { useBookings } from '../../hooks/useBookings';
 import { useJobPosts } from '../../hooks/useJobPosts';
+import { useLeadAlerts } from '../../hooks/useLeadAlerts';
 import { useFavorites } from '../../hooks/useFavorites';
 import { useNotifications } from '../../hooks/useNotifications';
 import { useConversations } from '../../hooks/useConversations';
@@ -118,6 +119,14 @@ export interface MarketplaceContextValue {
   withdrawJobProposal: ReturnType<typeof useJobPosts>['withdrawJobProposal'];
   rejectJobProposal: ReturnType<typeof useJobPosts>['rejectJobProposal'];
   acceptProposalAndCreateBooking: ReturnType<typeof useJobPosts>['acceptProposalAndCreateBooking'];
+
+  // WhatsApp Neighborhood Lead Alerts
+  providerLeadAlerts?: ReturnType<typeof useLeadAlerts>['providerLeadAlerts'];
+  lastLeadAlertDispatch?: ReturnType<typeof useLeadAlerts>['lastLeadAlertDispatch'];
+  clearLastLeadAlertDispatch?: ReturnType<typeof useLeadAlerts>['clearLastLeadAlertDispatch'];
+  markLeadAlertStatus?: ReturnType<typeof useLeadAlerts>['markLeadAlertStatus'];
+  toggleProviderWhatsappAlerts?: ReturnType<typeof useLeadAlerts>['toggleProviderWhatsappAlerts'];
+  sendTestWhatsAppAlert?: ReturnType<typeof useLeadAlerts>['sendTestWhatsAppAlert'];
 
   // Badge Counts
   clientActiveCount: number;
@@ -311,6 +320,30 @@ const MarketplaceFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   );
 
   const {
+    providerLeadAlerts,
+    lastLeadAlertDispatch,
+    clearLastLeadAlertDispatch,
+    dispatchLeadAlertsForJob,
+    markLeadAlertStatus,
+    toggleProviderWhatsappAlerts,
+    sendTestWhatsAppAlert,
+  } = useLeadAlerts({
+    firebaseUser,
+    authReady,
+    isVerified,
+    ownProvider,
+    allProviders,
+    lang,
+  });
+
+  const handleProposalSubmittedForAlerts = useCallback(
+    (jobId: string) => {
+      void markLeadAlertStatus(jobId, 'quoted');
+    },
+    [markLeadAlertStatus]
+  );
+
+  const {
     openJobPosts,
     myClientJobPosts,
     myProposalsByJobId,
@@ -330,6 +363,8 @@ const MarketplaceFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     ownProvider,
     lang,
     onBootstrapUserProfile: hydrateUserProfile,
+    onJobPostCreated: dispatchLeadAlertsForJob,
+    onProposalSubmitted: handleProposalSubmittedForAlerts,
   });
 
   const { favoriteProviderIds, toggleFavoriteProvider } = useFavorites(
@@ -546,6 +581,12 @@ const MarketplaceFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       withdrawJobProposal,
       rejectJobProposal,
       acceptProposalAndCreateBooking,
+      providerLeadAlerts,
+      lastLeadAlertDispatch,
+      clearLastLeadAlertDispatch,
+      markLeadAlertStatus,
+      toggleProviderWhatsappAlerts,
+      sendTestWhatsAppAlert,
       clientActiveCount,
       providerPendingCount,
       openJobsCount,
@@ -635,6 +676,12 @@ const MarketplaceFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       withdrawJobProposal,
       rejectJobProposal,
       acceptProposalAndCreateBooking,
+      providerLeadAlerts,
+      lastLeadAlertDispatch,
+      clearLastLeadAlertDispatch,
+      markLeadAlertStatus,
+      toggleProviderWhatsappAlerts,
+      sendTestWhatsAppAlert,
       clientActiveCount,
       providerPendingCount,
       openJobsCount,

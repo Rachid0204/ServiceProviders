@@ -55,15 +55,20 @@ export const ProviderQuoteComposer: React.FC<ProviderQuoteComposerProps> = ({
 
   return (
     <form
+      data-testid="provider-quote-composer"
       onSubmit={onSubmit}
       className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3"
     >
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
-          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+          <label
+            htmlFor="provider-quote-labor-input"
+            className="block text-[11px] font-semibold text-slate-700 mb-1"
+          >
             {t.laborCostLabel}
           </label>
           <input
+            id="provider-quote-labor-input"
             type="number"
             min={0}
             max={100000}
@@ -73,10 +78,14 @@ export const ProviderQuoteComposer: React.FC<ProviderQuoteComposerProps> = ({
           />
         </div>
         <div>
-          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+          <label
+            htmlFor="provider-quote-materials-input"
+            className="block text-[11px] font-semibold text-slate-700 mb-1"
+          >
             {t.materialsCostLabel}
           </label>
           <input
+            id="provider-quote-materials-input"
             type="number"
             min={0}
             max={100000}

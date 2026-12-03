@@ -192,6 +192,12 @@ export function buildMessageThreadPath(bookingId: string): string {
   return `/messages/${encodeURIComponent(bookingId)}`;
 }
 
+export function buildProviderJobQuotePath(jobId: string, autoQuote = true): string {
+  const safeId = jobId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+  if (!safeId) return ROUTE_PATHS.PROVIDER_JOBS;
+  return `${ROUTE_PATHS.PROVIDER_JOBS}?jobId=${encodeURIComponent(safeId)}${autoQuote ? '&quote=1' : ''}`;
+}
+
 export function getProviderTabFromPathname(pathname: string): ProviderTab {
   if (pathname.startsWith(ROUTE_PATHS.PROVIDER_MISSIONS)) return 'missions';
   if (pathname.startsWith(ROUTE_PATHS.PROVIDER_CARD)) return 'card';

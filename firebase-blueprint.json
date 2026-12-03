@@ -817,6 +817,131 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "LeadAlert": {
+      "title": "LeadAlert",
+      "description": "Automated WhatsApp and in-app lead alert sent to matching opted-in Maâlems when a new job post drops in their neighborhood or city.",
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "jobRef": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32
+        },
+        "clientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "providerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "providerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "providerPhoneMasked": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Plomberie", "Électricité", "Peinture", "Soutien Scolaire", "Ménage", "Climatisation", "Menuiserie", "Serrurerie", "Électroménager", "Jardinage", "Déménagement", "Maçonnerie"]
+        },
+        "city": {
+          "type": "string",
+          "enum": ["Casablanca", "Rabat", "Marrakech", "Tangier", "Fes", "Agadir"]
+        },
+        "neighborhood": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "jobTitle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "budgetMad": {
+          "type": "number"
+        },
+        "urgency": {
+          "type": "string",
+          "enum": ["urgent", "this_week", "flexible"]
+        },
+        "preferredDate": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 16
+        },
+        "preferredTimeSlot": {
+          "type": "string",
+          "enum": ["09:00 - 12:00", "14:00 - 17:00", "18:00 - 20:00"]
+        },
+        "photoCount": {
+          "type": "number"
+        },
+        "matchScope": {
+          "type": "string",
+          "enum": ["neighborhood", "city"]
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["whatsapp_cloud", "twilio_whatsapp", "whatsapp_deeplink"]
+        },
+        "deliveryStatus": {
+          "type": "string",
+          "enum": ["sent", "queued", "failed", "opened", "quoted"]
+        },
+        "quotePath": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "jobId",
+        "jobRef",
+        "clientId",
+        "providerId",
+        "providerName",
+        "providerPhoneMasked",
+        "category",
+        "city",
+        "neighborhood",
+        "jobTitle",
+        "budgetMad",
+        "urgency",
+        "preferredDate",
+        "preferredTimeSlot",
+        "photoCount",
+        "matchScope",
+        "channel",
+        "deliveryStatus",
+        "quotePath",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -873,6 +998,12 @@
         "$ref": "#/entities/JobPost"
       },
       "description": "Open client job requests browsable by verified Maâlems with optional 1-3 problem photos."
+    },
+    "/leadAlerts/{alertId}": {
+      "schema": {
+        "$ref": "#/entities/LeadAlert"
+      },
+      "description": "Deterministic neighborhood/city WhatsApp lead alerts dispatched to opted-in Maâlems with a direct link to view and quote."
     }
   }
 }

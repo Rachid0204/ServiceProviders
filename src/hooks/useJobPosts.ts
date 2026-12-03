@@ -21,6 +21,7 @@ import {
 import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, reportFirestoreError, OperationType } from '../firebase';
 import {
+  buildAcceptedProposalBookingPayload,
   buildScheduleLockId,
   computeQuotationTotals,
   generateBookingIds,
@@ -44,6 +45,7 @@ import {
 } from '../utils/marketplace';
 import { buildBootstrapClientProfile } from '../utils/authHelpers';
 import { dispatchUserNotification } from './useNotifications';
+import type { DispatchLeadAlertsJobInput } from './useLeadAlerts';
 
 function formatIsoDate(ts: unknown): string {
   if (ts && typeof ts === 'object' && 'toDate' in ts) {
@@ -174,6 +176,8 @@ export function useJobPosts(params: {
   ownProvider: VettedProvider | null;
   lang: LanguageCode;
   onBootstrapUserProfile?: (profile: UserProfileRecord) => void;
+  onJobPostCreated?: (job: DispatchLeadAlertsJobInput) => Promise<unknown> | void;
+  onProposalSubmitted?: (jobId: string) => void;
 }) {
   const {
     firebaseUser,
@@ -183,6 +187,8 @@ export function useJobPosts(params: {
     ownProvider,
     lang,
     onBootstrapUserProfile,
+    onJobPostCreated,
+    onProposalSubmitted,
   } = params;
 
   const [openJobPosts, setOpenJobPosts] = useState<JobPostRecord[]>([]);
@@ -369,9 +375,29 @@ export function useJobPosts(params: {
         handleFirestoreError(err, OperationType.CREATE, path);
       }
 
+      if (onJobPostCreated) {
+        try {
+          await onJobPostCreated({
+            jobId,
+            jobRef,
+            title: jobDocData.title,
+            category: jobDocData.category,
+            city: jobDocData.city,
+            neighborhood: jobDocData.neighborhood,
+            budgetMad: jobDocData.budgetMad,
+            urgency: jobDocData.urgency,
+            preferredDate: jobDocData.preferredDate,
+            preferredTimeSlot: jobDocData.preferredTimeSlot,
+            photoCount: boundedPhotos.length,
+          });
+        } catch {
+          // Lead alert dispatch is non-blocking so job publication always completes cleanly
+        }
+      }
+
       return jobRef;
     },
-    [firebaseUser, isVerified, userProfile, lang, onBootstrapUserProfile]
+    [firebaseUser, isVerified, userProfile, lang, onBootstrapUserProfile, onJobPostCreated]
   );
 
   const cancelJobPost = useCallback(
@@ -528,11 +554,13 @@ export function useJobPosts(params: {
           bodyAr: `أرسل ${providerName} عرض ثمن لطلبك « ${job.title} ».`,
           linkPath: '/dashboard',
         });
+
+        onProposalSubmitted?.(job.id);
       } catch (err) {
         handleFirestoreError(err, OperationType.WRITE, path);
       }
     },
-    [firebaseUser, isVerified, ownProvider, lang]
+    [firebaseUser, isVerified, ownProvider, lang, onProposalSubmitted]
   );
 
   const withdrawJobProposal = useCallback(
@@ -601,6 +629,13 @@ export function useJobPosts(params: {
       if (!firebaseUser || !isVerified || job.clientId !== firebaseUser.uid) {
         throw new Error('Unauthorized');
       }
+      if (proposal.providerId === firebaseUser.uid) {
+        throw new Error(
+          lang === 'ar'
+            ? 'لا يمكنك قبول عرض الثمن الخاص بك.'
+            : 'Vous ne pouvez pas accepter votre propre devis.'
+        );
+      }
 
       if (isQuotationExpired(proposal.validUntilIso)) {
         throw new Error(
@@ -615,14 +650,17 @@ export function useJobPosts(params: {
       const proposalRef = doc(db, 'jobPosts', job.id, 'proposals', proposal.providerId);
       const bookingDocRef = doc(db, 'bookings', bookingId);
       const availRef = doc(db, 'providerAvailability', proposal.providerId);
+      const userDocRef = doc(db, 'users', firebaseUser.uid);
       const path = `jobPosts/${job.id}`;
 
       try {
+        let bootstrappedProfile: UserProfileRecord | null = null;
         await runTransaction(db, async (tx) => {
-          const [liveJobSnap, livePropSnap, liveAvailSnap] = await Promise.all([
+          const [liveJobSnap, livePropSnap, liveAvailSnap, liveUserSnap] = await Promise.all([
             tx.get(jobDocRef),
             tx.get(proposalRef),
             tx.get(availRef),
+            tx.get(userDocRef),
           ]);
 
           if (!liveJobSnap.exists() || liveJobSnap.data().status !== 'open') {
@@ -655,13 +693,19 @@ export function useJobPosts(params: {
             );
           }
 
-          const livePreferredDate = String(liveJobData.preferredDate || job.preferredDate);
-          const livePreferredTimeSlot =
-            (liveJobData.preferredTimeSlot as TimeSlot) || job.preferredTimeSlot;
+          const normalized = buildAcceptedProposalBookingPayload({
+            bookingRef,
+            clientId: firebaseUser.uid,
+            job,
+            proposal,
+            liveJobData,
+            livePropData,
+          });
+
           const liveLockId = buildScheduleLockId(
             proposal.providerId,
-            livePreferredDate,
-            livePreferredTimeSlot
+            normalized.preferredDate,
+            normalized.preferredTimeSlot
           );
           const lockRef = doc(db, 'scheduleLocks', liveLockId);
           const liveLockSnap = await tx.get(lockRef);
@@ -669,7 +713,7 @@ export function useJobPosts(params: {
           const schedule = liveAvailSnap.exists()
             ? parseProviderAvailabilitySnapshot(proposal.providerId, liveAvailSnap.data())
             : null;
-          if (!isProviderSlotAvailable(schedule, livePreferredDate, livePreferredTimeSlot)) {
+          if (!isProviderSlotAvailable(schedule, normalized.preferredDate, normalized.preferredTimeSlot)) {
             throw new Error(
               lang === 'ar'
                 ? 'هذا المعلم غير متاح في التاريخ أو الفترة الزمنية المحددة حسب جدول مواعيده.'
@@ -685,31 +729,25 @@ export function useJobPosts(params: {
             );
           }
 
-          const livePriceMad = Math.max(
-            50,
-            Math.min(100000, Math.round(Number(livePropData.proposedPriceMad ?? proposal.proposedPriceMad)))
-          );
+          if (!liveUserSnap.exists()) {
+            bootstrappedProfile = buildBootstrapClientProfile({
+              uid: firebaseUser.uid,
+              fullName: normalized.bookingFields.clientName,
+              phone: normalized.bookingFields.clientPhone,
+              city: normalized.bookingFields.city,
+              neighborhood: normalized.bookingFields.neighborhood,
+              languagePref: lang,
+            });
+            tx.set(userDocRef, {
+              ...bootstrappedProfile,
+              termsAcceptedAt: serverTimestamp(),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+
           const bookingPayload = {
-            bookingRef,
-            clientId: firebaseUser.uid,
-            clientName: String(liveJobData.clientName || job.clientName),
-            clientPhone: String(liveJobData.clientPhone || job.clientPhone),
-            providerId: proposal.providerId,
-            providerName: String(livePropData.providerName || proposal.providerName),
-            providerPhone: String(livePropData.providerPhone || proposal.providerPhone),
-            category: liveJobData.category || job.category,
-            serviceType: String(liveJobData.title || job.title).slice(0, 120),
-            city: liveJobData.city || job.city,
-            neighborhood: String(liveJobData.neighborhood || job.neighborhood),
-            addressPin: `${liveJobData.neighborhood || job.neighborhood}, ${liveJobData.city || job.city} (${liveJobData.jobRef || job.jobRef})`.slice(0, 160),
-            description: `${liveJobData.description || job.description} — Devis accepté (${livePropData.estimatedDuration || proposal.estimatedDuration})`.slice(0, 600),
-            ...(liveJobData.problemPhotoUrl ? { problemPhotoUrl: String(liveJobData.problemPhotoUrl) } : {}),
-            preferredDate: livePreferredDate,
-            preferredTimeSlot: livePreferredTimeSlot,
-            paymentMethod: 'cash_on_completion',
-            paymentStatus: 'unpaid_cod',
-            estimatedMad: livePriceMad,
-            status: 'pending',
+            ...normalized.bookingFields,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           };
@@ -717,7 +755,7 @@ export function useJobPosts(params: {
           tx.update(jobDocRef, {
             status: 'assigned',
             assignedProviderId: proposal.providerId,
-            assignedProviderName: String(livePropData.providerName || proposal.providerName),
+            assignedProviderName: normalized.assignedProviderName,
             assignedBookingId: bookingId,
             updatedAt: serverTimestamp(),
           });
@@ -730,11 +768,15 @@ export function useJobPosts(params: {
             providerId: proposal.providerId,
             clientId: firebaseUser.uid,
             bookingId,
-            preferredDate: livePreferredDate,
-            preferredTimeSlot: livePreferredTimeSlot,
+            preferredDate: normalized.preferredDate,
+            preferredTimeSlot: normalized.preferredTimeSlot,
             createdAt: serverTimestamp(),
           });
         });
+
+        if (bootstrappedProfile) {
+          onBootstrapUserProfile?.(bootstrappedProfile);
+        }
 
         void dispatchUserNotification({
           recipientUserId: proposal.providerId,
@@ -805,7 +847,7 @@ export function useJobPosts(params: {
         handleFirestoreError(err, OperationType.WRITE, path);
       }
     },
-    [firebaseUser, isVerified, lang]
+    [firebaseUser, isVerified, lang, onBootstrapUserProfile]
   );
 
   return {

@@ -1,6 +1,7 @@
 import { uiText, interpolateCopy } from '../../i18n/uiCopy';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BellRing,
   Briefcase,
   CheckCircle2,
   MapPin,
@@ -28,6 +29,8 @@ import {
 } from '../../utils/marketplace';
 import type { Translations } from '../../i18n/translations';
 import type { SubmitProposalPayload } from '../../hooks/useJobPosts';
+import type { TestWhatsAppAlertResult } from '../../hooks/useLeadAlerts';
+import type { LeadAlertRecord } from '../../utils/whatsappLeadAlerts';
 import { mapProfileSaveError } from '../../utils/authHelpers';
 import {
   countAdvancedProviderLeadFilters,
@@ -35,6 +38,7 @@ import {
   getJobPostPhotos,
 } from '../../utils/uxHelpers';
 import { ProviderQuoteComposer } from './ProviderQuoteComposer';
+import { ProviderWhatsAppAlertBar } from './ProviderWhatsAppAlertBar';
 
 interface ProviderLeadsTabProps {
   lang: LanguageCode;
@@ -43,6 +47,12 @@ interface ProviderLeadsTabProps {
   ownProvider: VettedProvider;
   openJobPosts: JobPostRecord[];
   myProposalsByJobId: Record<string, JobProposalRecord>;
+  highlightedJobId?: string | null;
+  autoOpenQuote?: boolean;
+  leadAlerts?: LeadAlertRecord[];
+  onToggleWhatsappAlerts?: (provider: VettedProvider) => Promise<void> | void;
+  onTestWhatsappAlert?: (provider: VettedProvider) => Promise<TestWhatsAppAlertResult>;
+  onMarkLeadAlertOpened?: (jobId: string) => void;
   onSubmitJobProposal: (job: JobPostRecord, payload: SubmitProposalPayload) => Promise<void>;
   onWithdrawJobProposal: (jobId: string) => Promise<void>;
 }
@@ -54,6 +64,12 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
   ownProvider,
   openJobPosts,
   myProposalsByJobId,
+  highlightedJobId = null,
+  autoOpenQuote = false,
+  leadAlerts = [],
+  onToggleWhatsappAlerts,
+  onTestWhatsappAlert,
+  onMarkLeadAlertOpened,
   onSubmitJobProposal,
   onWithdrawJobProposal,
 }) => {
@@ -101,13 +117,30 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
   const [quoteSubmitError, setQuoteSubmitError] = useState<string | null>(null);
   const [isSendingQuote, setIsSendingQuote] = useState(false);
 
+  const [activeHighlightedJobId, setActiveHighlightedJobId] = useState<string | null>(
+    highlightedJobId
+  );
+  const autoOpenedJobRef = useRef<string | null>(null);
+  const markedOpenedJobIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (highlightedJobId) {
+      setActiveHighlightedJobId(highlightedJobId);
+    }
+  }, [highlightedJobId]);
+
   const allOtherOpenJobs = useMemo(
     () => openJobPosts.filter((j) => j.clientId !== currentUid),
     [currentUid, openJobPosts]
   );
 
+  const openJobIdsSet = useMemo(
+    () => new Set(allOtherOpenJobs.map((j) => j.id)),
+    [allOtherOpenJobs]
+  );
+
   const availableClientJobs = useMemo(() => {
-    return filterJobPosts(allOtherOpenJobs, {
+    const filtered = filterJobPosts(allOtherOpenJobs, {
       category: jobCategoryFilter,
       city: jobCityFilter,
       quartier: jobQuartierFilter,
@@ -115,8 +148,14 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
       minBudgetMad: jobMinBudget > 0 ? jobMinBudget : undefined,
       searchQuery: jobSearch,
     });
+
+    if (!activeHighlightedJobId) return filtered;
+    const pinnedJob = allOtherOpenJobs.find((j) => j.id === activeHighlightedJobId);
+    if (!pinnedJob) return filtered;
+    return [pinnedJob, ...filtered.filter((j) => j.id !== pinnedJob.id)];
   }, [
     allOtherOpenJobs,
+    activeHighlightedJobId,
     jobCategoryFilter,
     jobCityFilter,
     jobQuartierFilter,
@@ -199,6 +238,35 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
     setQuoteSubmitError(null);
   };
 
+  // Auto-open quote composer and mark lead alert opened when arriving via WhatsApp direct link (?jobId=...&quote=1)
+  useEffect(() => {
+    if (!activeHighlightedJobId) return;
+    const targetJob = allOtherOpenJobs.find((j) => j.id === activeHighlightedJobId);
+    if (!targetJob) return;
+
+    if (!markedOpenedJobIdsRef.current.has(activeHighlightedJobId)) {
+      markedOpenedJobIdsRef.current.add(activeHighlightedJobId);
+      onMarkLeadAlertOpened?.(activeHighlightedJobId);
+    }
+
+    if (autoOpenQuote && autoOpenedJobRef.current !== activeHighlightedJobId) {
+      autoOpenedJobRef.current = activeHighlightedJobId;
+      handleOpenQuoteComposer(targetJob, myProposalsByJobId[targetJob.id]);
+    }
+  }, [activeHighlightedJobId, autoOpenQuote, allOtherOpenJobs, myProposalsByJobId, onMarkLeadAlertOpened]);
+
+  const handleJumpToLeadFromAlert = (jobId: string) => {
+    setActiveHighlightedJobId(jobId);
+    const targetJob = allOtherOpenJobs.find((j) => j.id === jobId);
+    if (targetJob) {
+      handleOpenQuoteComposer(targetJob, myProposalsByJobId[targetJob.id]);
+    }
+    if (!markedOpenedJobIdsRef.current.has(jobId)) {
+      markedOpenedJobIdsRef.current.add(jobId);
+      onMarkLeadAlertOpened?.(jobId);
+    }
+  };
+
   const handleSendQuote = async (e: React.FormEvent, job: JobPostRecord) => {
     e.preventDefault();
     setQuoteSubmitError(null);
@@ -238,6 +306,18 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
 
   return (
     <div className="space-y-5">
+      {/* Automated WhatsApp Neighborhood Lead-Alert Loop Control & Inbox */}
+      <ProviderWhatsAppAlertBar
+        lang={lang}
+        t={t}
+        ownProvider={ownProvider}
+        leadAlerts={leadAlerts}
+        openJobIds={openJobIdsSet}
+        onToggleWhatsappAlerts={onToggleWhatsappAlerts}
+        onTestWhatsappAlert={onTestWhatsappAlert}
+        onJumpToLead={handleJumpToLeadFromAlert}
+      />
+
       {/* Compact Smart Default Filter Bar: 3 Quick-Toggle Chips + Single Filtres Drawer Button */}
       <div
         data-testid="leads-smart-filter-bar"
@@ -528,13 +608,28 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
           {availableClientJobs.map((job) => {
             const existingProposal = myProposalsByJobId[job.id];
             const isQuoting = quotingJobId === job.id;
+            const isDeepLinked = activeHighlightedJobId === job.id;
 
             return (
               <div
                 key={job.id}
-                className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-2xs"
+                data-testid={`lead-card-${job.id}`}
+                className={`bg-white rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-2xs transition-shadow ${
+                  isDeepLinked
+                    ? 'border-2 border-emerald-600 ring-2 ring-emerald-200/80'
+                    : 'border border-slate-200'
+                }`}
               >
                 <div className="space-y-3">
+                  {isDeepLinked && (
+                    <div
+                      data-testid="whatsapp-deeplink-lead-banner"
+                      className="flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900"
+                    >
+                      <BellRing className="w-4 h-4 text-emerald-700 shrink-0" />
+                      <span>{uxCopy.whatsappAlertsDeepLinkBanner}</span>
+                    </div>
+                  )}
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="px-2.5 py-0.5 rounded-full font-semibold bg-amber-50 text-amber-800 border border-amber-200">

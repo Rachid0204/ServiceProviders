@@ -1,5 +1,5 @@
 import React from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ProviderDashboard,
   type ProviderTab,
@@ -14,6 +14,7 @@ import {
 export const ProviderDashboardPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const {
     lang,
     t,
@@ -31,6 +32,10 @@ export const ProviderDashboardPage: React.FC = () => {
     clearJobActionError,
     submitJobProposal,
     withdrawJobProposal,
+    providerLeadAlerts,
+    markLeadAlertStatus,
+    toggleProviderWhatsappAlerts,
+    sendTestWhatsAppAlert,
     toggleProviderAvailability,
     saveFullProviderCard,
     setAuthModalIntent,
@@ -40,6 +45,8 @@ export const ProviderDashboardPage: React.FC = () => {
   } = useMarketplace();
 
   const activeTab = getProviderTabFromPathname(location.pathname);
+  const highlightedJobId = searchParams.get('jobId');
+  const autoOpenQuote = searchParams.get('quote') === '1';
 
   const handleChangeTab = (nextTab: ProviderTab) => {
     navigate(getPathForProviderTab(nextTab));
@@ -65,6 +72,14 @@ export const ProviderDashboardPage: React.FC = () => {
       onDismissJobError={clearJobActionError}
       onSubmitJobProposal={submitJobProposal}
       onWithdrawJobProposal={withdrawJobProposal}
+      highlightedJobId={highlightedJobId}
+      autoOpenQuote={autoOpenQuote}
+      providerLeadAlerts={providerLeadAlerts ?? []}
+      onToggleWhatsappAlerts={toggleProviderWhatsappAlerts}
+      onTestWhatsappAlert={sendTestWhatsAppAlert}
+      onMarkLeadAlertOpened={(jobId) => {
+        void markLeadAlertStatus?.(jobId, 'opened');
+      }}
       onToggleProviderAvailability={toggleProviderAvailability}
       onSaveFullProviderCard={saveFullProviderCard}
       onOpenAuth={() => setAuthModalIntent('provider')}
