@@ -1016,9 +1016,15 @@ export interface DayAvailability {
   slots: TimeSlot[];
 }
 
+export interface OperatingHoursRange {
+  startHour: number;
+  endHour: number;
+}
+
 export interface ProviderWeeklySchedule {
   uid: string;
   days: Record<WeekdayKey, DayAvailability>;
+  operatingHours?: OperatingHoursRange;
   blockedDates: string[];
   acceptsUrgentSameDay: boolean;
   updatedAtIso?: string;
@@ -1029,13 +1035,14 @@ export type ProviderAvailabilitySchedule = ProviderWeeklySchedule;
 export function createDefaultWeeklySchedule(uid = ''): ProviderWeeklySchedule {
   return {
     uid,
+    operatingHours: { startHour: 8, endHour: 19 },
     days: {
       mon: { enabled: true, slots: ['09:00 - 12:00', '14:00 - 17:00'] },
       tue: { enabled: true, slots: ['09:00 - 12:00', '14:00 - 17:00'] },
       wed: { enabled: true, slots: ['09:00 - 12:00', '14:00 - 17:00'] },
       thu: { enabled: true, slots: ['09:00 - 12:00', '14:00 - 17:00'] },
       fri: { enabled: true, slots: ['09:00 - 12:00', '14:00 - 17:00'] },
-      sat: { enabled: true, slots: ['09:00 - 12:00'] },
+      sat: { enabled: true, slots: ['09:00 - 12:00', '14:00 - 17:00'] },
       sun: { enabled: false, slots: [] },
     },
     blockedDates: [],
@@ -1146,9 +1153,27 @@ export function parseProviderAvailabilitySnapshot(
         .slice(0, 60)
     : [];
 
+  let operatingHours: OperatingHoursRange | undefined;
+  if (data.operatingHours && typeof data.operatingHours === 'object') {
+    const rawHours = data.operatingHours as { startHour?: unknown; endHour?: unknown };
+    const startHour = Number(rawHours.startHour);
+    const endHour = Number(rawHours.endHour);
+    if (
+      Number.isInteger(startHour) &&
+      Number.isInteger(endHour) &&
+      startHour >= 0 &&
+      startHour <= 22 &&
+      endHour > startHour &&
+      endHour <= 23
+    ) {
+      operatingHours = { startHour, endHour };
+    }
+  }
+
   return {
     uid,
     days,
+    ...(operatingHours ? { operatingHours } : {}),
     blockedDates,
     acceptsUrgentSameDay: Boolean(data.acceptsUrgentSameDay ?? true),
   };

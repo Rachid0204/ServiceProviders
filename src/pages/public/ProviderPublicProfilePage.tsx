@@ -47,6 +47,7 @@ import {
   hasConfiguredServiceZones,
   sanitizeServiceRadiusKm,
 } from '../../utils/serviceZones';
+import { formatOperatingHoursSummary } from '../../utils/operatingHours';
 import { useMarketplace } from '../../app/providers/MarketplaceContext';
 import { ROUTE_PATHS, buildServiceCategoryPath } from '../../app/routePaths';
 import { mapFirestoreProviderDoc } from '../../hooks/useProviders';
@@ -612,11 +613,23 @@ export const ProviderPublicProfilePage: React.FC = () => {
             </div>
           )}
 
-          <div className="pt-3 border-t border-slate-100 space-y-2.5">
-            <h3 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-              <Calendar className="w-4 h-4 text-emerald-700" />
-              <span>{t.availabilityTitle}</span>
-            </h3>
+          <div data-testid="public-provider-operating-hours" className="pt-3 border-t border-slate-100 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                <Calendar className="w-4 h-4 text-emerald-700" />
+                <span>{uiText(isAr).ux.workingHoursTitle}</span>
+              </h3>
+              <span
+                className={`text-xs font-semibold ${
+                  provider.isAvailableNow ? 'text-emerald-700' : 'text-slate-500'
+                }`}
+              >
+                {provider.isAvailableNow ? t.availableNowText : t.busyScheduledText}
+              </span>
+            </div>
+            <p className="text-xs font-semibold text-slate-800 tabular-nums">
+              {formatOperatingHoursSummary(providerSchedule, lang)}
+            </p>
             <div className="grid grid-cols-7 gap-1 text-center text-[10px]">
               {WEEKDAY_KEYS.map((day) => {
                 const open = providerSchedule.days[day]?.enabled;
@@ -629,11 +642,16 @@ export const ProviderPublicProfilePage: React.FC = () => {
                         : 'bg-slate-50 border-slate-200 text-slate-400'
                     }`}
                   >
-                    {isAr ? DAY_SHORT[day].ar : DAY_SHORT[day].fr}
+                    {DAY_SHORT[day][lang]}
                   </div>
                 );
               })}
             </div>
+            {providerSchedule.acceptsUrgentSameDay && (
+              <p className="text-[11px] text-slate-600">
+                {uiText(isAr).ux.urgentSameDayPublicNote}
+              </p>
+            )}
           </div>
         </div>
 

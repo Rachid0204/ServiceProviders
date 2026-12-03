@@ -1729,13 +1729,23 @@ service cloud.firestore {
     }
 
     // 28. Validation Blueprint & Match: Provider Weekly Availability (/providerAvailability/{uid})
+    function isValidOperatingHours(hours) {
+      return hours is map &&
+        hours.keys().hasAll(['startHour', 'endHour']) &&
+        hours.keys().hasOnly(['startHour', 'endHour']) &&
+        hours.startHour is int && hours.startHour >= 0 && hours.startHour <= 22 &&
+        hours.endHour is int && hours.endHour >= 1 && hours.endHour <= 23 &&
+        hours.endHour > hours.startHour;
+    }
+
     function isValidProviderAvailability(data) {
       return data.keys().hasAll(['uid', 'days', 'blockedDates', 'acceptsUrgentSameDay', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'days', 'blockedDates', 'acceptsUrgentSameDay', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'days', 'operatingHours', 'blockedDates', 'acceptsUrgentSameDay', 'updatedAt']) &&
         isValidId(data.uid) &&
         data.days is map &&
         data.days.keys().hasAll(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) &&
         data.days.keys().hasOnly(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) &&
+        (!('operatingHours' in data) || isValidOperatingHours(data.operatingHours)) &&
         data.blockedDates is list && data.blockedDates.size() <= 60 &&
         data.acceptsUrgentSameDay is bool &&
         data.updatedAt is timestamp;

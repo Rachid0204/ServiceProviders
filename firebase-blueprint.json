@@ -1115,6 +1115,27 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["clientId", "clientName", "clientPhone", "clientWhatsapp", "updatedAt"]
+    },
+    "ProviderAvailability": {
+      "title": "ProviderAvailability",
+      "description": "Simple tradesperson operating hours (days + start/end hour), blocked vacation dates, and same-day urgent intervention preference.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "days": { "type": "object", "description": "Weekday map (mon..sun) synced with simple operating hours" },
+        "operatingHours": {
+          "type": "object",
+          "properties": {
+            "startHour": { "type": "integer", "minimum": 0, "maximum": 22 },
+            "endHour": { "type": "integer", "minimum": 1, "maximum": 23 }
+          },
+          "required": ["startHour", "endHour"]
+        },
+        "blockedDates": { "type": "array", "maxItems": 60, "items": { "type": "string" } },
+        "acceptsUrgentSameDay": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "days", "blockedDates", "acceptsUrgentSameDay", "updatedAt"]
     }
   },
   "firestore": {
@@ -1207,6 +1228,12 @@
         "$ref": "#/entities/LeadPrivateContact"
       },
       "description": "Strictly gated client contact details readable only by owner, unlocked Maâlems, or admin."
+    },
+    "/providerAvailability/{uid}": {
+      "schema": {
+        "$ref": "#/entities/ProviderAvailability"
+      },
+      "description": "Simple working hours, weekday schedule, blocked vacation days, and urgent same-day availability."
     }
   }
 }

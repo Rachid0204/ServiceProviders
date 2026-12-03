@@ -11,11 +11,16 @@ import {
   TIME_SLOTS,
   WEEKDAY_KEYS,
   createDefaultWeeklySchedule,
+  parseProviderAvailabilitySnapshot,
   type LanguageCode,
   type ProviderWeeklySchedule,
   type TimeSlot,
   type WeekdayKey,
 } from '../utils/marketplace';
+import {
+  inferOperatingHoursFromSchedule,
+  sanitizeOperatingHours,
+} from '../utils/operatingHours';
 
 function formatIso(ts: unknown): string | undefined {
   if (ts && typeof ts === 'object' && 'toDate' in ts) {
@@ -54,9 +59,10 @@ export function useProviderAvailability(uid: string | null | undefined, lang: La
           return;
         }
         const data = snap.data();
+        const parsed = parseProviderAvailabilitySnapshot(uid, data as Record<string, unknown>);
         const defaults = createDefaultWeeklySchedule(uid);
-        const days = { ...defaults.days };
-        if (data.days && typeof data.days === 'object') {
+        const days = parsed?.days ?? { ...defaults.days };
+        if (!parsed && data.days && typeof data.days === 'object') {
           for (const key of WEEKDAY_KEYS) {
             const rawDay = (data.days as Record<string, { enabled?: boolean; slots?: unknown[] }>)[key];
             if (rawDay && typeof rawDay === 'object') {
@@ -70,19 +76,19 @@ export function useProviderAvailability(uid: string | null | undefined, lang: La
             }
           }
         }
-        const blockedDates = Array.isArray(data.blockedDates)
-          ? data.blockedDates
-              .map(String)
-              .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
-              .slice(0, 60)
-          : [];
-
-        setSchedule({
+        const blockedDates = parsed?.blockedDates ?? [];
+        const baseSchedule: ProviderWeeklySchedule = {
           uid,
           days,
+          operatingHours: parsed?.operatingHours,
           blockedDates,
-          acceptsUrgentSameDay: Boolean(data.acceptsUrgentSameDay ?? true),
+          acceptsUrgentSameDay: parsed?.acceptsUrgentSameDay ?? Boolean(data.acceptsUrgentSameDay ?? true),
           updatedAtIso: formatIso(data.updatedAt),
+        };
+
+        setSchedule({
+          ...baseSchedule,
+          operatingHours: inferOperatingHoursFromSchedule(baseSchedule),
         });
         setLoading(false);
       },
@@ -101,9 +107,13 @@ export function useProviderAvailability(uid: string | null | undefined, lang: La
       setError(null);
       setSaving(true);
       try {
+        const cleanHours = sanitizeOperatingHours(
+          next.operatingHours ?? inferOperatingHoursFromSchedule(next)
+        );
         await setDoc(doc(db, 'providerAvailability', uid), {
           uid,
           days: next.days,
+          operatingHours: cleanHours,
           blockedDates: Array.from(new Set(next.blockedDates))
             .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
             .sort()
