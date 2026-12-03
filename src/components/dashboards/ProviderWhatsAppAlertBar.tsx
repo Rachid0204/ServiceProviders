@@ -18,6 +18,10 @@ import {
   type VettedProvider,
 } from '../../utils/marketplace';
 import type { LeadAlertRecord } from '../../utils/whatsappLeadAlerts';
+import {
+  formatProviderServiceZonesSummary,
+  hasConfiguredServiceZones,
+} from '../../utils/serviceZones';
 import type { TestWhatsAppAlertResult } from '../../hooks/useLeadAlerts';
 import type { Translations } from '../../i18n/translations';
 
@@ -126,12 +130,19 @@ export const ProviderWhatsAppAlertBar: React.FC<ProviderWhatsAppAlertBarProps> =
               </span>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
-              {interpolateCopy(ux.whatsappAlertsBarSubtitle, {
-                v0: t.categories[ownProvider.category],
-                v1: t.cities[ownProvider.location.city],
-                v2: ownProvider.location.quartier,
-                v3: maskedPhone,
-              })}
+              {hasConfiguredServiceZones(ownProvider)
+                ? interpolateCopy(ux.whatsappAlertsBarZonesSubtitle, {
+                    v0: t.categories[ownProvider.category],
+                    v1: t.cities[ownProvider.location.city],
+                    v2: formatProviderServiceZonesSummary(ownProvider, lang, 3),
+                    v3: maskedPhone,
+                  })
+                : interpolateCopy(ux.whatsappAlertsBarSubtitle, {
+                    v0: t.categories[ownProvider.category],
+                    v1: t.cities[ownProvider.location.city],
+                    v2: ownProvider.location.quartier,
+                    v3: maskedPhone,
+                  })}
             </p>
           </div>
         </div>

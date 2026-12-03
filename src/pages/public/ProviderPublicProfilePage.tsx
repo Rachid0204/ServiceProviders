@@ -1,4 +1,4 @@
-import { uiText } from '../../i18n/uiCopy';
+import { interpolateCopy, uiText } from '../../i18n/uiCopy';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -13,6 +13,7 @@ import {
   MapPin,
   MessageCircle,
   Phone,
+  Radar,
   ShieldAlert,
   ShieldCheck,
   Star,
@@ -40,6 +41,12 @@ import {
   type VettedProvider,
   type WeekdayKey,
 } from '../../utils/marketplace';
+import {
+  getLocalizedNeighborhoodName,
+  getProviderCoveredNeighborhoods,
+  hasConfiguredServiceZones,
+  sanitizeServiceRadiusKm,
+} from '../../utils/serviceZones';
 import { useMarketplace } from '../../app/providers/MarketplaceContext';
 import { ROUTE_PATHS, buildServiceCategoryPath } from '../../app/routePaths';
 import { mapFirestoreProviderDoc } from '../../hooks/useProviders';
@@ -47,6 +54,7 @@ import { useProviderServices } from '../../hooks/useProviderServices';
 import { useProviderAvailability } from '../../hooks/useProviderAvailability';
 import { submitReviewModerationReport } from '../../hooks/useDisputes';
 import { getPricingModelLabel } from '../../components/dashboards/ProviderServicesManager';
+import { PortfolioGalleryShowcase } from '../../components/PortfolioGalleryShowcase';
 
 const DAY_SHORT: Record<WeekdayKey, { fr: string; ar: string }> = {
   mon: { fr: 'Lun', ar: 'إثنين' },
@@ -293,7 +301,7 @@ export const ProviderPublicProfilePage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12">
           {/* Portfolio Image */}
           <div className="lg:col-span-5 bg-slate-100 flex flex-col">
-            <div className="relative h-64 lg:h-80 overflow-hidden bg-slate-200">
+            <div className="relative h-64 lg:flex-1 lg:min-h-[320px] overflow-hidden bg-slate-200">
               <img
                 src={
                   provider.portfolioImages[activeImageIndex] ||
@@ -500,6 +508,9 @@ export const ProviderPublicProfilePage: React.FC = () => {
         </div>
       </div>
 
+      {/* Before/After Portfolio Gallery ("Mes Réalisations") */}
+      <PortfolioGalleryShowcase provider={provider} lang={lang} />
+
       {/* Published Services Catalog (when provider has added structured services) */}
       {activeServices.length > 0 && (
         <section className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
@@ -566,6 +577,40 @@ export const ProviderPublicProfilePage: React.FC = () => {
               <dd className="font-semibold text-slate-900 mt-0.5">{displayDiploma}</dd>
             </div>
           </dl>
+
+          {hasConfiguredServiceZones(provider) && (
+            <div
+              data-testid="public-provider-service-zones"
+              className="pt-3 border-t border-slate-100 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <MapPin className="w-4 h-4 text-emerald-700" />
+                  <span>{uiText(isAr).ux.serviceZonesPublicTitle}</span>
+                </h3>
+                {sanitizeServiceRadiusKm(provider.serviceRadiusKm) !== undefined && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 tabular-nums">
+                    <Radar className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>
+                      {interpolateCopy(uiText(isAr).ux.serviceZonesRadiusChip, {
+                        v0: sanitizeServiceRadiusKm(provider.serviceRadiusKm) as number,
+                      })}
+                    </span>
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5 text-xs">
+                {getProviderCoveredNeighborhoods(provider).map((zone) => (
+                  <span
+                    key={zone}
+                    className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 font-medium"
+                  >
+                    {getLocalizedNeighborhoodName(provider.location.city, zone, lang)}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="pt-3 border-t border-slate-100 space-y-2.5">
             <h3 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">

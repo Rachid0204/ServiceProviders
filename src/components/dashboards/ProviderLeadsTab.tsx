@@ -5,15 +5,12 @@ import {
   Briefcase,
   CheckCircle2,
   MapPin,
-  Search,
+  Radar,
   Send,
   SlidersHorizontal,
-  X,
   Zap,
 } from 'lucide-react';
 import {
-  MOROCCAN_CITIES,
-  SERVICE_CATEGORIES,
   computeQuotationTotals,
   filterJobPosts,
   formatMadCurrency,
@@ -33,10 +30,17 @@ import type { TestWhatsAppAlertResult } from '../../hooks/useLeadAlerts';
 import type { LeadAlertRecord } from '../../utils/whatsappLeadAlerts';
 import { mapProfileSaveError } from '../../utils/authHelpers';
 import {
+  evaluateProviderServiceZoneMatch,
+  hasConfiguredServiceZones,
+  sanitizeServiceNeighborhoods,
+  sanitizeServiceRadiusKm,
+} from '../../utils/serviceZones';
+import {
   countAdvancedProviderLeadFilters,
   createDefaultProviderLeadFilters,
   getJobPostPhotos,
 } from '../../utils/uxHelpers';
+import { ProviderLeadsFilterDrawer } from './ProviderLeadsFilterDrawer';
 import { ProviderQuoteComposer } from './ProviderQuoteComposer';
 import { ProviderWhatsAppAlertBar } from './ProviderWhatsAppAlertBar';
 
@@ -76,10 +80,28 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
   const isAr = lang === 'ar';
   const uxCopy = uiText(isAr).ux;
 
-  // Smart Default Filtering: automatically pre-filter by artisan's registered trade and city
+  // Smart Default Filtering: automatically pre-filter by artisan's registered trade, city, and service zones
+  const hasZonesConfigured = useMemo(
+    () => hasConfiguredServiceZones(ownProvider),
+    [ownProvider.serviceNeighborhoods, ownProvider.serviceRadiusKm]
+  );
+  const configuredZonesCount = useMemo(
+    () => sanitizeServiceNeighborhoods(ownProvider.serviceNeighborhoods).length,
+    [ownProvider.serviceNeighborhoods]
+  );
+  const configuredRadiusKm = useMemo(
+    () => sanitizeServiceRadiusKm(ownProvider.serviceRadiusKm),
+    [ownProvider.serviceRadiusKm]
+  );
+
   const smartDefaults = useMemo(
     () => createDefaultProviderLeadFilters(ownProvider),
-    [ownProvider.category, ownProvider.location.city]
+    [
+      ownProvider.category,
+      ownProvider.location.city,
+      ownProvider.serviceNeighborhoods,
+      ownProvider.serviceRadiusKm,
+    ]
   );
 
   const [jobSearch, setJobSearch] = useState(smartDefaults.searchQuery);
@@ -87,6 +109,7 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
     smartDefaults.category
   );
   const [jobCityFilter, setJobCityFilter] = useState<MoroccanCity | 'ALL'>(smartDefaults.city);
+  const [jobZoneOnly, setJobZoneOnly] = useState<boolean>(Boolean(smartDefaults.zoneOnly));
   const [jobQuartierFilter, setJobQuartierFilter] = useState(smartDefaults.quartier);
   const [jobUrgencyFilter, setJobUrgencyFilter] = useState<JobUrgency | 'ALL'>(
     smartDefaults.urgency
@@ -140,7 +163,7 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
   );
 
   const availableClientJobs = useMemo(() => {
-    const filtered = filterJobPosts(allOtherOpenJobs, {
+    const baseFiltered = filterJobPosts(allOtherOpenJobs, {
       category: jobCategoryFilter,
       city: jobCityFilter,
       quartier: jobQuartierFilter,
@@ -148,6 +171,13 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
       minBudgetMad: jobMinBudget > 0 ? jobMinBudget : undefined,
       searchQuery: jobSearch,
     });
+
+    const filtered =
+      jobZoneOnly && hasZonesConfigured
+        ? baseFiltered.filter(
+            (j) => evaluateProviderServiceZoneMatch(ownProvider, j.city, j.neighborhood).matches
+          )
+        : baseFiltered;
 
     if (!activeHighlightedJobId) return filtered;
     const pinnedJob = allOtherOpenJobs.find((j) => j.id === activeHighlightedJobId);
@@ -158,6 +188,9 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
     activeHighlightedJobId,
     jobCategoryFilter,
     jobCityFilter,
+    jobZoneOnly,
+    hasZonesConfigured,
+    ownProvider,
     jobQuartierFilter,
     jobUrgencyFilter,
     jobMinBudget,
@@ -174,6 +207,7 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
           quartier: jobQuartierFilter,
           urgency: jobUrgencyFilter,
           minBudgetMad: jobMinBudget,
+          zoneOnly: jobZoneOnly,
         },
         ownProvider
       ),
@@ -181,6 +215,7 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
       jobSearch,
       jobCategoryFilter,
       jobCityFilter,
+      jobZoneOnly,
       jobQuartierFilter,
       jobUrgencyFilter,
       jobMinBudget,
@@ -192,6 +227,7 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
     jobSearch ||
       jobCategoryFilter !== 'ALL' ||
       jobCityFilter !== 'ALL' ||
+      (jobZoneOnly && hasZonesConfigured) ||
       jobQuartierFilter ||
       jobUrgencyFilter !== 'ALL' ||
       jobMinBudget > 0
@@ -201,6 +237,7 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
     setJobSearch('');
     setJobCategoryFilter('ALL');
     setJobCityFilter('ALL');
+    setJobZoneOnly(false);
     setJobQuartierFilter('');
     setJobUrgencyFilter('ALL');
     setJobMinBudget(0);
@@ -348,11 +385,14 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
               type="button"
               data-testid="lead-chip-city"
               aria-pressed={jobCityFilter === ownProvider.location.city}
-              onClick={() =>
-                setJobCityFilter((prev) =>
-                  prev === ownProvider.location.city ? 'ALL' : ownProvider.location.city
-                )
-              }
+              onClick={() => {
+                if (jobCityFilter === ownProvider.location.city) {
+                  setJobCityFilter('ALL');
+                  setJobZoneOnly(false);
+                } else {
+                  setJobCityFilter(ownProvider.location.city);
+                }
+              }}
               className={`min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer transition-colors ${
                 jobCityFilter === ownProvider.location.city
                   ? 'bg-emerald-700 text-white border-emerald-700'
@@ -363,6 +403,39 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
                 v0: t.cities[ownProvider.location.city],
               })}
             </button>
+            {hasZonesConfigured && (
+              <button
+                type="button"
+                data-testid="lead-chip-zone"
+                aria-pressed={jobZoneOnly}
+                onClick={() => {
+                  const nextZoneOnly = !jobZoneOnly;
+                  setJobZoneOnly(nextZoneOnly);
+                  if (nextZoneOnly) {
+                    setJobCityFilter(ownProvider.location.city);
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer transition-colors ${
+                  jobZoneOnly
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-emerald-50/70 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                }`}
+              >
+                <Radar className="w-3.5 h-3.5" />
+                <span>
+                  {configuredZonesCount > 0
+                    ? interpolateCopy(uxCopy.leadChipMyZone, {
+                        v0: interpolateCopy(uxCopy.serviceZonesCounter, {
+                          v0: configuredZonesCount,
+                          v1: 5,
+                        }),
+                      })
+                    : interpolateCopy(uxCopy.leadChipMyZoneRadius, {
+                        v0: configuredRadiusKm ?? 8,
+                      })}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               data-testid="lead-chip-urgent"
@@ -435,152 +508,31 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
       </div>
 
       {/* Advanced Filters Slide-Over Drawer */}
-      {filtersDrawerOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={uxCopy.leadsFiltersDrawerTitle}>
-          <div
-            className="fixed inset-0 bg-slate-900/45 backdrop-blur-2xs"
-            onClick={() => setFiltersDrawerOpen(false)}
-          />
-          <div
-            data-testid="leads-filters-drawer"
-            className="relative z-10 w-full max-w-sm bg-white h-full shadow-xl flex flex-col"
-          >
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                <SlidersHorizontal className="w-4 h-4 text-emerald-700" />
-                <span>{uxCopy.leadsFiltersDrawerTitle}</span>
-              </div>
-              <button
-                type="button"
-                aria-label={t.closeBtn}
-                onClick={() => setFiltersDrawerOpen(false)}
-                className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-5 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  {uxCopy.leadsKeywordLabel}
-                </label>
-                <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute top-3 start-3 pointer-events-none" />
-                  <input
-                    type="search"
-                    value={jobSearch}
-                    onChange={(e) => setJobSearch(e.target.value)}
-                    placeholder={uiText(isAr).provider.motCleTitreRef}
-                    className="w-full ps-9 pe-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  {uxCopy.leadsCategoryLabel}
-                </label>
-                <select
-                  aria-label={t.filterAllCategories}
-                  value={jobCategoryFilter}
-                  onChange={(e) => setJobCategoryFilter(e.target.value as ServiceCategory | 'ALL')}
-                  className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                >
-                  <option value="ALL">{t.filterAllCategories}</option>
-                  {SERVICE_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {t.categories[c]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  {uxCopy.leadsCityLabel}
-                </label>
-                <select
-                  aria-label={t.filterAllCities}
-                  value={jobCityFilter}
-                  onChange={(e) => setJobCityFilter(e.target.value as MoroccanCity | 'ALL')}
-                  className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                >
-                  <option value="ALL">{t.filterAllCities}</option>
-                  {MOROCCAN_CITIES.map((c) => (
-                    <option key={c} value={c}>
-                      {t.cities[c]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  {uxCopy.leadsQuartierLabel}
-                </label>
-                <input
-                  type="text"
-                  value={jobQuartierFilter}
-                  onChange={(e) => setJobQuartierFilter(e.target.value)}
-                  placeholder={t.quartierFilterPlaceholder}
-                  className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  {uxCopy.leadsUrgencyLabel}
-                </label>
-                <select
-                  aria-label={uiText(isAr).provider.urgence}
-                  value={jobUrgencyFilter}
-                  onChange={(e) => setJobUrgencyFilter(e.target.value as JobUrgency | 'ALL')}
-                  className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                >
-                  <option value="ALL">{uiText(isAr).provider.toutesUrgences}</option>
-                  <option value="urgent">{uiText(isAr).provider.urgent24h}</option>
-                  <option value="this_week">{uiText(isAr).provider.cetteSemaine}</option>
-                  <option value="flexible">{uiText(isAr).provider.flexible}</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  {uxCopy.leadsMinBudgetLabel}
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  step={50}
-                  value={jobMinBudget || ''}
-                  onChange={(e) => setJobMinBudget(Number(e.target.value) || 0)}
-                  placeholder={uiText(isAr).provider.minDh}
-                  aria-label={uiText(isAr).provider.budgetMinimumDh}
-                  className="w-full px-3 py-2.5 text-sm font-mono-tabular bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                />
-              </div>
-            </div>
-
-            <div className="p-4 border-t border-slate-200 flex items-center gap-2.5 bg-slate-50">
-              <button
-                type="button"
-                onClick={clearAllFilters}
-                className="flex-1 min-h-[44px] px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 cursor-pointer"
-              >
-                {t.resetFilters}
-              </button>
-              <button
-                type="button"
-                onClick={() => setFiltersDrawerOpen(false)}
-                className="flex-1 min-h-[44px] px-3 py-2 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 cursor-pointer"
-              >
-                {uxCopy.applyFiltersBtn} ({availableClientJobs.length})
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ProviderLeadsFilterDrawer
+        lang={lang}
+        t={t}
+        open={filtersDrawerOpen}
+        onClose={() => setFiltersDrawerOpen(false)}
+        jobSearch={jobSearch}
+        setJobSearch={setJobSearch}
+        jobCategoryFilter={jobCategoryFilter}
+        setJobCategoryFilter={setJobCategoryFilter}
+        jobCityFilter={jobCityFilter}
+        setJobCityFilter={(nextCity) => {
+          setJobCityFilter(nextCity);
+          if (nextCity !== ownProvider.location.city) {
+            setJobZoneOnly(false);
+          }
+        }}
+        jobQuartierFilter={jobQuartierFilter}
+        setJobQuartierFilter={setJobQuartierFilter}
+        jobUrgencyFilter={jobUrgencyFilter}
+        setJobUrgencyFilter={setJobUrgencyFilter}
+        jobMinBudget={jobMinBudget}
+        setJobMinBudget={setJobMinBudget}
+        matchingCount={availableClientJobs.length}
+        onResetAll={clearAllFilters}
+      />
 
       {/* Open Job Cards List */}
       {availableClientJobs.length === 0 ? (
@@ -609,6 +561,7 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
             const existingProposal = myProposalsByJobId[job.id];
             const isQuoting = quotingJobId === job.id;
             const isDeepLinked = activeHighlightedJobId === job.id;
+            const zoneEval = evaluateProviderServiceZoneMatch(ownProvider, job.city, job.neighborhood);
 
             return (
               <div
@@ -657,6 +610,26 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
                           {t.cities[job.city]} · {job.neighborhood}
                         </span>
                       </span>
+                      {hasZonesConfigured && zoneEval.reason !== 'wrong_city' && (
+                        <>
+                          <span>·</span>
+                          <span
+                            data-testid={`lead-zone-badge-${job.id}`}
+                            className={`font-semibold ${
+                              zoneEval.matches ? 'text-emerald-700' : 'text-slate-500'
+                            }`}
+                          >
+                            {zoneEval.matches
+                              ? uxCopy.leadInYourZoneBadge
+                              : uxCopy.leadOutsideZoneBadge}
+                            {zoneEval.distanceKm !== null
+                              ? ` (${interpolateCopy(uxCopy.leadDistanceApprox, {
+                                  v0: zoneEval.distanceKm,
+                                })})`
+                              : ''}
+                          </span>
+                        </>
+                      )}
                       <span>·</span>
                       <span className="font-mono-tabular">
                         {job.preferredDate} ({job.preferredTimeSlot})

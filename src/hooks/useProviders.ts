@@ -16,6 +16,15 @@ import {
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db, reportFirestoreError, OperationType } from '../firebase';
+import {
+  getLocalizedNeighborhoodName,
+  sanitizeServiceNeighborhoods,
+  sanitizeServiceRadiusKm,
+} from '../utils/serviceZones';
+import {
+  sanitizePortfolioGallery,
+  type PortfolioGalleryItem,
+} from '../utils/portfolioGallery';
 import { VETTED_PROVIDERS } from '../data/providers';
 import { isDemoFixturesEnabled } from '../utils/featureFlags';
 import {
@@ -96,6 +105,14 @@ export function mapFirestoreProviderDoc(id: string, data: DocumentData): VettedP
       rawImages.length > 0 && !hasOnlyGenericHero
         ? rawImages
         : seeded?.portfolioImages || [DEFAULT_CATEGORY_IMAGE[resolvedCategory]],
+    ...(() => {
+      const gallery = Array.isArray(data.portfolioGallery)
+        ? sanitizePortfolioGallery(data.portfolioGallery as PortfolioGalleryItem[])
+        : seeded?.portfolioGallery
+        ? sanitizePortfolioGallery(seeded.portfolioGallery)
+        : [];
+      return gallery.length > 0 ? { portfolioGallery: gallery } : {};
+    })(),
     ratingAvg: Number(data.ratingAvg ?? 5.0),
     reviewCount: Number(data.reviewCount ?? 0),
     isAvailableNow: Boolean(data.isAvailableNow),
@@ -128,12 +145,32 @@ export function mapFirestoreProviderDoc(id: string, data: DocumentData): VettedP
     ...(typeof data.whatsappAlertsOptIn === 'boolean'
       ? { whatsappAlertsOptIn: data.whatsappAlertsOptIn }
       : {}),
+    ...(() => {
+      const zones = Array.isArray(data.serviceNeighborhoods)
+        ? sanitizeServiceNeighborhoods(data.serviceNeighborhoods.map(String))
+        : seeded?.serviceNeighborhoods
+        ? sanitizeServiceNeighborhoods(seeded.serviceNeighborhoods)
+        : [];
+      return zones.length > 0 ? { serviceNeighborhoods: zones } : {};
+    })(),
+    ...(() => {
+      const radius =
+        sanitizeServiceRadiusKm(data.serviceRadiusKm) ??
+        sanitizeServiceRadiusKm(seeded?.serviceRadiusKm);
+      return radius !== undefined ? { serviceRadiusKm: radius } : {};
+    })(),
     location: {
       lat: Number(loc.lat || 33.5883),
       lng: Number(loc.lng || -7.6325),
       city: (loc.city as MoroccanCity) || 'Casablanca',
       quartier: String(loc.quartier || 'Centre'),
-      quartierAr: seeded?.location.quartierAr || String(loc.quartier || 'المركز'),
+      quartierAr:
+        seeded?.location.quartierAr ||
+        getLocalizedNeighborhoodName(
+          (loc.city as MoroccanCity) || 'Casablanca',
+          String(loc.quartier || 'المركز'),
+          'ar'
+        ),
     },
     reviews: seeded?.reviews || [],
   };

@@ -18,6 +18,34 @@ import {
   computeProviderProfileCompleteness,
   mapProfileSaveError,
 } from '../utils/authHelpers';
+import {
+  DEFAULT_SERVICE_RADIUS_KM,
+  sanitizeServiceNeighborhoods,
+  sanitizeServiceRadiusKm,
+} from '../utils/serviceZones';
+import {
+  MAX_PORTFOLIO_CAPTION_LENGTH,
+  canAddPortfolioPhotos,
+  countPortfolioPhotos,
+  deriveCoverPortfolioImages,
+  generatePortfolioItemId,
+  getRemainingPortfolioPhotoSlots,
+  isDefaultStockCategoryImage,
+  reorderCoverPortfolioItem,
+  resolveProviderPortfolioGallery,
+  sanitizePortfolioGallery,
+  type PortfolioGalleryItem,
+} from '../utils/portfolioGallery';
+import { interpolateCopy, uiText } from '../i18n/uiCopy';
+
+function extractInitialCustomGallery(provider: VettedProvider | null): PortfolioGalleryItem[] {
+  if (!provider) return [];
+  return resolveProviderPortfolioGallery(provider).filter(
+    (item) =>
+      !isDefaultStockCategoryImage(item.imageUrl) ||
+      Boolean(item.beforeImageUrl && !isDefaultStockCategoryImage(item.beforeImageUrl))
+  );
+}
 
 export function useProviderCardStudio(params: {
   lang: LanguageCode;
@@ -40,6 +68,7 @@ export function useProviderCardStudio(params: {
     onPublished,
   } = params;
   const isAr = lang === 'ar';
+  const ux = uiText(isAr).ux;
 
   const [cardFullName, setCardFullName] = useState(
     ownProvider
@@ -64,6 +93,12 @@ export function useProviderCardStudio(params: {
   const [cardCoords, setCardCoords] = useState<{ lat: number; lng: number } | null>(
     ownProvider ? { lat: ownProvider.location.lat, lng: ownProvider.location.lng } : null
   );
+  const [cardServiceZones, setCardServiceZones] = useState<string[]>(() =>
+    sanitizeServiceNeighborhoods(ownProvider?.serviceNeighborhoods)
+  );
+  const [cardServiceRadiusKm, setCardServiceRadiusKm] = useState<number>(
+    () => sanitizeServiceRadiusKm(ownProvider?.serviceRadiusKm) ?? DEFAULT_SERVICE_RADIUS_KM
+  );
   const [isLocatingCard, setIsLocatingCard] = useState(false);
   const [cardExpYears, setCardExpYears] = useState<number>(ownProvider?.experienceYears ?? 5);
   const [cardDiploma, setCardDiploma] = useState(
@@ -86,12 +121,11 @@ export function useProviderCardStudio(params: {
     ownProvider?.skills?.length ? ownProvider.skills : []
   );
   const [newSkillInput, setNewSkillInput] = useState('');
-  const [cardPhotos, setCardPhotos] = useState<string[]>(
-    ownProvider?.portfolioImages?.length
-      ? ownProvider.portfolioImages
-      : [DEFAULT_CATEGORY_IMAGE[cardCategory]]
+  const [cardPortfolioGallery, setCardPortfolioGallery] = useState<PortfolioGalleryItem[]>(() =>
+    extractInitialCustomGallery(ownProvider)
   );
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [uploadingBeforeItemId, setUploadingBeforeItemId] = useState<string | null>(null);
   const [isSavingCard, setIsSavingCard] = useState(false);
   const [cardFieldErrors, setCardFieldErrors] = useState<Record<string, string>>({});
   const [cardNotice, setCardNotice] = useState<{
@@ -107,6 +141,10 @@ export function useProviderCardStudio(params: {
       setCardCity(ownProvider.location.city);
       setCardQuartier(ownProvider.location.quartier);
       setCardCoords({ lat: ownProvider.location.lat, lng: ownProvider.location.lng });
+      setCardServiceZones(sanitizeServiceNeighborhoods(ownProvider.serviceNeighborhoods));
+      setCardServiceRadiusKm(
+        sanitizeServiceRadiusKm(ownProvider.serviceRadiusKm) ?? DEFAULT_SERVICE_RADIUS_KM
+      );
       setCardExpYears(ownProvider.experienceYears);
       setCardDiploma(isAr ? ownProvider.diplomaAr : ownProvider.diplomaFr);
       setCardHourlyRate(ownProvider.hourlyRateMAD);
@@ -115,7 +153,7 @@ export function useProviderCardStudio(params: {
       setCardWhatsappAlertsOptIn(ownProvider.whatsappAlertsOptIn ?? true);
       setCardBio(isAr ? ownProvider.bioAr : ownProvider.bioFr);
       setCardSkills(ownProvider.skills);
-      setCardPhotos(ownProvider.portfolioImages);
+      setCardPortfolioGallery(extractInitialCustomGallery(ownProvider));
     } else if (userProfile) {
       setCardFullName((prev) => prev || userProfile.fullName);
       setCardPhone((prev) => (prev === '+2126' || !prev ? userProfile.phone : prev));
@@ -123,6 +161,11 @@ export function useProviderCardStudio(params: {
       setCardQuartier((prev) => prev || userProfile.neighborhood);
     }
   }, [ownProvider?.uid, userProfile?.uid, isAr]);
+
+  const cardPhotos = useMemo(
+    () => deriveCoverPortfolioImages(cardPortfolioGallery, cardCategory, { allowBlob: true }),
+    [cardPortfolioGallery, cardCategory]
+  );
 
   const livePreviewProvider: VettedProvider = useMemo(() => {
     const cityRef = CITY_COORDINATES[cardCity] || CITY_COORDINATES.Casablanca;
@@ -133,6 +176,7 @@ export function useProviderCardStudio(params: {
       (isAr
         ? 'أضف نبذة عن خبرتك ومهاراتك لتظهر للزبناء...'
         : 'Présentez votre savoir-faire, vos outils et votre expérience...');
+    const sanitizedGallery = sanitizePortfolioGallery(cardPortfolioGallery, { allowBlob: true });
     return {
       uid: firebaseUser?.uid || 'preview',
       id: firebaseUser?.uid || 'preview',
@@ -148,6 +192,7 @@ export function useProviderCardStudio(params: {
       skillsAr: cardSkills.length > 0 ? cardSkills : [t.categories[cardCategory]],
       portfolioImages:
         cardPhotos.length > 0 ? cardPhotos : [DEFAULT_CATEGORY_IMAGE[cardCategory]],
+      ...(sanitizedGallery.length > 0 ? { portfolioGallery: sanitizedGallery } : {}),
       ratingAvg: ownProvider?.ratingAvg ?? 5.0,
       reviewCount: ownProvider?.reviewCount ?? 0,
       isAvailableNow: cardAvailableNow,
@@ -160,6 +205,8 @@ export function useProviderCardStudio(params: {
       responseMinutes: ownProvider?.responseMinutes,
       phone: cardPhone || '',
       whatsappAlertsOptIn: cardWhatsappAlertsOptIn,
+      serviceNeighborhoods: cardServiceZones,
+      serviceRadiusKm: cardServiceRadiusKm,
       location: {
         lat: cardCoords?.lat ?? cityRef.lat,
         lng: cardCoords?.lng ?? cityRef.lng,
@@ -180,8 +227,11 @@ export function useProviderCardStudio(params: {
     cardExpYears,
     cardSkills,
     cardPhotos,
+    cardPortfolioGallery,
     cardAvailableNow,
     cardWhatsappAlertsOptIn,
+    cardServiceZones,
+    cardServiceRadiusKm,
     cardDiploma,
     cardPhone,
     cardCoords,
@@ -226,21 +276,82 @@ export function useProviderCardStudio(params: {
   };
 
   const handleCardPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !firebaseUser) return;
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0 || !firebaseUser) return;
     setCardNotice(null);
-    if (cardPhotos.length >= 6) {
+
+    const remaining = getRemainingPortfolioPhotoSlots(cardPortfolioGallery);
+    if (remaining <= 0) {
       setCardNotice({
         type: 'error',
-        text: isAr
-          ? 'يمكنك إضافة 6 صور كحد أقصى.'
-          : 'Maximum 6 photos autorisées sur votre fiche Maâlem.',
+        text: ux.portfolioMaxReachedError,
       });
       e.target.value = '';
       return;
     }
 
+    const filesToUpload = files.slice(0, remaining);
     setIsUploadingPhoto(true);
+    try {
+      const uploadedItems: PortfolioGalleryItem[] = [];
+      for (const file of filesToUpload) {
+        const res = await uploadMarketplacePhoto({
+          file,
+          scope: 'providers',
+          entityId: firebaseUser.uid,
+          userId: firebaseUser.uid,
+          lang,
+        });
+        uploadedItems.push({
+          id: generatePortfolioItemId('work'),
+          imageUrl: res.url,
+          kind: 'work',
+          ...(cardQuartier.trim() ? { quartier: cardQuartier.trim().slice(0, 80) } : {}),
+        });
+      }
+      setCardPortfolioGallery((prev) =>
+        sanitizePortfolioGallery([...uploadedItems, ...prev], { allowBlob: true })
+      );
+      setCardNotice({
+        type: 'success',
+        text: interpolateCopy(ux.portfolioUploadedNotice, { v0: uploadedItems.length }),
+      });
+    } catch (err) {
+      setCardNotice({
+        type: 'error',
+        text: err instanceof Error ? err.message : ux.portfolioUploadFailedError,
+      });
+    } finally {
+      setIsUploadingPhoto(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleAttachBeforePhoto = async (
+    itemId: string,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file || !firebaseUser) return;
+    setCardNotice(null);
+
+    const targetItem = cardPortfolioGallery.find((item) => item.id === itemId);
+    if (!targetItem) {
+      e.target.value = '';
+      return;
+    }
+
+    const alreadyHasBefore = Boolean(targetItem.beforeImageUrl);
+    if (!alreadyHasBefore && !canAddPortfolioPhotos(cardPortfolioGallery, 1)) {
+      setCardNotice({
+        type: 'error',
+        text: ux.portfolioMaxReachedError,
+      });
+      e.target.value = '';
+      return;
+    }
+
+    setUploadingBeforeItemId(itemId);
     try {
       const res = await uploadMarketplacePhoto({
         file,
@@ -249,32 +360,61 @@ export function useProviderCardStudio(params: {
         userId: firebaseUser.uid,
         lang,
       });
-      setCardPhotos((prev) => {
-        const withoutDefaults = prev.filter(
-          (url) => !Object.values(DEFAULT_CATEGORY_IMAGE).includes(url)
-        );
-        return [res.url, ...withoutDefaults].slice(0, 6);
-      });
+      setCardPortfolioGallery((prev) =>
+        sanitizePortfolioGallery(
+          prev.map((item) =>
+            item.id === itemId
+              ? { ...item, beforeImageUrl: res.url, kind: 'before_after' as const }
+              : item
+          ),
+          { allowBlob: true }
+        )
+      );
       setCardNotice({
         type: 'success',
-        text: isAr
-          ? 'تم رفع الصورة! اضغط «حفظ ونشر بطاقتي» لتثبيتها.'
-          : 'Photo téléversée ! Cliquez sur « Enregistrer ma Fiche Maâlem » pour publier.',
+        text: ux.portfolioBeforeUploadedNotice,
       });
     } catch (err) {
       setCardNotice({
         type: 'error',
-        text:
-          err instanceof Error
-            ? err.message
-            : isAr
-            ? 'تعذر رفع الصورة.'
-            : 'Impossible de téléverser la photo.',
+        text: err instanceof Error ? err.message : ux.portfolioUploadFailedError,
       });
     } finally {
-      setIsUploadingPhoto(false);
+      setUploadingBeforeItemId(null);
       e.target.value = '';
     }
+  };
+
+  const handleRemoveBeforePhoto = (itemId: string) => {
+    setCardPortfolioGallery((prev) =>
+      prev.map((item) => {
+        if (item.id !== itemId) return item;
+        const { beforeImageUrl: _removed, ...rest } = item;
+        return { ...rest, kind: 'work' as const };
+      })
+    );
+  };
+
+  const handleUpdatePortfolioCaption = (itemId: string, caption: string) => {
+    const bounded = caption.slice(0, MAX_PORTFOLIO_CAPTION_LENGTH);
+    setCardPortfolioGallery((prev) =>
+      prev.map((item) =>
+        item.id === itemId
+          ? {
+              ...item,
+              ...(bounded ? { caption: bounded } : { caption: undefined }),
+            }
+          : item
+      )
+    );
+  };
+
+  const handleSetCoverPortfolioItem = (itemId: string) => {
+    setCardPortfolioGallery((prev) => reorderCoverPortfolioItem(prev, itemId));
+  };
+
+  const handleRemovePortfolioItem = (itemId: string) => {
+    setCardPortfolioGallery((prev) => prev.filter((item) => item.id !== itemId));
   };
 
   const handleSaveCardSubmit = async (e: React.FormEvent) => {
@@ -310,6 +450,8 @@ export function useProviderCardStudio(params: {
     setCardFieldErrors({});
     setIsSavingCard(true);
     try {
+      const sanitizedGallery = sanitizePortfolioGallery(cardPortfolioGallery);
+      const derivedImages = deriveCoverPortfolioImages(sanitizedGallery, cardCategory);
       await onSaveFullProviderCard({
         role: effectiveRole,
         fullName: cardFullName.trim(),
@@ -318,6 +460,8 @@ export function useProviderCardStudio(params: {
         neighborhood: cardQuartier.trim(),
         lat: cardCoords?.lat,
         lng: cardCoords?.lng,
+        serviceNeighborhoods: sanitizeServiceNeighborhoods(cardServiceZones),
+        serviceRadiusKm: sanitizeServiceRadiusKm(cardServiceRadiusKm) ?? DEFAULT_SERVICE_RADIUS_KM,
         category: cardCategory,
         experienceYears: cardExpYears,
         diploma: cardDiploma.trim(),
@@ -327,8 +471,8 @@ export function useProviderCardStudio(params: {
         whatsappAlertsOptIn: cardWhatsappAlertsOptIn,
         bio: cardBio.trim(),
         skills: cardSkills.length > 0 ? cardSkills : [cardCategory],
-        portfolioImages:
-          cardPhotos.length > 0 ? cardPhotos : [DEFAULT_CATEGORY_IMAGE[cardCategory]],
+        portfolioImages: derivedImages,
+        portfolioGallery: sanitizedGallery,
         languagePref: lang,
       });
       setCardPhone(check.normalizedPhone);
@@ -349,6 +493,8 @@ export function useProviderCardStudio(params: {
     }
   };
 
+  const totalPortfolioPhotos = countPortfolioPhotos(cardPortfolioGallery);
+
   return {
     cardFullName,
     setCardFullName,
@@ -357,9 +503,18 @@ export function useProviderCardStudio(params: {
     cardCategory,
     setCardCategory,
     cardCity,
-    setCardCity,
+    setCardCity: (nextCity: MoroccanCity) => {
+      setCardCity(nextCity);
+      if (nextCity !== cardCity) {
+        setCardServiceZones([]);
+      }
+    },
     cardQuartier,
     setCardQuartier,
+    cardServiceZones,
+    setCardServiceZones,
+    cardServiceRadiusKm,
+    setCardServiceRadiusKm,
     isLocatingCard,
     cardExpYears,
     setCardExpYears,
@@ -380,8 +535,10 @@ export function useProviderCardStudio(params: {
     newSkillInput,
     setNewSkillInput,
     cardPhotos,
-    setCardPhotos,
+    cardPortfolioGallery,
+    totalPortfolioPhotos,
     isUploadingPhoto,
+    uploadingBeforeItemId,
     isSavingCard,
     cardFieldErrors,
     cardNotice,
@@ -390,6 +547,11 @@ export function useProviderCardStudio(params: {
     handleUseGpsForCard,
     handleAddSkill,
     handleCardPhotoUpload,
+    handleAttachBeforePhoto,
+    handleRemoveBeforePhoto,
+    handleUpdatePortfolioCaption,
+    handleSetCoverPortfolioItem,
+    handleRemovePortfolioItem,
     handleSaveCardSubmit,
   };
 }

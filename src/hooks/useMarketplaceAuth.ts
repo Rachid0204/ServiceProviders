@@ -32,6 +32,15 @@ import {
   preserveProtectedUserFields,
   preserveProtectedProviderFields,
 } from '../utils/authHelpers';
+import {
+  sanitizeServiceNeighborhoods,
+  sanitizeServiceRadiusKm,
+} from '../utils/serviceZones';
+import {
+  MAX_PORTFOLIO_PHOTOS,
+  sanitizePortfolioGallery,
+  type PortfolioGalleryItem,
+} from '../utils/portfolioGallery';
 
 const PROFILE_STORAGE_KEY = 'moul_lkhedma_profile';
 
@@ -57,7 +66,10 @@ export interface UpdateProviderDetailsInput {
   diplomaAr?: string;
   skills?: string[];
   portfolioImages?: string[];
+  portfolioGallery?: PortfolioGalleryItem[];
   isAvailableNow?: boolean;
+  serviceNeighborhoods?: string[];
+  serviceRadiusKm?: number;
 }
 
 export interface SaveFullProviderCardInput {
@@ -68,6 +80,8 @@ export interface SaveFullProviderCardInput {
   neighborhood: string;
   lat?: number;
   lng?: number;
+  serviceNeighborhoods?: string[];
+  serviceRadiusKm?: number;
   category: ServiceCategory;
   experienceYears: number;
   diploma: string;
@@ -78,6 +92,7 @@ export interface SaveFullProviderCardInput {
   bio: string;
   skills: string[];
   portfolioImages: string[];
+  portfolioGallery?: PortfolioGalleryItem[];
   languagePref: LanguageCode;
 }
 
@@ -477,7 +492,7 @@ export function useMarketplaceAuth(onLanguageSync: (lang: LanguageCode) => void)
 
       const safeImages = input.portfolioImages
         .filter((u) => isSafeImageUrl(u))
-        .slice(0, 6);
+        .slice(0, MAX_PORTFOLIO_PHOTOS);
       const finalImages =
         safeImages.length > 0 ? safeImages : [DEFAULT_CATEGORY_IMAGE[input.category]];
 
@@ -558,6 +573,34 @@ export function useMarketplaceAuth(onLanguageSync: (lang: LanguageCode) => void)
         createdAt: existingProvider ? existingProvider.createdAt : serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
+
+      const cleanedServiceZones =
+        input.serviceNeighborhoods !== undefined
+          ? sanitizeServiceNeighborhoods(input.serviceNeighborhoods)
+          : Array.isArray(existingProvider?.serviceNeighborhoods)
+          ? sanitizeServiceNeighborhoods(existingProvider.serviceNeighborhoods as string[])
+          : [];
+      if (cleanedServiceZones.length > 0 || input.serviceNeighborhoods !== undefined) {
+        baseProviderPayload.serviceNeighborhoods = cleanedServiceZones;
+      }
+
+      const cleanedRadiusKm =
+        input.serviceRadiusKm !== undefined
+          ? sanitizeServiceRadiusKm(input.serviceRadiusKm)
+          : sanitizeServiceRadiusKm(existingProvider?.serviceRadiusKm);
+      if (cleanedRadiusKm !== undefined) {
+        baseProviderPayload.serviceRadiusKm = cleanedRadiusKm;
+      }
+
+      const cleanedGallery =
+        input.portfolioGallery !== undefined
+          ? sanitizePortfolioGallery(input.portfolioGallery)
+          : Array.isArray(existingProvider?.portfolioGallery)
+          ? sanitizePortfolioGallery(existingProvider.portfolioGallery as PortfolioGalleryItem[])
+          : [];
+      if (cleanedGallery.length > 0 || input.portfolioGallery !== undefined) {
+        baseProviderPayload.portfolioGallery = cleanedGallery;
+      }
 
       if (trimmedDiploma) {
         if (input.languagePref === 'ar') {
@@ -648,13 +691,25 @@ export function useMarketplaceAuth(onLanguageSync: (lang: LanguageCode) => void)
         updatePayload.skills = cleanedSkills;
       }
     }
+    if (Array.isArray(patch.serviceNeighborhoods)) {
+      updatePayload.serviceNeighborhoods = sanitizeServiceNeighborhoods(patch.serviceNeighborhoods);
+    }
+    if (patch.serviceRadiusKm !== undefined) {
+      const cleanedRadius = sanitizeServiceRadiusKm(patch.serviceRadiusKm);
+      if (cleanedRadius !== undefined) {
+        updatePayload.serviceRadiusKm = cleanedRadius;
+      }
+    }
     if (Array.isArray(patch.portfolioImages)) {
       const safeImages = patch.portfolioImages
         .filter((u) => isSafeImageUrl(u))
-        .slice(0, 6);
+        .slice(0, MAX_PORTFOLIO_PHOTOS);
       if (safeImages.length >= 1) {
         updatePayload.portfolioImages = safeImages;
       }
+    }
+    if (Array.isArray(patch.portfolioGallery)) {
+      updatePayload.portfolioGallery = sanitizePortfolioGallery(patch.portfolioGallery);
     }
     if (typeof patch.isAvailableNow === 'boolean') {
       updatePayload.isAvailableNow = patch.isAvailableNow;

@@ -12,6 +12,11 @@ import {
   type VettedProvider,
 } from './marketplace.ts';
 
+import {
+  evaluateProviderServiceZoneMatch,
+  type ServiceZoneMatchReason,
+} from './serviceZones.ts';
+
 export type LeadAlertMatchScope = 'neighborhood' | 'city';
 export type LeadAlertChannel = 'whatsapp_cloud' | 'twilio_whatsapp' | 'whatsapp_deeplink';
 export type LeadAlertDeliveryStatus = 'sent' | 'queued' | 'failed' | 'opened' | 'quoted';
@@ -24,6 +29,8 @@ export interface MatchedProviderForAlert {
   city: MoroccanCity;
   quartier: string;
   matchScope: LeadAlertMatchScope;
+  zoneMatchReason?: ServiceZoneMatchReason;
+  distanceKm?: number | null;
   isAvailableNow: boolean;
   verifiedBadge: boolean;
   ratingAvg: number;
@@ -186,8 +193,10 @@ export function buildProviderJobQuoteUrl(origin: string, jobId: string, autoQuot
 }
 
 /**
- * Matches opted-in Maâlems for an incoming client lead.
- * Prioritizes exact/fuzzy neighborhood matches in the same city & trade, followed by same-city Maâlems.
+ * Matches opted-in Maâlems for an incoming client lead, honoring each artisan's
+ * configured Neighborhood Service Zones (3-5 quartiers) and/or km service radius.
+ * Prioritizes exact selected/primary neighborhood matches, then within-radius (closest first),
+ * then legacy city-level fallback for artisans who have not configured zones yet.
  */
 export function matchProvidersForJobAlert(params: {
   job: {
@@ -223,11 +232,15 @@ export function matchProvidersForJobAlert(params: {
       continue;
     }
 
+    const zoneCheck = evaluateProviderServiceZoneMatch(provider, job.city, job.neighborhood);
+    if (!zoneCheck.matches) {
+      continue;
+    }
+
     seenProviderIds.add(providerUid);
     const quartier = String(provider.location?.quartier || '').trim();
-    const matchScope: LeadAlertMatchScope = isNeighborhoodMatch(quartier, job.neighborhood)
-      ? 'neighborhood'
-      : 'city';
+    const matchScope: LeadAlertMatchScope =
+      zoneCheck.reason === 'city_fallback' ? 'city' : 'neighborhood';
 
     matched.push({
       providerId: providerUid,
@@ -237,15 +250,33 @@ export function matchProvidersForJobAlert(params: {
       city: provider.location.city,
       quartier,
       matchScope,
+      zoneMatchReason: zoneCheck.reason,
+      distanceKm: zoneCheck.distanceKm,
       isAvailableNow: Boolean(provider.isAvailableNow),
       verifiedBadge: Boolean(provider.verifiedBadge),
       ratingAvg: Number(provider.ratingAvg || 0),
     });
   }
 
+  const reasonRank = (reason?: ServiceZoneMatchReason): number => {
+    switch (reason) {
+      case 'selected_neighborhood':
+      case 'primary_neighborhood':
+        return 0;
+      case 'within_radius':
+        return 1;
+      default:
+        return 2;
+    }
+  };
+
   matched.sort((a, b) => {
-    if (a.matchScope !== b.matchScope) {
-      return a.matchScope === 'neighborhood' ? -1 : 1;
+    const rankDiff = reasonRank(a.zoneMatchReason) - reasonRank(b.zoneMatchReason);
+    if (rankDiff !== 0) return rankDiff;
+    if (a.zoneMatchReason === 'within_radius' && b.zoneMatchReason === 'within_radius') {
+      const distA = a.distanceKm ?? 9999;
+      const distB = b.distanceKm ?? 9999;
+      if (distA !== distB) return distA - distB;
     }
     if (a.isAvailableNow !== b.isAvailableNow) {
       return a.isAvailableNow ? -1 : 1;

@@ -13,6 +13,7 @@ import {
   Heart,
   Info,
   BadgeCheck,
+  Camera,
 } from 'lucide-react';
 import {
   DEFAULT_CATEGORY_IMAGE,
@@ -24,6 +25,12 @@ import {
 } from '../utils/marketplace';
 import { TRADE_META, getTradeShortLabel } from '../utils/tradeMeta';
 import { formatProviderCalloutSignal } from '../utils/uxHelpers';
+import {
+  formatProviderServiceZonesSummary,
+  getLocalizedNeighborhoodName,
+  hasConfiguredServiceZones,
+} from '../utils/serviceZones';
+import { getPortfolioGalleryStats } from '../utils/portfolioGallery';
 import type { Translations } from '../i18n/translations';
 import { useToast } from './ToastProvider';
 
@@ -65,7 +72,9 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
   const ux = uiText(isAr).ux;
   const displayName = isAr ? provider.fullNameAr : provider.fullNameFr;
   const displayQuartier = isAr
-    ? provider.location.quartierAr || provider.location.quartier
+    ? provider.location.quartierAr && provider.location.quartierAr !== provider.location.quartier
+      ? provider.location.quartierAr
+      : getLocalizedNeighborhoodName(provider.location.city, provider.location.quartier, 'ar')
     : provider.location.quartier;
   const displayBio = isAr ? provider.bioAr : provider.bioFr;
   const displaySkills = isAr ? provider.skillsAr : provider.skills;
@@ -79,6 +88,22 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
     : provider.isAvailableNow
     ? ux.responseTypicalFast
     : null;
+  const serviceZonesSummary = hasConfiguredServiceZones(provider)
+    ? formatProviderServiceZonesSummary(provider, lang, 2)
+    : '';
+  const portfolioStats = getPortfolioGalleryStats(provider);
+  const showPortfolioProof =
+    (portfolioStats.hasCustomPhotos || portfolioStats.beforeAfterCount > 0) &&
+    portfolioStats.totalPhotos > 0;
+  const portfolioProofLabel =
+    portfolioStats.beforeAfterCount > 0
+      ? interpolateCopy(ux.portfolioCardProofWithBa, {
+          v0: portfolioStats.totalPhotos,
+          v1: portfolioStats.beforeAfterCount,
+        })
+      : portfolioStats.totalPhotos === 1
+      ? ux.portfolioCardProofSingleLabel
+      : interpolateCopy(ux.portfolioCardProofLabel, { v0: portfolioStats.totalPhotos });
   const cinTooltipId = `cin-tooltip-${provider.id}`;
 
   const providerWhatsappUrl =
@@ -276,6 +301,29 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
                 : ux.verifiedReviewsNewPro}
             </span>
           </div>
+
+          {serviceZonesSummary && (
+            <div
+              data-testid="provider-service-zones"
+              className="flex items-center gap-1.5 text-[11px] text-slate-600 truncate"
+            >
+              <MapPin className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+              <span className="truncate">
+                <span className="font-semibold text-slate-700">{ux.serviceZonesCardLabel} :</span>{' '}
+                {serviceZonesSummary}
+              </span>
+            </div>
+          )}
+
+          {showPortfolioProof && (
+            <div
+              data-testid="provider-portfolio-proof"
+              className="flex items-center gap-1.5 text-[11px] text-emerald-800 font-medium truncate"
+            >
+              <Camera className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+              <span className="truncate tabular-nums">{portfolioProofLabel}</span>
+            </div>
+          )}
 
           {displaySkills.length > 0 && (
             <div className="text-xs text-slate-500 truncate">

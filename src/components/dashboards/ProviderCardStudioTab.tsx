@@ -2,7 +2,6 @@ import { uiText } from '../../i18n/uiCopy';
 import React from 'react';
 import { AlertCircle, Award, CheckCircle2, MessageCircle, Navigation } from 'lucide-react';
 import {
-  DEFAULT_CATEGORY_IMAGE,
   MOROCCAN_CITIES,
   SERVICE_CATEGORIES,
   type LanguageCode,
@@ -17,6 +16,7 @@ import {
   ProviderCardPhotosSection,
   ProviderCardSkillsSection,
 } from './ProviderCardMediaSkills';
+import { ProviderServiceZonesPicker } from './ProviderServiceZonesPicker';
 
 interface ProviderCardStudioTabProps {
   lang: LanguageCode;
@@ -43,6 +43,10 @@ export const ProviderCardStudioTab: React.FC<ProviderCardStudioTabProps> = ({
     setCardCity,
     cardQuartier,
     setCardQuartier,
+    cardServiceZones,
+    setCardServiceZones,
+    cardServiceRadiusKm,
+    setCardServiceRadiusKm,
     isLocatingCard,
     cardExpYears,
     setCardExpYears,
@@ -62,9 +66,9 @@ export const ProviderCardStudioTab: React.FC<ProviderCardStudioTabProps> = ({
     setCardSkills,
     newSkillInput,
     setNewSkillInput,
-    cardPhotos,
-    setCardPhotos,
+    cardPortfolioGallery,
     isUploadingPhoto,
+    uploadingBeforeItemId,
     isSavingCard,
     cardFieldErrors,
     cardNotice,
@@ -73,6 +77,11 @@ export const ProviderCardStudioTab: React.FC<ProviderCardStudioTabProps> = ({
     handleUseGpsForCard,
     handleAddSkill,
     handleCardPhotoUpload,
+    handleAttachBeforePhoto,
+    handleRemoveBeforePhoto,
+    handleUpdatePortfolioCaption,
+    handleSetCoverPortfolioItem,
+    handleRemovePortfolioItem,
     handleSaveCardSubmit,
   } = studio;
 
@@ -147,10 +156,15 @@ export const ProviderCardStudioTab: React.FC<ProviderCardStudioTabProps> = ({
         <ProviderCardPhotosSection
           lang={lang}
           t={t}
-          cardPhotos={cardPhotos}
-          setCardPhotos={setCardPhotos}
+          galleryItems={cardPortfolioGallery}
           isUploadingPhoto={isUploadingPhoto}
+          uploadingBeforeItemId={uploadingBeforeItemId}
           onUploadPhoto={handleCardPhotoUpload}
+          onAttachBeforePhoto={handleAttachBeforePhoto}
+          onRemoveBeforePhoto={handleRemoveBeforePhoto}
+          onUpdateCaption={handleUpdatePortfolioCaption}
+          onSetCoverItem={handleSetCoverPortfolioItem}
+          onRemoveItem={handleRemovePortfolioItem}
         />
 
         {/* Section B: Identity & Trade */}
@@ -194,15 +208,7 @@ export const ProviderCardStudioTab: React.FC<ProviderCardStudioTabProps> = ({
             </label>
             <select
               value={cardCategory}
-              onChange={(e) => {
-                const nextCat = e.target.value as ServiceCategory;
-                setCardCategory(nextCat);
-                setCardPhotos((prev) =>
-                  prev.length === 1 && Object.values(DEFAULT_CATEGORY_IMAGE).includes(prev[0])
-                    ? [DEFAULT_CATEGORY_IMAGE[nextCat]]
-                    : prev
-                );
-              }}
+              onChange={(e) => setCardCategory(e.target.value as ServiceCategory)}
               className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
             >
               {SERVICE_CATEGORIES.map((cat) => (
@@ -283,6 +289,15 @@ export const ProviderCardStudioTab: React.FC<ProviderCardStudioTabProps> = ({
               )}
             </div>
           </div>
+
+          <ProviderServiceZonesPicker
+            lang={lang}
+            city={cardCity}
+            selectedZones={cardServiceZones}
+            onChangeZones={setCardServiceZones}
+            radiusKm={cardServiceRadiusKm}
+            onChangeRadiusKm={setCardServiceRadiusKm}
+          />
         </div>
 
         {/* Section D: Diploma & Rates */}

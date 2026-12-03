@@ -147,7 +147,11 @@
         },
         "portfolioImages": {
           "type": "array",
-          "description": "Bounded list of portfolio image URLs (max 6)"
+          "description": "Bounded list of portfolio image URLs (max 8)"
+        },
+        "portfolioGallery": {
+          "type": "array",
+          "description": "Bounded list of up to 8 completed-job realizations with optional Before/After photo pairs, caption, and neighborhood"
         },
         "ratingAvg": {
           "type": "number",
@@ -175,6 +179,14 @@
         "whatsappAlertsOptIn": {
           "type": "boolean",
           "description": "Whether the Maâlem opted in to receive urgent job alerts and problem photos on WhatsApp"
+        },
+        "serviceNeighborhoods": {
+          "type": "array",
+          "description": "Bounded list of up to 5 specific Moroccan neighborhoods (quartiers) where the Maâlem operates profitably"
+        },
+        "serviceRadiusKm": {
+          "type": "number",
+          "description": "Maximum profitable travel radius in kilometers around the Maâlem base location (1 to 50 km)"
         },
         "completedJobs": {
           "type": "number",

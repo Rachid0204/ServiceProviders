@@ -169,6 +169,15 @@ export interface ProviderReview {
   photoUrls?: string[];
 }
 
+export interface ProviderPortfolioItem {
+  id: string;
+  imageUrl: string;
+  beforeImageUrl?: string;
+  caption?: string;
+  quartier?: string;
+  kind: 'work' | 'before_after';
+}
+
 export interface VettedProvider {
   uid: string;
   id: string;
@@ -183,6 +192,7 @@ export interface VettedProvider {
   skills: string[];
   skillsAr: string[];
   portfolioImages: string[];
+  portfolioGallery?: ProviderPortfolioItem[];
   ratingAvg: number;
   reviewCount: number;
   isAvailableNow: boolean;
@@ -195,6 +205,8 @@ export interface VettedProvider {
   responseMinutes?: number | null;
   phone: string;
   whatsappAlertsOptIn?: boolean;
+  serviceNeighborhoods?: string[];
+  serviceRadiusKm?: number;
   location: ProviderLocation;
   reviews: ProviderReview[];
   distanceKm?: number | null;
@@ -876,9 +888,17 @@ export function filterProviders(
       if (p.hourlyRateMAD > maxRate) return false;
 
       if (quartierQuery && quartierQuery !== 'all') {
+        const normalizeQ = (val: string) =>
+          val
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
+        const normQuartierQuery = normalizeQ(quartierQuery);
         const qMatch =
-          p.location.quartier.toLowerCase().includes(quartierQuery) ||
-          (p.location.quartierAr ?? '').toLowerCase().includes(quartierQuery);
+          normalizeQ(p.location.quartier).includes(normQuartierQuery) ||
+          normalizeQ(p.location.quartierAr ?? '').includes(normQuartierQuery) ||
+          (Array.isArray(p.serviceNeighborhoods) &&
+            p.serviceNeighborhoods.some((zone) => normalizeQ(zone).includes(normQuartierQuery)));
         if (!qMatch) return false;
       }
 
@@ -891,6 +911,7 @@ export function filterProviders(
         p.location.city,
         p.location.quartier,
         p.location.quartierAr ?? '',
+        ...(Array.isArray(p.serviceNeighborhoods) ? p.serviceNeighborhoods : []),
         p.bioFr,
         p.bioAr,
         ...p.skills,

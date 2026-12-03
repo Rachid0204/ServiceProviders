@@ -15,6 +15,7 @@ import {
   type VettedProvider,
 } from './marketplace';
 import type { UserProfileTabId } from './profileLogic';
+import { hasConfiguredServiceZones } from './serviceZones';
 import { interpolateCopy, uiText } from '../i18n/uiCopy';
 
 export type BookingWizardStep = 1 | 2 | 3;
@@ -367,14 +368,15 @@ export interface ProviderLeadFilterState {
   quartier: string;
   urgency: JobUrgency | 'ALL';
   minBudgetMad: number;
+  zoneOnly?: boolean;
 }
 
 /**
  * Smart default filters for Maâlems: automatically pre-filters open job leads
- * using the artisan's registered trade and city.
+ * using the artisan's registered trade, city, and configured neighborhood service zones.
  */
 export function createDefaultProviderLeadFilters(
-  ownProvider: Pick<VettedProvider, 'category' | 'location'>
+  ownProvider: Pick<VettedProvider, 'category' | 'location' | 'serviceNeighborhoods' | 'serviceRadiusKm'>
 ): ProviderLeadFilterState {
   return {
     searchQuery: '',
@@ -383,12 +385,13 @@ export function createDefaultProviderLeadFilters(
     quartier: '',
     urgency: 'ALL',
     minBudgetMad: 0,
+    zoneOnly: hasConfiguredServiceZones(ownProvider),
   };
 }
 
 /**
  * Counts active advanced filters stored behind the "Filtres" drawer
- * (excluding the 3 inline quick-toggle chips: Mon métier, Ma ville, Urgent 24h).
+ * (excluding the inline quick-toggle chips: Mon métier, Ma zone / Ma ville, Urgent 24h).
  */
 export function countAdvancedProviderLeadFilters(
   filters: ProviderLeadFilterState,

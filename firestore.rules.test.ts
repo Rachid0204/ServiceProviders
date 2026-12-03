@@ -136,6 +136,10 @@ test('Architect Audit Hardening: safe asset URLs, full array validation, financi
   assert.ok(rulesContent.includes('function isSafeAssetUrl(url)'));
   assert.ok(rulesContent.includes('function isValidSkillList(skills)'));
   assert.ok(rulesContent.includes('function isValidPortfolioList(images)'));
+  assert.ok(rulesContent.includes('images.size() <= 8'));
+  assert.ok(rulesContent.includes('function isValidPortfolioGalleryItem(item)'));
+  assert.ok(rulesContent.includes('function isValidPortfolioGalleryList(items)'));
+  assert.ok(rulesContent.includes("'portfolioGallery'"));
 
   // Strict COD booking invariants + revised quote validation + atomic completedJobs increment
   assert.ok(rulesContent.includes('function isValidRevisedQuote(q)'));
@@ -241,6 +245,9 @@ test('Phase 3 Quotations & Scheduling Rules: itemized proposal totals invariant,
   assert.ok(rulesContent.includes('function isJobPostAssignedToProvider(jobAfterData, providerId)'));
   assert.ok(rulesContent.includes('function isValidScheduleLockForBooking(lockData, bookingData)'));
   assert.ok(rulesContent.includes('return isVerifiedUser() && (isNotSuspended() || isAdmin());'));
+  assert.ok(rulesContent.includes('function isValidServiceNeighborhoodList(zones)'));
+  assert.ok(rulesContent.includes("'serviceNeighborhoods'"));
+  assert.ok(rulesContent.includes("'serviceRadiusKm'"));
 });
 
 test('Phase 4 Messaging & Notifications Security Rules and Composite Indexes', () => {

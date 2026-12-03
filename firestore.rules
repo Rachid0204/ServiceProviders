@@ -112,13 +112,39 @@ service cloud.firestore {
     }
 
     function isValidPortfolioList(images) {
-      return images is list && images.size() >= 1 && images.size() <= 6 &&
+      return images is list && images.size() >= 1 && images.size() <= 8 &&
         isSafeAssetUrl(images[0]) &&
         (images.size() < 2 || isSafeAssetUrl(images[1])) &&
         (images.size() < 3 || isSafeAssetUrl(images[2])) &&
         (images.size() < 4 || isSafeAssetUrl(images[3])) &&
         (images.size() < 5 || isSafeAssetUrl(images[4])) &&
-        (images.size() < 6 || isSafeAssetUrl(images[5]));
+        (images.size() < 6 || isSafeAssetUrl(images[5])) &&
+        (images.size() < 7 || isSafeAssetUrl(images[6])) &&
+        (images.size() < 8 || isSafeAssetUrl(images[7]));
+    }
+
+    function isValidPortfolioGalleryItem(item) {
+      return item is map &&
+        item.keys().hasAll(['id', 'imageUrl', 'kind']) &&
+        item.keys().hasOnly(['id', 'imageUrl', 'beforeImageUrl', 'caption', 'quartier', 'kind']) &&
+        item.id is string && item.id.size() >= 1 && item.id.size() <= 64 && item.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isSafeAssetUrl(item.imageUrl) &&
+        (!('beforeImageUrl' in item) || isSafeAssetUrl(item.beforeImageUrl)) &&
+        (!('caption' in item) || (item.caption is string && item.caption.size() <= 140)) &&
+        (!('quartier' in item) || (item.quartier is string && item.quartier.size() <= 80)) &&
+        (item.kind == 'work' || item.kind == 'before_after');
+    }
+
+    function isValidPortfolioGalleryList(items) {
+      return items is list && items.size() >= 0 && items.size() <= 8 &&
+        (items.size() < 1 || isValidPortfolioGalleryItem(items[0])) &&
+        (items.size() < 2 || isValidPortfolioGalleryItem(items[1])) &&
+        (items.size() < 3 || isValidPortfolioGalleryItem(items[2])) &&
+        (items.size() < 4 || isValidPortfolioGalleryItem(items[3])) &&
+        (items.size() < 5 || isValidPortfolioGalleryItem(items[4])) &&
+        (items.size() < 6 || isValidPortfolioGalleryItem(items[5])) &&
+        (items.size() < 7 || isValidPortfolioGalleryItem(items[6])) &&
+        (items.size() < 8 || isValidPortfolioGalleryItem(items[7]));
     }
 
     function isValidLocationMap(loc) {
@@ -129,6 +155,19 @@ service cloud.firestore {
         loc.lng is number && loc.lng >= -18 && loc.lng <= -1 &&
         isValidCity(loc.city) &&
         loc.quartier is string && loc.quartier.size() >= 2 && loc.quartier.size() <= 80;
+    }
+
+    function isValidServiceNeighborhoodItem(zone) {
+      return zone is string && zone.size() >= 2 && zone.size() <= 80;
+    }
+
+    function isValidServiceNeighborhoodList(zones) {
+      return zones is list && zones.size() >= 0 && zones.size() <= 5 &&
+        (zones.size() < 1 || isValidServiceNeighborhoodItem(zones[0])) &&
+        (zones.size() < 2 || isValidServiceNeighborhoodItem(zones[1])) &&
+        (zones.size() < 3 || isValidServiceNeighborhoodItem(zones[2])) &&
+        (zones.size() < 4 || isValidServiceNeighborhoodItem(zones[3])) &&
+        (zones.size() < 5 || isValidServiceNeighborhoodItem(zones[4]));
     }
 
     // 3. Validation Blueprint: UserProfile (/users/{uid})
@@ -216,12 +255,15 @@ service cloud.firestore {
           'experienceYears',
           'skills',
           'portfolioImages',
+          'portfolioGallery',
           'ratingAvg',
           'reviewCount',
           'isAvailableNow',
           'verifiedBadge',
           'phone',
           'whatsappAlertsOptIn',
+          'serviceNeighborhoods',
+          'serviceRadiusKm',
           'diplomaFr',
           'diplomaAr',
           'completedJobs',
@@ -244,12 +286,15 @@ service cloud.firestore {
         data.experienceYears is int && data.experienceYears >= 0 && data.experienceYears <= 60 &&
         isValidSkillList(data.skills) &&
         isValidPortfolioList(data.portfolioImages) &&
+        (!('portfolioGallery' in data) || isValidPortfolioGalleryList(data.portfolioGallery)) &&
         data.ratingAvg is number && data.ratingAvg >= 0 && data.ratingAvg <= 5 &&
         data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 100000 &&
         data.isAvailableNow is bool &&
         data.verifiedBadge is bool &&
         (!('phone' in data) || (data.phone is string && data.phone.size() >= 12 && data.phone.size() <= 16 && data.phone.matches('^\\+212[5-7][0-9]{8}$'))) &&
         (!('whatsappAlertsOptIn' in data) || data.whatsappAlertsOptIn is bool) &&
+        (!('serviceNeighborhoods' in data) || isValidServiceNeighborhoodList(data.serviceNeighborhoods)) &&
+        (!('serviceRadiusKm' in data) || (data.serviceRadiusKm is int && data.serviceRadiusKm >= 1 && data.serviceRadiusKm <= 50)) &&
         (!('diplomaFr' in data) || (data.diplomaFr is string && data.diplomaFr.size() <= 160)) &&
         (!('diplomaAr' in data) || (data.diplomaAr is string && data.diplomaAr.size() <= 160)) &&
         (!('completedJobs' in data) || (data.completedJobs is int && data.completedJobs >= 0 && data.completedJobs <= 100000)) &&
@@ -701,9 +746,12 @@ service cloud.firestore {
               'experienceYears',
               'skills',
               'portfolioImages',
+              'portfolioGallery',
               'isAvailableNow',
               'phone',
               'whatsappAlertsOptIn',
+              'serviceNeighborhoods',
+              'serviceRadiusKm',
               'diplomaFr',
               'diplomaAr',
               'completedJobs',
