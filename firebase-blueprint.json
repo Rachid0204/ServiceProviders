@@ -408,6 +408,10 @@
         "estimatedMad": {
           "type": "number"
         },
+        "quoteAgreement": {
+          "type": "object",
+          "description": "Immutable timestamped Devis Express agreement created on one-tap client acceptance (agreementRef, jobId, jobRef, proposalId, laborMad, materialsMad, totalMad, arrivalDate, arrivalTimeSlot, arrivalWindowLabel, acceptedAtIso, clientId, providerId)."
+        },
         "revisedQuote": {
           "type": "object",
           "description": "Optional post-visit on-site revised quote (laborMad, materialsMad, totalMad, note, status, submittedAtIso, respondedAtIso)"

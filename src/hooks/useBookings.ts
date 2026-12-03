@@ -47,6 +47,7 @@ import {
   type RevisedQuoteInput,
 } from '../utils/bookingLogic';
 import { buildBootstrapClientProfile, isVerifiedAuthUser } from '../utils/authHelpers';
+import { parseQuoteAgreementSnapshot } from '../utils/devisExpress';
 import { dispatchUserNotification } from './useNotifications';
 
 function mapFirestoreBooking(id: string, data: DocumentData): BookingRecord {
@@ -130,6 +131,9 @@ function mapFirestoreBooking(id: string, data: DocumentData): BookingRecord {
     refundedClientMad:
       typeof data.refundedClientMad === 'number' ? data.refundedClientMad : undefined,
     status: (data.status as BookingStatus) || 'pending',
+    ...(parseQuoteAgreementSnapshot(data.quoteAgreement)
+      ? { quoteAgreement: parseQuoteAgreementSnapshot(data.quoteAgreement) }
+      : {}),
     ...(revisedQuote ? { revisedQuote } : {}),
     cancellationReason: data.cancellationReason ? String(data.cancellationReason) : undefined,
     cancelledBy:

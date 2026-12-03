@@ -38,6 +38,7 @@ import {
 import { downloadBookingReceipt } from '../utils/paymentsAdapter';
 import type { Translations } from '../i18n/translations';
 import { BookingTimeline } from './BookingTimeline';
+import { QuoteAgreementCard } from './QuoteAgreementCard';
 import { useToast } from './ToastProvider';
 
 interface BookingDetailModalProps {
@@ -331,6 +332,17 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
             </span>
           </div>
         </div>
+
+        {/* Immutable Timestamped Devis Express Agreement */}
+        {booking.quoteAgreement && (
+          <QuoteAgreementCard
+            agreement={booking.quoteAgreement}
+            lang={lang}
+            variant="full"
+            disputeHref={`/disputes?bookingId=${booking.id}`}
+            onDisputeClick={onClose}
+          />
+        )}
 
         {/* Post-Visit On-Site Revised Quote Section */}
         {booking.revisedQuote && (

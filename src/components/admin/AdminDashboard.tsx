@@ -690,6 +690,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <AdminDisputesModerationSection
               lang={lang}
               disputes={disputes}
+              bookings={bookings}
               reports={moderationReports}
               onUpdateDispute={onUpdateDispute}
               onModerateReport={onModerateReport}

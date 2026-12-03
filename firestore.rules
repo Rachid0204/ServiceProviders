@@ -372,6 +372,55 @@ service cloud.firestore {
         (!('respondedAtIso' in q) || (q.respondedAtIso is string && q.respondedAtIso.size() >= 8 && q.respondedAtIso.size() <= 32));
     }
 
+    function isValidQuoteAgreement(a, bookingData) {
+      return a is map &&
+        a.keys().hasAll([
+          'agreementRef',
+          'jobId',
+          'jobRef',
+          'proposalId',
+          'laborMad',
+          'materialsMad',
+          'totalMad',
+          'arrivalDate',
+          'arrivalTimeSlot',
+          'arrivalWindowLabel',
+          'acceptedAtIso',
+          'clientId',
+          'providerId'
+        ]) &&
+        a.keys().hasOnly([
+          'agreementRef',
+          'jobId',
+          'jobRef',
+          'proposalId',
+          'laborMad',
+          'materialsMad',
+          'totalMad',
+          'arrivalDate',
+          'arrivalTimeSlot',
+          'arrivalWindowLabel',
+          'acceptedAtIso',
+          'clientId',
+          'providerId'
+        ]) &&
+        a.agreementRef is string && a.agreementRef.size() >= 3 && a.agreementRef.size() <= 36 &&
+        isValidId(a.jobId) &&
+        a.jobRef is string && a.jobRef.size() >= 3 && a.jobRef.size() <= 32 &&
+        isValidId(a.proposalId) &&
+        a.laborMad is int && a.laborMad >= 0 && a.laborMad <= 200000 &&
+        a.materialsMad is int && a.materialsMad >= 0 && a.materialsMad <= 200000 &&
+        a.totalMad is int && a.totalMad >= 50 && a.totalMad <= 200000 &&
+        a.laborMad + a.materialsMad == a.totalMad &&
+        a.totalMad == bookingData.estimatedMad &&
+        a.arrivalDate is string && a.arrivalDate.size() >= 8 && a.arrivalDate.size() <= 16 &&
+        a.arrivalTimeSlot in ['09:00 - 12:00', '14:00 - 17:00', '18:00 - 20:00'] &&
+        a.arrivalWindowLabel is string && a.arrivalWindowLabel.size() >= 5 && a.arrivalWindowLabel.size() <= 80 &&
+        a.acceptedAtIso is string && a.acceptedAtIso.size() >= 16 && a.acceptedAtIso.size() <= 36 &&
+        a.clientId == bookingData.clientId &&
+        a.providerId == bookingData.providerId;
+    }
+
     function isValidBooking(data) {
       return data.keys().hasOnly([
           'bookingRef',
@@ -395,6 +444,7 @@ service cloud.firestore {
           'paymentMethod',
           'paymentStatus',
           'estimatedMad',
+          'quoteAgreement',
           'revisedQuote',
           'providerPayoutMad',
           'platformFeeMad',
@@ -440,6 +490,7 @@ service cloud.firestore {
           data.paymentStatus == 'disputed_split'
         ) &&
         data.estimatedMad is int && data.estimatedMad >= 50 && data.estimatedMad <= 200000 &&
+        (!('quoteAgreement' in data) || isValidQuoteAgreement(data.quoteAgreement, data)) &&
         isValidBookingMutableFields(data) &&
         data.createdAt is timestamp;
     }
@@ -1306,6 +1357,8 @@ service cloud.firestore {
           'proposedPriceMad',
           'laborCostMad',
           'materialsCostMad',
+          'arrivalDate',
+          'arrivalTimeSlot',
           'validUntilIso',
           'warrantyNote',
           'estimatedDuration',
@@ -1327,6 +1380,8 @@ service cloud.firestore {
         (!('laborCostMad' in data) || (data.laborCostMad is int && data.laborCostMad >= 0 && data.laborCostMad <= 100000)) &&
         (!('materialsCostMad' in data) || (data.materialsCostMad is int && data.materialsCostMad >= 0 && data.materialsCostMad <= 100000)) &&
         (!('laborCostMad' in data && 'materialsCostMad' in data) || (data.laborCostMad + data.materialsCostMad == data.proposedPriceMad)) &&
+        (!('arrivalDate' in data) || (data.arrivalDate is string && data.arrivalDate.size() >= 8 && data.arrivalDate.size() <= 16)) &&
+        (!('arrivalTimeSlot' in data) || (data.arrivalTimeSlot in ['09:00 - 12:00', '14:00 - 17:00', '18:00 - 20:00'])) &&
         (!('validUntilIso' in data) || (data.validUntilIso is string && data.validUntilIso.size() >= 8 && data.validUntilIso.size() <= 16)) &&
         (!('warrantyNote' in data) || (data.warrantyNote is string && data.warrantyNote.size() <= 160)) &&
         data.estimatedDuration is string && data.estimatedDuration.size() >= 2 && data.estimatedDuration.size() <= 64 &&
@@ -1512,6 +1567,8 @@ service cloud.firestore {
                 'proposedPriceMad',
                 'laborCostMad',
                 'materialsCostMad',
+                'arrivalDate',
+                'arrivalTimeSlot',
                 'validUntilIso',
                 'warrantyNote',
                 'estimatedDuration',

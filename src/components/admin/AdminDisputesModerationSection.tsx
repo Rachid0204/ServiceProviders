@@ -9,15 +9,18 @@ import {
   Save,
 } from 'lucide-react';
 import type {
+  BookingRecord,
   DisputeRecord,
   DisputeStatus,
   LanguageCode,
 } from '../../utils/marketplace';
 import type { AdminModerationReportItem } from '../../utils/adminMetrics';
+import { QuoteAgreementCard } from '../QuoteAgreementCard';
 
 interface AdminDisputesModerationSectionProps {
   lang: LanguageCode;
   disputes: DisputeRecord[];
+  bookings?: BookingRecord[];
   reports: AdminModerationReportItem[];
   onUpdateDispute: (
     dispute: DisputeRecord,
@@ -42,6 +45,7 @@ const DISPUTE_STATUSES: DisputeStatus[] = [
 export const AdminDisputesModerationSection: React.FC<AdminDisputesModerationSectionProps> = ({
   lang,
   disputes,
+  bookings = [],
   reports,
   onUpdateDispute,
   onModerateReport,
@@ -51,6 +55,11 @@ export const AdminDisputesModerationSection: React.FC<AdminDisputesModerationSec
   const [statusDraftById, setStatusDraftById] = useState<Record<string, DisputeStatus>>({});
   const [summaryDraftById, setSummaryDraftById] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  const bookingsById = React.useMemo(
+    () => new Map(bookings.map((b) => [b.id, b])),
+    [bookings]
+  );
 
   const openReportsCount = reports.filter((r) => r.status === 'open').length;
 
@@ -102,6 +111,7 @@ export const AdminDisputesModerationSection: React.FC<AdminDisputesModerationSec
               const selectedStatus = statusDraftById[d.id] ?? d.status;
               const summaryText = summaryDraftById[d.id] ?? d.resolutionSummary ?? '';
               const isBusy = busyId === d.id;
+              const linkedBooking = bookingsById.get(d.bookingId);
 
               return (
                 <div
@@ -120,6 +130,15 @@ export const AdminDisputesModerationSection: React.FC<AdminDisputesModerationSec
                     </div>
                     <span className="text-[11px] text-slate-500">{d.createdAtIso}</span>
                   </div>
+
+                  {linkedBooking?.quoteAgreement && (
+                    <QuoteAgreementCard
+                      agreement={linkedBooking.quoteAgreement}
+                      lang={lang}
+                      variant="compact"
+                      showDisputeEvidenceBanner
+                    />
+                  )}
 
                   <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">
                     {d.description}

@@ -133,6 +133,13 @@ function mapFirestoreProposal(id: string, data: DocumentData): JobProposalRecord
     proposedPriceMad: Number(data.proposedPriceMad || 0),
     laborCostMad: typeof data.laborCostMad === 'number' ? data.laborCostMad : undefined,
     materialsCostMad: typeof data.materialsCostMad === 'number' ? data.materialsCostMad : undefined,
+    arrivalDate: typeof data.arrivalDate === 'string' ? data.arrivalDate : undefined,
+    arrivalTimeSlot:
+      data.arrivalTimeSlot === '09:00 - 12:00' ||
+      data.arrivalTimeSlot === '14:00 - 17:00' ||
+      data.arrivalTimeSlot === '18:00 - 20:00'
+        ? (data.arrivalTimeSlot as TimeSlot)
+        : undefined,
     validUntilIso: typeof data.validUntilIso === 'string' ? data.validUntilIso : undefined,
     warrantyNote: typeof data.warrantyNote === 'string' ? data.warrantyNote : undefined,
     estimatedDuration: String(data.estimatedDuration || ''),
@@ -164,6 +171,8 @@ export interface SubmitProposalPayload {
   proposedPriceMad: number;
   laborCostMad?: number;
   materialsCostMad?: number;
+  arrivalDate?: string;
+  arrivalTimeSlot?: TimeSlot;
   validUntilIso?: string;
   warrantyNote?: string;
   estimatedDuration: string;
@@ -520,6 +529,12 @@ export function useJobPosts(params: {
               laborCostMad: totals.laborCostMad,
               materialsCostMad: totals.materialsCostMad,
             }
+          : {}),
+        ...(payload.arrivalDate && /^\d{4}-\d{2}-\d{2}/.test(payload.arrivalDate.trim())
+          ? { arrivalDate: payload.arrivalDate.trim().slice(0, 10) }
+          : {}),
+        ...(payload.arrivalTimeSlot
+          ? { arrivalTimeSlot: payload.arrivalTimeSlot }
           : {}),
         ...(payload.validUntilIso && payload.validUntilIso.length >= 8
           ? { validUntilIso: payload.validUntilIso.slice(0, 16) }

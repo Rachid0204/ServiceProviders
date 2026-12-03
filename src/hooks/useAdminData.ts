@@ -32,6 +32,7 @@ import {
   type WithdrawalStatus,
 } from '../utils/adminMetrics';
 import { hasAdminCustomClaim, isVerifiedAuthUser } from '../utils/authHelpers';
+import { parseQuoteAgreementSnapshot } from '../utils/devisExpress';
 import { validateOptionalSupportWhatsAppPhone } from '../utils/systemSettings';
 import {
   calculateEscrowSplit,
@@ -182,6 +183,9 @@ function mapAdminFirestoreBooking(id: string, data: DocumentData): BookingRecord
     refundedClientMad:
       typeof data.refundedClientMad === 'number' ? data.refundedClientMad : undefined,
     status: (data.status as BookingStatus) || 'pending',
+    ...(parseQuoteAgreementSnapshot(data.quoteAgreement)
+      ? { quoteAgreement: parseQuoteAgreementSnapshot(data.quoteAgreement) }
+      : {}),
     cancellationReason: data.cancellationReason ? String(data.cancellationReason) : undefined,
     cancelledBy:
       data.cancelledBy === 'client' ||

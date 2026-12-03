@@ -504,31 +504,65 @@ export const MaskedLeadCard: React.FC<MaskedLeadCardProps> = ({
 
             {/* Existing Proposal Status Strip */}
             {existingProposal && existingProposal.status !== 'withdrawn' && !isQuoting && (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>
-                    {interpolateCopy(providerCopy.devisEnvoye, {
-                      v0: formatMadCurrency(existingProposal.proposedPriceMad, lang),
-                    })}
+              <div className="space-y-1.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>
+                      {interpolateCopy(providerCopy.devisEnvoye, {
+                        v0: formatMadCurrency(existingProposal.proposedPriceMad, lang),
+                      })}
+                    </span>
                   </span>
-                </span>
-                {existingProposal.status === 'pending' && (
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={onOpenQuoteComposer}
-                      className="text-emerald-700 hover:underline font-medium cursor-pointer"
-                    >
-                      {providerCopy.modifier}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onWithdrawProposal}
-                      className="text-rose-700 hover:underline font-medium cursor-pointer"
-                    >
-                      {providerCopy.retirer}
-                    </button>
+                  {existingProposal.status === 'pending' && (
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={onOpenQuoteComposer}
+                        className="text-emerald-700 hover:underline font-medium cursor-pointer"
+                      >
+                        {providerCopy.modifier}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onWithdrawProposal}
+                        className="text-rose-700 hover:underline font-medium cursor-pointer"
+                      >
+                        {providerCopy.retirer}
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {(existingProposal.laborCostMad !== undefined ||
+                  existingProposal.arrivalDate ||
+                  existingProposal.estimatedDuration) && (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600 tabular-nums">
+                    <span>
+                      {uiText(isAr).devisExpress.cardLaborCol}:{' '}
+                      <strong className="text-slate-900">
+                        {formatMadCurrency(
+                          existingProposal.laborCostMad ?? existingProposal.proposedPriceMad,
+                          lang
+                        )}
+                      </strong>
+                    </span>
+                    <span aria-hidden="true" className="text-slate-300">
+                      ·
+                    </span>
+                    <span>
+                      {uiText(isAr).devisExpress.cardMaterialsCol}:{' '}
+                      <strong className="text-slate-900">
+                        {formatMadCurrency(existingProposal.materialsCostMad ?? 0, lang)}
+                      </strong>
+                    </span>
+                    <span aria-hidden="true" className="text-slate-300">
+                      ·
+                    </span>
+                    <span className="font-mono-tabular text-slate-800">
+                      {existingProposal.arrivalDate && existingProposal.arrivalTimeSlot
+                        ? `${existingProposal.arrivalDate} · ${existingProposal.arrivalTimeSlot}`
+                        : existingProposal.estimatedDuration}
+                    </span>
                   </div>
                 )}
               </div>

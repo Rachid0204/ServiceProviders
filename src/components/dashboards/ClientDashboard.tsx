@@ -38,6 +38,7 @@ import {
 import type { Translations } from '../../i18n/translations';
 import type { SaveProfileInput } from '../../hooks/useMarketplaceAuth';
 import { useToast } from '../ToastProvider';
+import { QuoteAgreementCard } from '../QuoteAgreementCard';
 import { ClientQuickProfileBar } from './ClientQuickProfileBar';
 import { ClientJobsTab } from './ClientJobsTab';
 
@@ -464,9 +465,10 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
           onRejectProposal={onRejectProposal}
           onAcceptProposal={onAcceptProposal}
           onAcceptedBooking={(ref) => {
-            setAcceptedBanner(
-              interpolateCopy(uiText(isAr).client.devisAccepteLaReservationEstCreee, { v0: ref })
-            );
+            const title = interpolateCopy(uiText(isAr).devisExpress.acceptedBannerTitle, {
+              v0: ref,
+            });
+            setAcceptedBanner(`${title} — ${uiText(isAr).devisExpress.acceptedBannerBody}`);
             setActiveTab('bookings');
           }}
         />
@@ -626,6 +628,15 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                       <p className="text-xs text-slate-700 leading-relaxed">
                         {booking.description}
                       </p>
+
+                      {booking.quoteAgreement && (
+                        <QuoteAgreementCard
+                          agreement={booking.quoteAgreement}
+                          lang={lang}
+                          variant="compact"
+                          disputeHref={`/disputes?bookingId=${booking.id}`}
+                        />
+                      )}
 
                       {booking.revisedQuote?.status === 'pending' && (
                         <button

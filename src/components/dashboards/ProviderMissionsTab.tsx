@@ -25,6 +25,7 @@ import {
   type VettedProvider,
 } from '../../utils/marketplace';
 import type { Translations } from '../../i18n/translations';
+import { QuoteAgreementCard } from '../QuoteAgreementCard';
 import { useToast } from '../ToastProvider';
 
 type MissionFilter = 'all' | 'pending' | 'active' | 'completed' | 'cancelled';
@@ -295,6 +296,15 @@ export const ProviderMissionsTab: React.FC<ProviderMissionsTabProps> = ({
                   </div>
 
                   <p className="text-xs text-slate-700 leading-relaxed">{booking.description}</p>
+
+                  {booking.quoteAgreement && (
+                    <QuoteAgreementCard
+                      agreement={booking.quoteAgreement}
+                      lang={lang}
+                      variant="compact"
+                      disputeHref={`/disputes?bookingId=${booking.id}`}
+                    />
+                  )}
 
                   {booking.revisedQuote && (
                     <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-950 flex items-center justify-between gap-2">

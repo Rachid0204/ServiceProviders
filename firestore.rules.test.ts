@@ -250,6 +250,20 @@ test('Phase 3 Quotations & Scheduling Rules: itemized proposal totals invariant,
   assert.ok(rulesContent.includes("'serviceRadiusKm'"));
 });
 
+test('Devis Express & Immutable Quote Agreement Rules: structured proposal arrival fields and immutable timestamped quoteAgreement on bookings', () => {
+  assert.ok(rulesContent.includes('function isValidQuoteAgreement(a, bookingData)'));
+  assert.ok(rulesContent.includes('a.laborMad + a.materialsMad == a.totalMad'));
+  assert.ok(rulesContent.includes('a.totalMad == bookingData.estimatedMad'));
+  assert.ok(rulesContent.includes("'quoteAgreement'"));
+  assert.ok(rulesContent.includes("'arrivalDate'"));
+  assert.ok(rulesContent.includes("'arrivalTimeSlot'"));
+  // Ensure quoteAgreement is never editable by non-admin booking update paths
+  assert.equal(
+    rulesContent.includes("affectedKeys().hasOnly(['quoteAgreement'"),
+    false
+  );
+});
+
 test('Phase 4 Messaging & Notifications Security Rules and Composite Indexes', () => {
   assert.ok(rulesContent.includes('function isValidConversationMetadata(data)'));
   assert.ok(rulesContent.includes('match /conversations/{bookingId}'));

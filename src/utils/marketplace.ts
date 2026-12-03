@@ -230,6 +230,22 @@ export interface RevisedQuoteRecord {
   respondedAtIso?: string;
 }
 
+export interface QuoteAgreementRecord {
+  agreementRef: string;
+  jobId: string;
+  jobRef: string;
+  proposalId: string;
+  laborMad: number;
+  materialsMad: number;
+  totalMad: number;
+  arrivalDate: string;
+  arrivalTimeSlot: TimeSlot;
+  arrivalWindowLabel: string;
+  acceptedAtIso: string;
+  clientId: string;
+  providerId: string;
+}
+
 export interface BookingRecord {
   id: string;
   bookingRef: string;
@@ -253,6 +269,7 @@ export interface BookingRecord {
   paymentMethod: PaymentMethod;
   paymentStatus?: PaymentStatus;
   estimatedMad: number;
+  quoteAgreement?: QuoteAgreementRecord;
   revisedQuote?: RevisedQuoteRecord;
   providerPayoutMad?: number;
   platformFeeMad?: number;
@@ -993,6 +1010,8 @@ export interface JobProposalRecord {
   proposedPriceMad: number;
   laborCostMad?: number;
   materialsCostMad?: number;
+  arrivalDate?: string;
+  arrivalTimeSlot?: TimeSlot;
   validUntilIso?: string;
   warrantyNote?: string;
   estimatedDuration: string;
@@ -1929,17 +1948,18 @@ export interface AcceptedProposalBookingBundle {
     paymentMethod: 'cash_on_completion';
     paymentStatus: 'unpaid_cod';
     estimatedMad: number;
+    quoteAgreement: QuoteAgreementRecord;
     status: 'pending';
   };
   assignedProviderName: string;
   preferredDate: string;
   preferredTimeSlot: TimeSlot;
+  quoteAgreement: QuoteAgreementRecord;
 }
 
 /**
- * Builds schema-compliant booking, job assignment, and schedule-lock fields when
- * a client accepts a Maâlem's job proposal, normalizing phones, clamping lengths,
- * stripping unsafe image URLs, and keeping preferredDate within scheduleLocks' 16-char limit.
+ * Builds schema-compliant booking, job assignment, timestamped Devis Express agreement,
+ * and schedule-lock fields when a client accepts a Maâlem's job proposal.
  */
 export function buildAcceptedProposalBookingPayload(params: {
   bookingRef: string;
@@ -1958,13 +1978,22 @@ export function buildAcceptedProposalBookingPayload(params: {
     | 'preferredTimeSlot'
     | 'problemPhotoUrl'
     | 'problemPhotoUrls'
-  >;
+  > & { id?: string };
   proposal: Pick<
     JobProposalRecord,
-    'providerId' | 'providerName' | 'providerPhone' | 'proposedPriceMad' | 'estimatedDuration'
-  >;
+    | 'providerId'
+    | 'providerName'
+    | 'providerPhone'
+    | 'proposedPriceMad'
+    | 'estimatedDuration'
+    | 'laborCostMad'
+    | 'materialsCostMad'
+    | 'arrivalDate'
+    | 'arrivalTimeSlot'
+  > & { id?: string };
   liveJobData?: Record<string, unknown>;
   livePropData?: Record<string, unknown>;
+  acceptedAtIso?: string;
 }): AcceptedProposalBookingBundle {
   const { bookingRef, clientId, job, proposal, liveJobData = {}, livePropData = {} } = params;
 
@@ -2009,23 +2038,74 @@ export function buildAcceptedProposalBookingPayload(params: {
     combinedDesc.length >= 10 ? combinedDesc : `${combinedDesc} — Intervention confirmée`
   ).slice(0, 600);
 
-  const rawDate = String(liveJobData.preferredDate || job.preferredDate || getTodayIsoDate()).trim();
-  const isoDateMatch = /^(\d{4}-\d{2}-\d{2})/.exec(rawDate);
-  const preferredDate = isoDateMatch
-    ? isoDateMatch[1]
-    : rawDate.length >= 8
-    ? rawDate.slice(0, 16)
+  // Prefer the artisan's structured Devis Express arrivalDate/arrivalTimeSlot when valid, falling back to job preference
+  const pickIsoDate = (raw: unknown): string | null => {
+    if (typeof raw !== 'string') return null;
+    const match = /^(\d{4}-\d{2}-\d{2})/.exec(raw.trim());
+    return match ? match[1] : null;
+  };
+  const propArrivalDate = pickIsoDate(livePropData.arrivalDate ?? proposal.arrivalDate);
+  const rawJobDate = String(liveJobData.preferredDate || job.preferredDate || getTodayIsoDate()).trim();
+  const jobIsoDate = pickIsoDate(rawJobDate);
+  const preferredDate = propArrivalDate
+    ? propArrivalDate
+    : jobIsoDate
+    ? jobIsoDate
+    : rawJobDate.length >= 8
+    ? rawJobDate.slice(0, 16)
     : getTodayIsoDate();
 
-  const rawSlot = liveJobData.preferredTimeSlot || job.preferredTimeSlot;
-  const preferredTimeSlot: TimeSlot = TIME_SLOTS.includes(rawSlot as TimeSlot)
-    ? (rawSlot as TimeSlot)
+  const propArrivalSlot = livePropData.arrivalTimeSlot ?? proposal.arrivalTimeSlot;
+  const rawJobSlot = liveJobData.preferredTimeSlot || job.preferredTimeSlot;
+  const preferredTimeSlot: TimeSlot = TIME_SLOTS.includes(propArrivalSlot as TimeSlot)
+    ? (propArrivalSlot as TimeSlot)
+    : TIME_SLOTS.includes(rawJobSlot as TimeSlot)
+    ? (rawJobSlot as TimeSlot)
     : '09:00 - 12:00';
 
   const estimatedMad = Math.max(
     50,
     Math.min(100000, Math.round(Number(livePropData.proposedPriceMad ?? proposal.proposedPriceMad) || 50))
   );
+
+  // Build immutable timestamped Devis Express agreement with strict labor + materials === totalMad invariant
+  const rawLabor = livePropData.laborCostMad ?? proposal.laborCostMad;
+  const rawMaterials = livePropData.materialsCostMad ?? proposal.materialsCostMad;
+  let agreementLaborMad =
+    typeof rawLabor === 'number' && Number.isFinite(rawLabor) && rawLabor >= 0
+      ? Math.round(rawLabor)
+      : estimatedMad;
+  let agreementMaterialsMad =
+    typeof rawMaterials === 'number' && Number.isFinite(rawMaterials) && rawMaterials >= 0
+      ? Math.round(rawMaterials)
+      : 0;
+  if (agreementLaborMad + agreementMaterialsMad !== estimatedMad) {
+    agreementLaborMad = estimatedMad;
+    agreementMaterialsMad = 0;
+  }
+
+  const safeBookingRef = bookingRef.slice(0, 32);
+  const agreementRef = `AGR-${safeBookingRef.replace(/^AGR-/i, '').slice(0, 28)}`.slice(0, 32);
+  const safeJobId = String(livePropData.jobId || job.id || safeJobRef).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128) || 'job';
+  const safeProposalId = String(proposal.id || proposal.providerId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128) || proposal.providerId;
+  const acceptedAtIso = (params.acceptedAtIso || new Date().toISOString()).slice(0, 32);
+  const arrivalWindowLabel = `${preferredDate} · ${preferredTimeSlot}`.slice(0, 80);
+
+  const quoteAgreement: QuoteAgreementRecord = {
+    agreementRef,
+    jobId: safeJobId,
+    jobRef: safeJobRef,
+    proposalId: safeProposalId,
+    laborMad: agreementLaborMad,
+    materialsMad: agreementMaterialsMad,
+    totalMad: estimatedMad,
+    arrivalDate: preferredDate,
+    arrivalTimeSlot: preferredTimeSlot,
+    arrivalWindowLabel,
+    acceptedAtIso,
+    clientId,
+    providerId: proposal.providerId,
+  };
 
   // Resolve primary photo safely from problemPhotoUrl or first valid entry in problemPhotoUrls
   let safeProblemPhotoUrl: string | undefined;
@@ -2049,7 +2129,7 @@ export function buildAcceptedProposalBookingPayload(params: {
 
   return {
     bookingFields: {
-      bookingRef: bookingRef.slice(0, 32),
+      bookingRef: safeBookingRef,
       clientId,
       clientName,
       clientPhone,
@@ -2068,11 +2148,13 @@ export function buildAcceptedProposalBookingPayload(params: {
       paymentMethod: 'cash_on_completion',
       paymentStatus: 'unpaid_cod',
       estimatedMad,
+      quoteAgreement,
       status: 'pending',
     },
     assignedProviderName: providerName,
     preferredDate,
     preferredTimeSlot,
+    quoteAgreement,
   };
 }
 

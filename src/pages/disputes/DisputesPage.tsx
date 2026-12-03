@@ -17,6 +17,7 @@ import {
   type DisputeStatus,
 } from '../../utils/marketplace';
 import { uploadMarketplacePhoto } from '../../utils/storageUpload';
+import { QuoteAgreementCard } from '../../components/QuoteAgreementCard';
 
 function getDisputeStatusStyle(status: DisputeStatus, isAr: boolean) {
   switch (status) {
@@ -81,6 +82,11 @@ export const DisputesPage: React.FC = () => {
     [bookings]
   );
 
+  const bookingsById = useMemo(
+    () => new Map(bookings.map((b) => [b.id, b])),
+    [bookings]
+  );
+
   const [selectedBookingId, setSelectedBookingId] = useState(preselectedBookingId);
   const [reason, setReason] = useState<DisputeReason>('quality_issue');
   const [description, setDescription] = useState('');
@@ -89,6 +95,11 @@ export const DisputesPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const selectedBooking = useMemo(
+    () => eligibleBookings.find((b) => b.id === selectedBookingId) ?? null,
+    [eligibleBookings, selectedBookingId]
+  );
 
   useEffect(() => {
     if (preselectedBookingId) {
@@ -221,6 +232,15 @@ export const DisputesPage: React.FC = () => {
               </select>
             </div>
 
+            {selectedBooking?.quoteAgreement && (
+              <QuoteAgreementCard
+                agreement={selectedBooking.quoteAgreement}
+                lang={lang}
+                variant="full"
+                showDisputeEvidenceBanner
+              />
+            )}
+
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 {uiText(isAr).disputes.motifDuLitige}
@@ -329,6 +349,7 @@ export const DisputesPage: React.FC = () => {
             <ul className="divide-y divide-slate-100">
               {disputes.map((d) => {
                 const st = getDisputeStatusStyle(d.status, isAr);
+                const linkedBooking = bookingsById.get(d.bookingId);
                 return (
                   <li key={d.id} className="p-5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -344,6 +365,15 @@ export const DisputesPage: React.FC = () => {
                         {st.label}
                       </span>
                     </div>
+
+                    {linkedBooking?.quoteAgreement && (
+                      <QuoteAgreementCard
+                        agreement={linkedBooking.quoteAgreement}
+                        lang={lang}
+                        variant="compact"
+                        showDisputeEvidenceBanner
+                      />
+                    )}
 
                     <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">
                       {d.description}
