@@ -46,6 +46,7 @@ export const ROUTE_PATHS = {
   PROVIDER_CALENDAR: '/provider/calendar',
   PROVIDER_VERIFICATION: '/provider/verification',
   PROVIDER_EARNINGS: '/provider/earnings',
+  PROVIDER_WALLET: '/provider/wallet',
 
   // Admin routes
   ADMIN_ROOT: '/admin',
@@ -54,6 +55,7 @@ export const ROUTE_PATHS = {
   ADMIN_PROVIDERS: '/admin/providers',
   ADMIN_BOOKINGS: '/admin/bookings',
   ADMIN_DISPUTES: '/admin/disputes',
+  ADMIN_WALLET: '/admin/wallet',
   ADMIN_WITHDRAWALS: '/admin/withdrawals',
   ADMIN_USERS: '/admin/users',
   ADMIN_REVIEWS: '/admin/reviews',
@@ -68,6 +70,7 @@ export type AdminRouteSectionId =
   | 'providers'
   | 'bookings'
   | 'disputes'
+  | 'wallet'
   | 'withdrawals'
   | 'users'
   | 'reviews'
@@ -79,6 +82,7 @@ export function getAdminSectionFromPathname(pathname: string): AdminRouteSection
   if (pathname.startsWith(ROUTE_PATHS.ADMIN_PROVIDERS)) return 'providers';
   if (pathname.startsWith(ROUTE_PATHS.ADMIN_BOOKINGS)) return 'bookings';
   if (pathname.startsWith(ROUTE_PATHS.ADMIN_DISPUTES)) return 'disputes';
+  if (pathname.startsWith(ROUTE_PATHS.ADMIN_WALLET)) return 'wallet';
   if (pathname.startsWith(ROUTE_PATHS.ADMIN_WITHDRAWALS)) return 'withdrawals';
   if (pathname.startsWith(ROUTE_PATHS.ADMIN_USERS)) return 'users';
   if (pathname.startsWith(ROUTE_PATHS.ADMIN_REVIEWS)) return 'reviews';
@@ -97,6 +101,8 @@ export function getPathForAdminSection(section: AdminRouteSectionId): string {
       return ROUTE_PATHS.ADMIN_BOOKINGS;
     case 'disputes':
       return ROUTE_PATHS.ADMIN_DISPUTES;
+    case 'wallet':
+      return ROUTE_PATHS.ADMIN_WALLET;
     case 'withdrawals':
       return ROUTE_PATHS.ADMIN_WITHDRAWALS;
     case 'users':
@@ -204,7 +210,12 @@ export function getProviderTabFromPathname(pathname: string): ProviderTab {
   if (pathname.startsWith(ROUTE_PATHS.PROVIDER_SERVICES)) return 'services';
   if (pathname.startsWith(ROUTE_PATHS.PROVIDER_CALENDAR)) return 'calendar';
   if (pathname.startsWith(ROUTE_PATHS.PROVIDER_VERIFICATION)) return 'verification';
-  if (pathname.startsWith(ROUTE_PATHS.PROVIDER_EARNINGS)) return 'earnings';
+  if (
+    pathname.startsWith(ROUTE_PATHS.PROVIDER_EARNINGS) ||
+    pathname.startsWith(ROUTE_PATHS.PROVIDER_WALLET)
+  ) {
+    return 'earnings';
+  }
   return 'jobs';
 }
 

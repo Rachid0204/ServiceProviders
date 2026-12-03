@@ -35,6 +35,7 @@ import { useProviderCardStudio } from '../../hooks/useProviderCardStudio';
 import { useProviderServices } from '../../hooks/useProviderServices';
 import { useProviderAvailability } from '../../hooks/useProviderAvailability';
 import { useProviderVerification } from '../../hooks/useProviderVerification';
+import { useProviderWallet } from '../../hooks/useProviderWallet';
 import {
   computeUnifiedProviderOnboarding,
   resolveProviderCoreTab,
@@ -43,6 +44,7 @@ import { ProviderActivationChecklist } from './ProviderActivationChecklist';
 import { ProviderLeadsTab } from './ProviderLeadsTab';
 import { ProviderMissionsTab } from './ProviderMissionsTab';
 import { ProviderCardStudioTab } from './ProviderCardStudioTab';
+import { ProviderWalletTab } from '../wallet/ProviderWalletTab';
 import { ProviderEarningsTab } from './ProviderEarningsTab';
 import { ProviderServicesManager } from './ProviderServicesManager';
 import { ProviderVerificationPanel } from './ProviderVerificationPanel';
@@ -156,6 +158,21 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
   const { services: providerServices } = useProviderServices(firebaseUser?.uid, lang);
   const { schedule: providerSchedule } = useProviderAvailability(firebaseUser?.uid, lang);
   const { kycDoc: providerKycDoc } = useProviderVerification(firebaseUser?.uid, lang);
+  const {
+    wallet: providerWallet,
+    ledger: walletLedger,
+    topupRequests: walletTopupRequests,
+    leadsById,
+    unlockedContactsByLeadId,
+    unlockLead,
+    flagLeadUnreachable,
+    submitTopupRequest,
+  } = useProviderWallet({
+    firebaseUser,
+    authReady: Boolean(firebaseUser),
+    isVerified: Boolean(firebaseUser?.emailVerified || firebaseUser?.phoneNumber),
+    enabled: Boolean(firebaseUser && ownProvider),
+  });
 
   const onboarding = useMemo(
     () =>
@@ -372,8 +389,8 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
               targetTab: 'earnings' as ProviderTab,
               icon: Wallet,
               disabled: !ownProvider,
-              badge: 0,
-              label: uiText(isAr).ux.providerTabEarnings,
+              badge: providerWallet?.balance ?? 0,
+              label: uiText(isAr).wallet.tabWalletLabel,
             },
           ] as const
         ).map((tab) => {
@@ -398,7 +415,7 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
             >
               <Icon className="w-4 h-4 shrink-0" />
               <span className="truncate">{tab.label}</span>
-              {tab.coreId === 'offers' && tab.badge > 0 && (
+              {(tab.coreId === 'offers' || tab.coreId === 'earnings') && tab.badge > 0 && (
                 <span
                   className={`hidden sm:inline text-[11px] font-bold tabular-nums ${
                     active ? 'text-emerald-100' : 'text-emerald-700'
@@ -492,6 +509,13 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
               highlightedJobId={highlightedJobId}
               autoOpenQuote={autoOpenQuote}
               leadAlerts={providerLeadAlerts}
+              walletBalance={providerWallet?.balance ?? 0}
+              leadsById={leadsById}
+              unlockedContactsByLeadId={unlockedContactsByLeadId}
+              onUnlockLead={unlockLead}
+              onFlagLeadUnreachable={flagLeadUnreachable}
+              onGoToWallet={() => setActiveTab('earnings')}
+              onGoToVerification={() => setActiveTab('verification')}
               onToggleWhatsappAlerts={onToggleWhatsappAlerts}
               onTestWhatsappAlert={onTestWhatsappAlert}
               onMarkLeadAlertOpened={onMarkLeadAlertOpened}
@@ -636,15 +660,29 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
         </div>
       )}
 
-      {/* Core Tab 4: Revenus */}
+      {/* Core Tab 4: Crédits & Revenus (Crédits Maâlem, Packs MAD, Historique + Revenus COD directs) */}
       {activeCoreTab === 'earnings' && ownProvider && (
-        <ProviderEarningsTab
-          lang={lang}
-          firebaseUser={firebaseUser}
-          ownProvider={ownProvider}
-          providerBookings={providerBookings}
-          systemSettings={systemSettings}
-        />
+        <div className="space-y-8">
+          <ProviderWalletTab
+            lang={lang}
+            uid={firebaseUser.uid}
+            providerName={isAr ? ownProvider.fullNameAr : ownProvider.fullNameFr}
+            isCinVerified={Boolean(ownProvider.verifiedBadge || ownProvider.cinVerified)}
+            wallet={providerWallet}
+            ledger={walletLedger}
+            topupRequests={walletTopupRequests}
+            supportWhatsAppPhone={systemSettings.supportWhatsAppPhone}
+            onGoToVerification={() => setActiveTab('verification')}
+            onSubmitTopupRequest={submitTopupRequest}
+          />
+          <ProviderEarningsTab
+            lang={lang}
+            firebaseUser={firebaseUser}
+            ownProvider={ownProvider}
+            providerBookings={providerBookings}
+            systemSettings={systemSettings}
+          />
+        </div>
       )}
     </div>
   );

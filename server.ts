@@ -23,6 +23,21 @@ import {
   type MoroccanCity,
   type ServiceCategory,
 } from './src/utils/marketplace.ts';
+import {
+  FirestoreRestClient,
+  FirestoreRestError,
+} from './src/server/firestoreRestClient.ts';
+import {
+  FirestoreRestWalletStore,
+  WalletEngineError,
+  approveTopupTransaction,
+  createTopupRequestTransaction,
+  flagLeadUnreachableTransaction,
+  grantWelcomeBonusTransaction,
+  refundLeadTransaction,
+  rejectTopupTransaction,
+  unlockLeadTransaction,
+} from './src/server/walletEngine.ts';
 
 const ROOT_DIR = import.meta.dirname;
 const DIST_DIR = path.resolve(ROOT_DIR, 'dist');
@@ -76,7 +91,11 @@ async function getGooglePublicCerts(): Promise<Record<string, string>> {
 interface VerifiedFirebaseUser {
   uid: string;
   email?: string;
+  isAdminClaim: boolean;
+  idToken: string;
 }
+
+const BOOTSTRAPPED_ADMIN_EMAIL = 'wahbi.rachid@gmail.com';
 
 async function verifyFirebaseBearerToken(req: Request): Promise<VerifiedFirebaseUser | null> {
   const authHeader = req.headers.authorization || '';
@@ -99,6 +118,7 @@ async function verifyFirebaseBearerToken(req: Request): Promise<VerifiedFirebase
       email?: string;
       email_verified?: boolean;
       phone_number?: string;
+      admin?: boolean;
     };
 
     if (header.alg !== 'RS256' || !header.kid) return null;
@@ -121,10 +141,48 @@ async function verifyFirebaseBearerToken(req: Request): Promise<VerifiedFirebase
     const signature = Buffer.from(parts[2], 'base64url');
     if (!verifier.verify(pem, signature)) return null;
 
-    return { uid: payload.sub, email: payload.email };
+    return {
+      uid: payload.sub,
+      email: payload.email,
+      isAdminClaim: payload.admin === true,
+      idToken: token,
+    };
   } catch {
     return null;
   }
+}
+
+async function isVerifiedAdminUser(
+  user: VerifiedFirebaseUser,
+  client: FirestoreRestClient
+): Promise<boolean> {
+  if (user.isAdminClaim) return true;
+  if (user.email && user.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL) return true;
+  try {
+    const adminDoc = await client.getDocument(`admins/${user.uid}`);
+    return adminDoc.exists;
+  } catch {
+    return false;
+  }
+}
+
+function sendWalletRouteError(res: Response, err: unknown): void {
+  if (err instanceof WalletEngineError) {
+    res.status(err.status).json({ error: err.message, code: err.code });
+    return;
+  }
+  if (err instanceof FirestoreRestError) {
+    const status = err.status === 403 ? 403 : err.status === 404 ? 404 : err.status === 409 ? 409 : 500;
+    res.status(status).json({
+      error:
+        status === 403
+          ? 'Action refused by Firestore security rules.'
+          : 'Database transaction error. Please try again.',
+      code: `FIRESTORE_${err.status}`,
+    });
+    return;
+  }
+  res.status(500).json({ error: 'Unexpected wallet transaction error.', code: 'INTERNAL_ERROR' });
 }
 
 // Sliding-window rate limiter per verified UID (memory-bounded)
@@ -522,6 +580,183 @@ export function createApp() {
       messagePreview,
       ...(dispatchRes.errorReason ? { errorReason: dispatchRes.errorReason } : {}),
     });
+  });
+
+  // ============================================================================
+  // Lead Credit Monetization Engine API Routes (Atomic & Idempotent)
+  // ============================================================================
+
+  // 1. Atomic Maâlem Lead Unlock
+  app.post('/api/leads/:leadId/unlock', async (req: Request, res: Response) => {
+    const verifiedUser = await verifyFirebaseBearerToken(req);
+    if (!verifiedUser) {
+      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+      return;
+    }
+    if (isRateLimited(`lead_unlock:${verifiedUser.uid}`, 20, 10 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many unlock requests. Please try again shortly.' });
+      return;
+    }
+    try {
+      const store = new FirestoreRestWalletStore(new FirestoreRestClient(verifiedUser.idToken));
+      const result = await unlockLeadTransaction(store, {
+        leadId: String(req.params.leadId || ''),
+        providerUid: verifiedUser.uid,
+      });
+      res.json(result);
+    } catch (err) {
+      sendWalletRouteError(res, err);
+    }
+  });
+
+  // 2. Unlocked Maâlem Unreachable Phone Report (within 12h window)
+  app.post('/api/leads/:leadId/flag-unreachable', async (req: Request, res: Response) => {
+    const verifiedUser = await verifyFirebaseBearerToken(req);
+    if (!verifiedUser) {
+      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+      return;
+    }
+    if (isRateLimited(`lead_flag:${verifiedUser.uid}`, 12, 10 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many flag requests. Please wait.' });
+      return;
+    }
+    try {
+      const store = new FirestoreRestWalletStore(new FirestoreRestClient(verifiedUser.idToken));
+      const result = await flagLeadUnreachableTransaction(store, {
+        leadId: String(req.params.leadId || ''),
+        providerUid: verifiedUser.uid,
+      });
+      res.json(result);
+    } catch (err) {
+      sendWalletRouteError(res, err);
+    }
+  });
+
+  // 3. Stage 1 Cash-Friendly Credit Top-Up Request (Virement / CashPlus / Wafacash)
+  app.post('/api/wallet/topup-request', async (req: Request, res: Response) => {
+    const verifiedUser = await verifyFirebaseBearerToken(req);
+    if (!verifiedUser) {
+      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+      return;
+    }
+    if (isRateLimited(`topup_req:${verifiedUser.uid}`, 10, 10 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many top-up requests. Please wait.' });
+      return;
+    }
+    const body = (req.body || {}) as Record<string, unknown>;
+    try {
+      const store = new FirestoreRestWalletStore(new FirestoreRestClient(verifiedUser.idToken));
+      const created = await createTopupRequestTransaction(store, {
+        uid: verifiedUser.uid,
+        packId: String(body.packId || ''),
+        method: String(body.method || ''),
+        receiptUrl: typeof body.receiptUrl === 'string' ? body.receiptUrl : null,
+        providerName: typeof body.providerName === 'string' ? body.providerName : undefined,
+      });
+      res.status(201).json(created);
+    } catch (err) {
+      sendWalletRouteError(res, err);
+    }
+  });
+
+  // 4. Admin Approve Top-Up Request
+  app.post('/api/admin/topup/:reqId/approve', async (req: Request, res: Response) => {
+    const verifiedUser = await verifyFirebaseBearerToken(req);
+    if (!verifiedUser) {
+      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+      return;
+    }
+    const client = new FirestoreRestClient(verifiedUser.idToken);
+    if (!(await isVerifiedAdminUser(verifiedUser, client))) {
+      res.status(403).json({ error: 'Admin privileges required.', code: 'FORBIDDEN' });
+      return;
+    }
+    try {
+      const result = await approveTopupTransaction(new FirestoreRestWalletStore(client), {
+        reqId: String(req.params.reqId || ''),
+        adminUid: verifiedUser.uid,
+      });
+      res.json(result);
+    } catch (err) {
+      sendWalletRouteError(res, err);
+    }
+  });
+
+  // 5. Admin Reject Top-Up Request
+  app.post('/api/admin/topup/:reqId/reject', async (req: Request, res: Response) => {
+    const verifiedUser = await verifyFirebaseBearerToken(req);
+    if (!verifiedUser) {
+      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+      return;
+    }
+    const client = new FirestoreRestClient(verifiedUser.idToken);
+    if (!(await isVerifiedAdminUser(verifiedUser, client))) {
+      res.status(403).json({ error: 'Admin privileges required.', code: 'FORBIDDEN' });
+      return;
+    }
+    const body = (req.body || {}) as Record<string, unknown>;
+    try {
+      const result = await rejectTopupTransaction(new FirestoreRestWalletStore(client), {
+        reqId: String(req.params.reqId || ''),
+        adminUid: verifiedUser.uid,
+        reason: typeof body.reason === 'string' ? body.reason : undefined,
+      });
+      res.json(result);
+    } catch (err) {
+      sendWalletRouteError(res, err);
+    }
+  });
+
+  // 6. Admin Trigger Lead Credit Refund
+  app.post('/api/admin/leads/:leadId/refund', async (req: Request, res: Response) => {
+    const verifiedUser = await verifyFirebaseBearerToken(req);
+    if (!verifiedUser) {
+      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+      return;
+    }
+    const client = new FirestoreRestClient(verifiedUser.idToken);
+    if (!(await isVerifiedAdminUser(verifiedUser, client))) {
+      res.status(403).json({ error: 'Admin privileges required.', code: 'FORBIDDEN' });
+      return;
+    }
+    const body = (req.body || {}) as Record<string, unknown>;
+    const targetProviderUids = Array.isArray(body.targetProviderUids)
+      ? body.targetProviderUids.filter((u): u is string => typeof u === 'string')
+      : undefined;
+    try {
+      const result = await refundLeadTransaction(new FirestoreRestWalletStore(client), {
+        leadId: String(req.params.leadId || ''),
+        adminUid: verifiedUser.uid,
+        reason: typeof body.reason === 'string' ? body.reason : undefined,
+        targetProviderUids,
+      });
+      res.json(result);
+    } catch (err) {
+      sendWalletRouteError(res, err);
+    }
+  });
+
+  // 7. Admin Grant One-Time CIN Welcome Bonus (+3 credits)
+  app.post('/api/admin/providers/:uid/welcome-bonus', async (req: Request, res: Response) => {
+    const verifiedUser = await verifyFirebaseBearerToken(req);
+    if (!verifiedUser) {
+      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+      return;
+    }
+    const client = new FirestoreRestClient(verifiedUser.idToken);
+    if (!(await isVerifiedAdminUser(verifiedUser, client))) {
+      res.status(403).json({ error: 'Admin privileges required.', code: 'FORBIDDEN' });
+      return;
+    }
+    try {
+      const result = await grantWelcomeBonusTransaction(new FirestoreRestWalletStore(client), {
+        providerUid: String(req.params.uid || ''),
+        adminUid: verifiedUser.uid,
+      });
+      res.json(result);
+    } catch (err) {
+      sendWalletRouteError(res, err);
+    }
   });
 
   return app;

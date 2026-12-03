@@ -2408,5 +2408,476 @@ service cloud.firestore {
 
       allow delete: if isAdmin() && isValidId(alertId);
     }
+
+    // 38. Lead Credit Monetization Helpers & Provider Wallets (/provider_wallets/{uid})
+    function isValidArtisanRefCode(code) {
+      return code is string && code.matches('^MK-[A-Z0-9]{4,8}$');
+    }
+
+    function isValidPriorityNeighborhoodItem(item) {
+      return item is string && item.size() >= 2 && item.size() <= 80;
+    }
+
+    function isValidPriorityNeighborhoods(zones) {
+      return zones is list && zones.size() >= 0 && zones.size() <= 2 &&
+        (zones.size() < 1 || isValidPriorityNeighborhoodItem(zones[0])) &&
+        (zones.size() < 2 || isValidPriorityNeighborhoodItem(zones[1]));
+    }
+
+    function isValidProviderWallet(data) {
+      return data.keys().hasAll([
+          'balance',
+          'artisanRefCode',
+          'welcomeBonusClaimed',
+          'totalPurchasedMAD',
+          'proPassExpiresAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'balance',
+          'artisanRefCode',
+          'welcomeBonusClaimed',
+          'totalPurchasedMAD',
+          'proPassExpiresAt',
+          'priorityNeighborhoods',
+          'updatedAt'
+        ]) &&
+        data.balance is int && data.balance >= 0 && data.balance <= 100000 &&
+        isValidArtisanRefCode(data.artisanRefCode) &&
+        data.welcomeBonusClaimed is bool &&
+        data.totalPurchasedMAD is int && data.totalPurchasedMAD >= 0 && data.totalPurchasedMAD <= 10000000 &&
+        (data.proPassExpiresAt == null || data.proPassExpiresAt is timestamp) &&
+        (!('priorityNeighborhoods' in data) || isValidPriorityNeighborhoods(data.priorityNeighborhoods)) &&
+        data.updatedAt is timestamp;
+    }
+
+    match /provider_wallets/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (
+        request.auth.uid == uid || isAdmin()
+      );
+      allow list: if isAdmin();
+
+      // Wallet creation: owner may only bootstrap an empty 0-credit wallet; admins may initialize with bonus/topup.
+      allow create: if isActiveVerifiedUser() &&
+        isValidId(uid) &&
+        isValidProviderWallet(incoming()) &&
+        incoming().updatedAt == request.time && (
+          (
+            request.auth.uid == uid &&
+            incoming().balance == 0 &&
+            incoming().welcomeBonusClaimed == false &&
+            incoming().totalPurchasedMAD == 0 &&
+            incoming().proPassExpiresAt == null
+          ) ||
+          isAdmin()
+        );
+
+      // Wallet updates: only admins can credit/bonus/proPass; owners may ONLY decrement balance (1..5 cr) or set priority neighborhoods.
+      allow update: if isActiveVerifiedUser() &&
+        isValidId(uid) &&
+        isValidProviderWallet(incoming()) &&
+        incoming().artisanRefCode == existing().artisanRefCode &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            request.auth.uid == uid &&
+            incoming().welcomeBonusClaimed == existing().welcomeBonusClaimed &&
+            incoming().totalPurchasedMAD == existing().totalPurchasedMAD &&
+            incoming().proPassExpiresAt == existing().proPassExpiresAt && (
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'updatedAt']) &&
+                incoming().balance < existing().balance &&
+                incoming().balance >= 0 &&
+                existing().balance - incoming().balance <= 5
+              ) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['priorityNeighborhoods', 'updatedAt'])
+            )
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // 39. Append-Only Immutable Wallet Ledger (/wallet_ledger/{txId})
+    function isValidWalletLedgerType(txType) {
+      return txType is string && (
+        txType == 'welcome_bonus' ||
+        txType == 'topup_virement' ||
+        txType == 'topup_cashplus' ||
+        txType == 'topup_wafacash' ||
+        txType == 'topup_card' ||
+        txType == 'lead_unlock' ||
+        txType == 'refund'
+      );
+    }
+
+    function isValidWalletLedgerEntry(data) {
+      return data.keys().hasAll([
+          'uid',
+          'type',
+          'amount',
+          'referenceId',
+          'idempotencyKey',
+          'note',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'type',
+          'amount',
+          'referenceId',
+          'idempotencyKey',
+          'note',
+          'createdAt'
+        ]) &&
+        isValidId(data.uid) &&
+        isValidWalletLedgerType(data.type) &&
+        data.amount is int && data.amount != 0 && data.amount >= -50 && data.amount <= 1000 &&
+        data.referenceId is string && data.referenceId.size() >= 1 && data.referenceId.size() <= 128 &&
+        data.idempotencyKey is string && data.idempotencyKey.size() >= 4 && data.idempotencyKey.size() <= 160 &&
+        data.note is string && data.note.size() >= 1 && data.note.size() <= 300 &&
+        data.createdAt is timestamp;
+    }
+
+    match /wallet_ledger/{txId} {
+      allow get: if isVerifiedUser() && isValidId(txId) && (
+        existing().uid == request.auth.uid || isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.uid == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isActiveVerifiedUser() &&
+        isValidId(txId) &&
+        isValidWalletLedgerEntry(incoming()) &&
+        incoming().createdAt == request.time && (
+          isAdmin() ||
+          (
+            incoming().uid == request.auth.uid &&
+            incoming().type == 'lead_unlock' &&
+            incoming().amount < 0 &&
+            incoming().amount >= -5 &&
+            txId == 'unlock_' + incoming().referenceId + '_' + request.auth.uid &&
+            incoming().idempotencyKey == txId &&
+            exists(/databases/$(database)/documents/leads/$(incoming().referenceId)) &&
+            get(/databases/$(database)/documents/leads/$(incoming().referenceId)).data.creditCost == -incoming().amount &&
+            request.auth.uid in getAfter(/databases/$(database)/documents/leads/$(incoming().referenceId)).data.unlockedBy
+          )
+        );
+
+      allow update, delete: if false;
+    }
+
+    // 40. Stage 1 Cash-Friendly Credit Top-Up Requests (/topup_requests/{reqId})
+    function isValidTopupPackTuple(packId, amountMAD, creditsToGrant) {
+      return (packId == 'depart' && amountMAD == 100 && creditsToGrant == 10) ||
+        (packId == 'artisan' && amountMAD == 250 && creditsToGrant == 30) ||
+        (packId == 'equipe' && amountMAD == 500 && creditsToGrant == 70);
+    }
+
+    function isValidTopupRequest(data) {
+      return data.keys().hasAll([
+          'uid',
+          'artisanRefCode',
+          'packId',
+          'amountMAD',
+          'creditsToGrant',
+          'method',
+          'receiptUrl',
+          'status',
+          'createdAt',
+          'reviewedAt',
+          'reviewedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'artisanRefCode',
+          'providerName',
+          'packId',
+          'amountMAD',
+          'creditsToGrant',
+          'method',
+          'receiptUrl',
+          'status',
+          'rejectionReason',
+          'createdAt',
+          'reviewedAt',
+          'reviewedBy'
+        ]) &&
+        isValidId(data.uid) &&
+        isValidArtisanRefCode(data.artisanRefCode) &&
+        (!('providerName' in data) || (data.providerName is string && data.providerName.size() >= 1 && data.providerName.size() <= 100)) &&
+        data.packId is string &&
+        data.amountMAD is int &&
+        data.creditsToGrant is int &&
+        isValidTopupPackTuple(data.packId, data.amountMAD, data.creditsToGrant) &&
+        data.method is string && (
+          data.method == 'virement' ||
+          data.method == 'cashplus' ||
+          data.method == 'wafacash'
+        ) &&
+        (data.receiptUrl == null || isSafeAssetUrl(data.receiptUrl)) &&
+        data.status is string && (
+          data.status == 'pending' ||
+          data.status == 'approved' ||
+          data.status == 'rejected'
+        ) &&
+        (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300)) &&
+        data.createdAt is timestamp &&
+        (data.reviewedAt == null || data.reviewedAt is timestamp) &&
+        (data.reviewedBy == null || isValidId(data.reviewedBy));
+    }
+
+    match /topup_requests/{reqId} {
+      allow get: if isVerifiedUser() && isValidId(reqId) && (
+        existing().uid == request.auth.uid || isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.uid == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isActiveVerifiedUser() &&
+        isValidId(reqId) &&
+        isValidTopupRequest(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().reviewedAt == null &&
+        incoming().reviewedBy == null &&
+        incoming().createdAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(reqId) &&
+        isValidTopupRequest(incoming()) &&
+        existing().status == 'pending' && (
+          incoming().status == 'approved' ||
+          incoming().status == 'rejected'
+        ) &&
+        incoming().uid == existing().uid &&
+        incoming().artisanRefCode == existing().artisanRefCode &&
+        incoming().packId == existing().packId &&
+        incoming().amountMAD == existing().amountMAD &&
+        incoming().creditsToGrant == existing().creditsToGrant &&
+        incoming().method == existing().method &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().reviewedBy == request.auth.uid &&
+        incoming().reviewedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // 41. Protected Masked Leads (/leads/{leadId}) & Private Contact Subcollection (/leads/{leadId}/private/contact)
+    function isValidLeadUidList(uids) {
+      return uids is list && uids.size() >= 0 && uids.size() <= 3 &&
+        (uids.size() < 1 || isValidId(uids[0])) &&
+        (uids.size() < 2 || isValidId(uids[1])) &&
+        (uids.size() < 3 || isValidId(uids[2]));
+    }
+
+    function isValidLead(data) {
+      return data.keys().hasAll([
+          'clientId',
+          'jobRef',
+          'title',
+          'trade',
+          'city',
+          'neighborhood',
+          'description',
+          'photos',
+          'budgetMad',
+          'urgency',
+          'preferredDate',
+          'preferredTimeSlot',
+          'creditCost',
+          'unlockedCount',
+          'maxUnlocks',
+          'unlockedBy',
+          'status',
+          'clientPhoneVerified',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'clientId',
+          'jobRef',
+          'title',
+          'trade',
+          'city',
+          'neighborhood',
+          'description',
+          'photos',
+          'budgetMad',
+          'urgency',
+          'preferredDate',
+          'preferredTimeSlot',
+          'creditCost',
+          'unlockedCount',
+          'maxUnlocks',
+          'unlockedBy',
+          'unlockedAtByUid',
+          'unreachableFlags',
+          'refundedUids',
+          'status',
+          'clientPhoneVerified',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.clientId) &&
+        data.jobRef is string && data.jobRef.size() >= 3 && data.jobRef.size() <= 32 &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+        isValidCategory(data.trade) &&
+        isValidCity(data.city) &&
+        data.neighborhood is string && data.neighborhood.size() >= 2 && data.neighborhood.size() <= 80 &&
+        data.description is string && data.description.size() >= 5 && data.description.size() <= 800 &&
+        isValidJobPhotoList(data.photos) &&
+        data.budgetMad is int && data.budgetMad >= 50 && data.budgetMad <= 100000 &&
+        data.urgency is string && (
+          data.urgency == 'urgent' ||
+          data.urgency == 'this_week' ||
+          data.urgency == 'flexible'
+        ) &&
+        data.preferredDate is string && data.preferredDate.size() >= 8 && data.preferredDate.size() <= 16 &&
+        data.preferredTimeSlot in ['09:00 - 12:00', '14:00 - 17:00', '18:00 - 20:00'] &&
+        data.creditCost is int && data.creditCost >= 1 && data.creditCost <= 5 &&
+        data.unlockedCount is int && data.unlockedCount >= 0 && data.unlockedCount <= 3 &&
+        data.maxUnlocks is int && data.maxUnlocks == 3 &&
+        isValidLeadUidList(data.unlockedBy) &&
+        data.unlockedBy.size() == data.unlockedCount &&
+        (!('unlockedAtByUid' in data) || data.unlockedAtByUid is map) &&
+        (!('unreachableFlags' in data) || isValidLeadUidList(data.unreachableFlags)) &&
+        (!('refundedUids' in data) || isValidLeadUidList(data.refundedUids)) &&
+        data.status is string && (
+          data.status == 'open' ||
+          data.status == 'closed_to_quotes' ||
+          data.status == 'cancelled' ||
+          data.status == 'refunded'
+        ) &&
+        data.clientPhoneVerified is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLeadPrivateContact(data) {
+      return data.keys().hasAll([
+          'clientId',
+          'clientName',
+          'clientPhone',
+          'clientWhatsapp',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'clientId',
+          'clientName',
+          'clientPhone',
+          'clientWhatsapp',
+          'exactAddress',
+          'updatedAt'
+        ]) &&
+        isValidId(data.clientId) &&
+        data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 80 &&
+        data.clientPhone is string && data.clientPhone.size() >= 8 && data.clientPhone.size() <= 24 &&
+        data.clientWhatsapp is string && data.clientWhatsapp.size() >= 8 && data.clientWhatsapp.size() <= 24 &&
+        (!('exactAddress' in data) || (data.exactAddress is string && data.exactAddress.size() <= 200)) &&
+        data.updatedAt is timestamp;
+    }
+
+    match /leads/{leadId} {
+      allow get: if isVerifiedUser() && isValidId(leadId) && (
+        existing().clientPhoneVerified == true ||
+        existing().clientId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.clientPhoneVerified == true ||
+        resource.data.clientId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isActiveVerifiedUser() &&
+        isValidId(leadId) &&
+        isValidLead(incoming()) &&
+        incoming().clientId == request.auth.uid &&
+        incoming().unlockedCount == 0 &&
+        incoming().maxUnlocks == 3 &&
+        incoming().unlockedBy.size() == 0 &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isActiveVerifiedUser() &&
+        isValidId(leadId) &&
+        isValidLead(incoming()) &&
+        incoming().clientId == existing().clientId &&
+        incoming().creditCost == existing().creditCost &&
+        incoming().maxUnlocks == existing().maxUnlocks &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Atomic verified Maâlem lead unlock (enforces CIN, 3-artisan cap, auto-close, wallet debit & ledger write)
+          (
+            existing().status == 'open' &&
+            existing().clientPhoneVerified == true &&
+            existing().clientId != request.auth.uid &&
+            existing().unlockedCount < 3 &&
+            !(request.auth.uid in existing().unlockedBy) &&
+            exists(/databases/$(database)/documents/providers/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/providers/$(request.auth.uid)).data.verifiedBadge == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['unlockedCount', 'unlockedBy', 'unlockedAtByUid', 'status', 'updatedAt']) &&
+            incoming().unlockedCount == existing().unlockedCount + 1 &&
+            incoming().unlockedBy.hasAll(existing().unlockedBy) &&
+            request.auth.uid in incoming().unlockedBy &&
+            (incoming().unlockedCount < 3 ? incoming().status == 'open' : incoming().status == 'closed_to_quotes') &&
+            existsAfter(/databases/$(database)/documents/wallet_ledger/$('unlock_' + leadId + '_' + request.auth.uid)) &&
+            exists(/databases/$(database)/documents/provider_wallets/$(request.auth.uid)) &&
+            getAfter(/databases/$(database)/documents/provider_wallets/$(request.auth.uid)).data.balance ==
+              get(/databases/$(database)/documents/provider_wallets/$(request.auth.uid)).data.balance - existing().creditCost
+          ) ||
+          // Unlocked Maâlem flagging client phone as unreachable/fake
+          (
+            request.auth.uid in existing().unlockedBy &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['unreachableFlags', 'updatedAt']) &&
+            request.auth.uid in incoming().unreachableFlags &&
+            incoming().unreachableFlags.hasAll(existing().get('unreachableFlags', []))
+          ) ||
+          // Client cancelling their own lead before intervention
+          (
+            existing().clientId == request.auth.uid &&
+            (existing().status == 'open' || existing().status == 'closed_to_quotes') &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+            incoming().status == 'cancelled'
+          ) ||
+          isAdmin()
+        );
+
+      allow delete: if isAdmin() && isValidId(leadId);
+
+      // Master Gate for sensitive client phone/WhatsApp/address: strictly owner, unlocked Maâlem, or admin.
+      match /private/contact {
+        allow list: if false;
+        allow get: if isVerifiedUser() && isValidId(leadId) && (
+          existing().clientId == request.auth.uid ||
+          isAdmin() ||
+          (
+            exists(/databases/$(database)/documents/leads/$(leadId)) &&
+            request.auth.uid in get(/databases/$(database)/documents/leads/$(leadId)).data.unlockedBy
+          )
+        );
+        allow create: if isActiveVerifiedUser() &&
+          isValidId(leadId) &&
+          isValidLeadPrivateContact(incoming()) &&
+          incoming().clientId == request.auth.uid &&
+          incoming().updatedAt == request.time && (
+            exists(/databases/$(database)/documents/leads/$(leadId)) ||
+            existsAfter(/databases/$(database)/documents/leads/$(leadId))
+          );
+        allow update: if isActiveVerifiedUser() &&
+          isValidId(leadId) &&
+          isValidLeadPrivateContact(incoming()) &&
+          incoming().clientId == existing().clientId &&
+          incoming().updatedAt == request.time && (
+            existing().clientId == request.auth.uid || isAdmin()
+          );
+        allow delete: if isAdmin() && isValidId(leadId);
+      }
+    }
   }
 }
+

@@ -1,19 +1,16 @@
 import { uiText, interpolateCopy } from '../../i18n/uiCopy';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BellRing,
   Briefcase,
-  CheckCircle2,
+  Coins,
   MapPin,
   Radar,
-  Send,
   SlidersHorizontal,
   Zap,
 } from 'lucide-react';
 import {
   computeQuotationTotals,
   filterJobPosts,
-  formatMadCurrency,
   getDefaultQuoteValidUntilIso,
   validateJobProposalInput,
   type JobPostRecord,
@@ -28,6 +25,7 @@ import type { Translations } from '../../i18n/translations';
 import type { SubmitProposalPayload } from '../../hooks/useJobPosts';
 import type { TestWhatsAppAlertResult } from '../../hooks/useLeadAlerts';
 import type { LeadAlertRecord } from '../../utils/whatsappLeadAlerts';
+import type { LeadPrivateContact, LeadRecord } from '../../types/wallet';
 import { mapProfileSaveError } from '../../utils/authHelpers';
 import {
   evaluateProviderServiceZoneMatch,
@@ -38,11 +36,11 @@ import {
 import {
   countAdvancedProviderLeadFilters,
   createDefaultProviderLeadFilters,
-  getJobPostPhotos,
 } from '../../utils/uxHelpers';
 import { ProviderLeadsFilterDrawer } from './ProviderLeadsFilterDrawer';
 import { ProviderQuoteComposer } from './ProviderQuoteComposer';
 import { ProviderWhatsAppAlertBar } from './ProviderWhatsAppAlertBar';
+import { MaskedLeadCard } from '../wallet/MaskedLeadCard';
 
 interface ProviderLeadsTabProps {
   lang: LanguageCode;
@@ -54,6 +52,13 @@ interface ProviderLeadsTabProps {
   highlightedJobId?: string | null;
   autoOpenQuote?: boolean;
   leadAlerts?: LeadAlertRecord[];
+  walletBalance?: number;
+  leadsById?: Record<string, LeadRecord>;
+  unlockedContactsByLeadId?: Record<string, LeadPrivateContact>;
+  onUnlockLead?: (leadId: string) => Promise<unknown>;
+  onFlagLeadUnreachable?: (leadId: string) => Promise<unknown>;
+  onGoToWallet?: () => void;
+  onGoToVerification?: () => void;
   onToggleWhatsappAlerts?: (provider: VettedProvider) => Promise<void> | void;
   onTestWhatsappAlert?: (provider: VettedProvider) => Promise<TestWhatsAppAlertResult>;
   onMarkLeadAlertOpened?: (jobId: string) => void;
@@ -71,6 +76,13 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
   highlightedJobId = null,
   autoOpenQuote = false,
   leadAlerts = [],
+  walletBalance = 0,
+  leadsById = {},
+  unlockedContactsByLeadId = {},
+  onUnlockLead,
+  onFlagLeadUnreachable,
+  onGoToWallet,
+  onGoToVerification,
   onToggleWhatsappAlerts,
   onTestWhatsappAlert,
   onMarkLeadAlertOpened,
@@ -79,6 +91,7 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
 }) => {
   const isAr = lang === 'ar';
   const uxCopy = uiText(isAr).ux;
+  const walletCopy = uiText(isAr).wallet;
 
   // Smart Default Filtering: automatically pre-filter by artisan's registered trade, city, and service zones
   const hasZonesConfigured = useMemo(
@@ -495,15 +508,28 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
                 </>
               )}
           </div>
-          {hasAnyFilter && (
-            <button
-              type="button"
-              onClick={clearAllFilters}
-              className="text-emerald-700 font-semibold hover:underline cursor-pointer"
-            >
-              {uxCopy.leadsShowAllOffersBtn}
-            </button>
-          )}
+          <div className="flex items-center gap-3">
+            {onGoToWallet && (
+              <button
+                type="button"
+                data-testid="leads-wallet-balance-pill"
+                onClick={onGoToWallet}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 text-amber-300 font-bold tabular-nums hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <Coins className="w-3.5 h-3.5 shrink-0" />
+                <span>{interpolateCopy(walletCopy.leadWalletBalancePill, { v0: walletBalance })}</span>
+              </button>
+            )}
+            {hasAnyFilter && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="text-emerald-700 font-semibold hover:underline cursor-pointer"
+              >
+                {uxCopy.leadsShowAllOffersBtn}
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -564,171 +590,39 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
             const zoneEval = evaluateProviderServiceZoneMatch(ownProvider, job.city, job.neighborhood);
 
             return (
-              <div
+              <MaskedLeadCard
                 key={job.id}
-                data-testid={`lead-card-${job.id}`}
-                className={`bg-white rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-2xs transition-shadow ${
-                  isDeepLinked
-                    ? 'border-2 border-emerald-600 ring-2 ring-emerald-200/80'
-                    : 'border border-slate-200'
-                }`}
-              >
-                <div className="space-y-3">
-                  {isDeepLinked && (
-                    <div
-                      data-testid="whatsapp-deeplink-lead-banner"
-                      className="flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900"
-                    >
-                      <BellRing className="w-4 h-4 text-emerald-700 shrink-0" />
-                      <span>{uxCopy.whatsappAlertsDeepLinkBanner}</span>
-                    </div>
-                  )}
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="px-2.5 py-0.5 rounded-full font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                        {t.categories[job.category]}
-                      </span>
-                      {job.urgency === 'urgent' && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                          <Zap className="w-3 h-3" />
-                          <span>{uiText(isAr).provider.urgent24h2}</span>
-                        </span>
-                      )}
-                      <span className="font-mono-tabular text-slate-400">#{job.jobRef}</span>
-                    </div>
-                    <span className="text-base font-bold tabular-nums text-emerald-700">
-                      {formatMadCurrency(job.budgetMad, lang)}
-                    </span>
-                  </div>
-
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900">{job.title}</h3>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-1">
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-amber-600" />
-                        <span>
-                          {t.cities[job.city]} · {job.neighborhood}
-                        </span>
-                      </span>
-                      {hasZonesConfigured && zoneEval.reason !== 'wrong_city' && (
-                        <>
-                          <span>·</span>
-                          <span
-                            data-testid={`lead-zone-badge-${job.id}`}
-                            className={`font-semibold ${
-                              zoneEval.matches ? 'text-emerald-700' : 'text-slate-500'
-                            }`}
-                          >
-                            {zoneEval.matches
-                              ? uxCopy.leadInYourZoneBadge
-                              : uxCopy.leadOutsideZoneBadge}
-                            {zoneEval.distanceKm !== null
-                              ? ` (${interpolateCopy(uxCopy.leadDistanceApprox, {
-                                  v0: zoneEval.distanceKm,
-                                })})`
-                              : ''}
-                          </span>
-                        </>
-                      )}
-                      <span>·</span>
-                      <span className="font-mono-tabular">
-                        {job.preferredDate} ({job.preferredTimeSlot})
-                      </span>
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-slate-700 leading-relaxed">{job.description}</p>
-
-                  {(() => {
-                    const photos = getJobPostPhotos(job);
-                    if (photos.length === 0) return null;
-                    return (
-                      <div
-                        data-testid={`lead-photos-${job.id}`}
-                        className={`grid gap-2 ${
-                          photos.length === 1
-                            ? 'grid-cols-1'
-                            : photos.length === 2
-                            ? 'grid-cols-2'
-                            : 'grid-cols-3'
-                        }`}
-                      >
-                        {photos.map((photoUrl, idx) => (
-                          <a
-                            key={`${photoUrl}-${idx}`}
-                            href={photoUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="block rounded-xl overflow-hidden border border-slate-200 bg-slate-50 hover:opacity-95 transition-opacity"
-                          >
-                            <img
-                              src={photoUrl}
-                              alt={`${job.title} (${idx + 1})`}
-                              className={`w-full object-cover ${
-                                photos.length === 1 ? 'h-40' : 'h-28'
-                              }`}
-                            />
-                          </a>
-                        ))}
-                      </div>
-                    );
-                  })()}
-                </div>
-
-                <div className="pt-3 border-t border-slate-100 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="text-slate-600">
-                      {uiText(isAr).provider.client}{' '}
-                      <strong className="text-slate-900">{job.clientName.split(' ')[0]}</strong> ·{' '}
-                      {job.proposalCount} {uiText(isAr).provider.devisDejaEnvoyes}
-                    </span>
-
-                    {existingProposal && existingProposal.status !== 'withdrawn' && !isQuoting ? (
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>
-                            {interpolateCopy(uiText(isAr).provider.devisEnvoye, { v0: formatMadCurrency(existingProposal.proposedPriceMad, lang) })}
-                          </span>
-                        </span>
-                        {existingProposal.status === 'pending' && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenQuoteComposer(job, existingProposal)}
-                              className="text-emerald-700 hover:underline font-medium cursor-pointer"
-                            >
-                              {uiText(isAr).provider.modifier}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                void onWithdrawJobProposal(job.id);
-                              }}
-                              className="text-rose-700 hover:underline font-medium cursor-pointer"
-                            >
-                              {uiText(isAr).provider.retirer}
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    ) : !isQuoting ? (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenQuoteComposer(job, existingProposal)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl transition-colors cursor-pointer"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        <span>
-                          {existingProposal?.status === 'withdrawn'
-                            ? uiText(isAr).provider.modifierRenvoyerUnDevis
-                            : uiText(isAr).provider.proposerUnDevis}
-                        </span>
-                      </button>
-                    ) : null}
-                  </div>
-
-                  {isQuoting && (
+                lang={lang}
+                t={t}
+                currentUid={currentUid}
+                job={job}
+                leadMeta={leadsById[job.id]}
+                unlockedContact={unlockedContactsByLeadId[job.id]}
+                existingProposal={existingProposal}
+                isDeepLinked={isDeepLinked}
+                hasZonesConfigured={hasZonesConfigured}
+                zoneEval={zoneEval}
+                walletBalance={walletBalance}
+                isCinVerified={Boolean(ownProvider.verifiedBadge || ownProvider.cinVerified)}
+                isQuoting={isQuoting}
+                onUnlockLead={async (leadId) => {
+                  if (onUnlockLead) {
+                    await onUnlockLead(leadId);
+                  }
+                }}
+                onFlagUnreachable={async (leadId) => {
+                  if (onFlagLeadUnreachable) {
+                    await onFlagLeadUnreachable(leadId);
+                  }
+                }}
+                onGoToWallet={onGoToWallet}
+                onGoToVerification={onGoToVerification}
+                onOpenQuoteComposer={() => handleOpenQuoteComposer(job, existingProposal)}
+                onWithdrawProposal={() => {
+                  void onWithdrawJobProposal(job.id);
+                }}
+                quoteComposerNode={
+                  isQuoting ? (
                     <ProviderQuoteComposer
                       lang={lang}
                       t={t}
@@ -752,9 +646,9 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
                         void handleSendQuote(e, job);
                       }}
                     />
-                  )}
-                </div>
-              </div>
+                  ) : null
+                }
+              />
             );
           })}
         </div>

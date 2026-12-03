@@ -1,0 +1,308 @@
+import React from 'react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { ProviderWalletTab } from '../components/wallet/ProviderWalletTab';
+import { MaskedLeadCard } from '../components/wallet/MaskedLeadCard';
+import { AdminTopupQueue } from '../components/admin/AdminTopupQueue';
+import { TRANSLATIONS } from '../i18n/translations';
+import type { LeadRecord, ProviderWallet, TopupRequest, WalletLedgerEntry } from '../types/wallet';
+import type { JobPostRecord } from '../utils/marketplace';
+
+const SAMPLE_WALLET: ProviderWallet = {
+  uid: 'maalem_1',
+  balance: 12,
+  artisanRefCode: 'MK-4082A',
+  welcomeBonusClaimed: true,
+  totalPurchasedMAD: 250,
+  proPassExpiresAtIso: null,
+  updatedAtIso: '2026-06-01T10:00:00.000Z',
+};
+
+const SAMPLE_LEDGER: WalletLedgerEntry[] = [
+  {
+    id: 'tx_1',
+    uid: 'maalem_1',
+    type: 'topup_cashplus',
+    amount: 30,
+    referenceId: 'req_1',
+    idempotencyKey: 'topup_req_1',
+    note: 'Recharge artisan (250 DH — cashplus)',
+    createdAtIso: '2026-06-01T09:00:00.000Z',
+  },
+  {
+    id: 'tx_2',
+    uid: 'maalem_1',
+    type: 'lead_unlock',
+    amount: -2,
+    referenceId: 'lead_1',
+    idempotencyKey: 'unlock_lead_1_maalem_1',
+    note: 'Déblocage contact #JOB-101',
+    createdAtIso: '2026-06-01T10:30:00.000Z',
+  },
+];
+
+const SAMPLE_JOB: JobPostRecord = {
+  id: 'lead_1',
+  jobRef: 'JOB-101',
+  clientId: 'client_1',
+  clientName: 'Karim Tazi',
+  clientPhone: '+212661445566',
+  title: 'Fuite robinet cuisine',
+  category: 'Plomberie',
+  city: 'Casablanca',
+  neighborhood: 'Maârif',
+  description: 'Fuite importante sous évier de cuisine.',
+  budgetMad: 450,
+  urgency: 'this_week',
+  preferredDate: '2026-06-05',
+  preferredTimeSlot: '09:00 - 12:00',
+  status: 'open',
+  proposalCount: 0,
+  createdAtIso: '2026-06-01',
+};
+
+const SAMPLE_LEAD_META: LeadRecord = {
+  id: 'lead_1',
+  clientId: 'client_1',
+  jobRef: 'JOB-101',
+  title: 'Fuite robinet cuisine',
+  trade: 'Plomberie',
+  city: 'Casablanca',
+  neighborhood: 'Maârif',
+  description: 'Fuite importante sous évier de cuisine.',
+  photos: [],
+  budgetMad: 450,
+  urgency: 'this_week',
+  preferredDate: '2026-06-05',
+  preferredTimeSlot: '09:00 - 12:00',
+  creditCost: 2,
+  unlockedCount: 1,
+  maxUnlocks: 3,
+  unlockedBy: ['other_maalem'],
+  status: 'open',
+  clientPhoneVerified: true,
+  createdAtIso: '2026-06-01T08:00:00.000Z',
+  updatedAtIso: '2026-06-01T08:00:00.000Z',
+};
+
+describe('Lead Credit Monetization UI', () => {
+  it('ProviderWalletTab renders balance, MK-XXXX code, 3 MAD packs, ledger, and opens TopupModal', async () => {
+    const onSubmitTopup = vi.fn().mockResolvedValue({});
+    render(
+      <ProviderWalletTab
+        lang="fr"
+        uid="maalem_1"
+        providerName="Maâlem Hassan"
+        isCinVerified={true}
+        wallet={SAMPLE_WALLET}
+        ledger={SAMPLE_LEDGER}
+        topupRequests={[]}
+        onSubmitTopupRequest={onSubmitTopup}
+      />
+    );
+
+    expect(screen.getByTestId('wallet-balance-value')).toHaveTextContent('12');
+    expect(screen.getByTestId('wallet-ref-code')).toHaveTextContent('MK-4082A');
+    expect(screen.getByTestId('credit-pack-card-depart')).toBeInTheDocument();
+    expect(screen.getByTestId('credit-pack-card-artisan')).toBeInTheDocument();
+    expect(screen.getByTestId('credit-pack-card-equipe')).toBeInTheDocument();
+    expect(screen.getByTestId('wallet-ledger-list')).toHaveTextContent('+30');
+    expect(screen.getByTestId('wallet-ledger-list')).toHaveTextContent('-2');
+
+    // Open TopupModal on Popular Artisan pack, switch to CashPlus, and submit
+    fireEvent.click(screen.getByTestId('select-pack-artisan'));
+    expect(screen.getByTestId('topup-modal')).toBeInTheDocument();
+    expect(screen.getByTestId('topup-modal-ref-code')).toHaveTextContent('MK-4082A');
+    fireEvent.click(screen.getByTestId('topup-method-cashplus'));
+    expect(screen.getByTestId('topup-whatsapp-link')).toHaveAttribute(
+      'href',
+      expect.stringContaining('wa.me')
+    );
+
+    fireEvent.click(screen.getByTestId('topup-submit-btn'));
+    await waitFor(() => {
+      expect(onSubmitTopup).toHaveBeenCalledWith(
+        expect.objectContaining({ packId: 'artisan', method: 'cashplus' })
+      );
+      expect(screen.getByTestId('topup-submitted-state')).toBeInTheDocument();
+    });
+  });
+
+  it('ProviderWalletTab mirrors RTL cleanly in Arabic mode', () => {
+    render(
+      <ProviderWalletTab
+        lang="ar"
+        uid="maalem_1"
+        isCinVerified={true}
+        wallet={SAMPLE_WALLET}
+        ledger={SAMPLE_LEDGER}
+        topupRequests={[]}
+        onSubmitTopupRequest={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('provider-wallet-tab')).toHaveAttribute('dir', 'rtl');
+    expect(screen.getByText('محفظة رصيد المعلم')).toBeInTheDocument();
+  });
+
+  it('MaskedLeadCard masks phone, shows 2/3 slots, confirms unlock with balance transition, and handles insufficient credits', async () => {
+    const onUnlock = vi.fn().mockResolvedValue({});
+    const onGoToWallet = vi.fn();
+    const { rerender } = render(
+      <MaskedLeadCard
+        lang="fr"
+        t={TRANSLATIONS.fr}
+        currentUid="maalem_1"
+        job={SAMPLE_JOB}
+        leadMeta={SAMPLE_LEAD_META}
+        isDeepLinked={false}
+        hasZonesConfigured={false}
+        zoneEval={{ matches: true, reason: 'selected_neighborhood', distanceKm: 1 }}
+        walletBalance={12}
+        isCinVerified={true}
+        isQuoting={false}
+        onUnlockLead={onUnlock}
+        onFlagUnreachable={vi.fn()}
+        onGoToWallet={onGoToWallet}
+        onOpenQuoteComposer={vi.fn()}
+        onWithdrawProposal={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('lead-masked-contact-lead_1')).toHaveTextContent('+212 6•• ••• •••');
+    expect(screen.getByTestId('lead-slots-badge-lead_1')).toHaveTextContent('2/3');
+    expect(screen.getByTestId('lead-cost-badge-lead_1')).toHaveTextContent('2');
+
+    // Open inline unlock confirmation
+    fireEvent.click(screen.getByTestId('lead-unlock-btn-lead_1'));
+    expect(screen.getByTestId('lead-unlock-confirm-lead_1')).toHaveTextContent('12');
+    expect(screen.getByTestId('lead-unlock-confirm-lead_1')).toHaveTextContent('10');
+
+    fireEvent.click(screen.getByTestId('lead-confirm-unlock-btn-lead_1'));
+    await waitFor(() => {
+      expect(onUnlock).toHaveBeenCalledWith('lead_1');
+    });
+
+    // Insufficient credits state shows Recharge CTA
+    rerender(
+      <MaskedLeadCard
+        lang="fr"
+        t={TRANSLATIONS.fr}
+        currentUid="maalem_1"
+        job={SAMPLE_JOB}
+        leadMeta={SAMPLE_LEAD_META}
+        isDeepLinked={false}
+        hasZonesConfigured={false}
+        zoneEval={{ matches: true, reason: 'selected_neighborhood', distanceKm: 1 }}
+        walletBalance={1}
+        isCinVerified={true}
+        isQuoting={false}
+        onUnlockLead={onUnlock}
+        onFlagUnreachable={vi.fn()}
+        onGoToWallet={onGoToWallet}
+        onOpenQuoteComposer={vi.fn()}
+        onWithdrawProposal={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getByTestId('lead-unlock-btn-lead_1'));
+    fireEvent.click(screen.getByTestId('lead-recharge-cta-lead_1'));
+    expect(onGoToWallet).toHaveBeenCalledTimes(1);
+
+    // Unlocked state reveals Call, WhatsApp, Express Quote, and Unreachable Flag
+    const onFlag = vi.fn().mockResolvedValue({});
+    rerender(
+      <MaskedLeadCard
+        lang="fr"
+        t={TRANSLATIONS.fr}
+        currentUid="maalem_1"
+        job={SAMPLE_JOB}
+        leadMeta={{
+          ...SAMPLE_LEAD_META,
+          unlockedCount: 2,
+          unlockedBy: ['other_maalem', 'maalem_1'],
+          unlockedAtByUid: { maalem_1: new Date().toISOString() },
+        }}
+        unlockedContact={{
+          clientId: 'client_1',
+          clientName: 'Karim Tazi',
+          clientPhone: '+212661445566',
+          clientWhatsapp: '+212661445566',
+          updatedAtIso: new Date().toISOString(),
+        }}
+        isDeepLinked={false}
+        hasZonesConfigured={false}
+        zoneEval={{ matches: true, reason: 'selected_neighborhood', distanceKm: 1 }}
+        walletBalance={10}
+        isCinVerified={true}
+        isQuoting={false}
+        onUnlockLead={onUnlock}
+        onFlagUnreachable={onFlag}
+        onOpenQuoteComposer={vi.fn()}
+        onWithdrawProposal={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('lead-unlocked-panel-lead_1')).toHaveTextContent('+212661445566');
+    expect(screen.getByTestId('lead-call-btn-lead_1')).toHaveAttribute('href', 'tel:+212661445566');
+    expect(screen.getByTestId('lead-whatsapp-btn-lead_1')).toHaveAttribute(
+      'href',
+      'https://wa.me/212661445566'
+    );
+    expect(screen.getByTestId('lead-express-quote-btn-lead_1')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('lead-flag-unreachable-btn-lead_1'));
+    await waitFor(() => {
+      expect(onFlag).toHaveBeenCalledWith('lead_1');
+    });
+  });
+
+  it('AdminTopupQueue approves top-ups and triggers lead credit refunds', async () => {
+    const onApprove = vi.fn().mockResolvedValue({});
+    const onReject = vi.fn().mockResolvedValue({});
+    const onRefund = vi.fn().mockResolvedValue({});
+
+    const pendingReq: TopupRequest = {
+      id: 'topup_1',
+      uid: 'maalem_1',
+      artisanRefCode: 'MK-4082A',
+      providerName: 'Maâlem Hassan',
+      packId: 'artisan',
+      amountMAD: 250,
+      creditsToGrant: 30,
+      method: 'cashplus',
+      receiptUrl: 'https://example.com/receipt.png',
+      status: 'pending',
+      createdAtIso: '2026-06-01T10:00:00.000Z',
+      reviewedAtIso: null,
+      reviewedBy: null,
+    };
+
+    const flaggedLead: LeadRecord = {
+      ...SAMPLE_LEAD_META,
+      unlockedCount: 2,
+      unlockedBy: ['maalem_1', 'maalem_2'],
+      unreachableFlags: ['maalem_1', 'maalem_2'],
+    };
+
+    render(
+      <AdminTopupQueue
+        lang="fr"
+        topupRequests={[pendingReq]}
+        refundableLeads={[flaggedLead]}
+        onApproveTopup={onApprove}
+        onRejectTopup={onReject}
+        onRefundLead={onRefund}
+      />
+    );
+
+    expect(screen.getByTestId('admin-topup-row-topup_1')).toHaveTextContent('MK-4082A');
+    fireEvent.click(screen.getByTestId('admin-approve-topup-topup_1'));
+    await waitFor(() => {
+      expect(onApprove).toHaveBeenCalledWith(pendingReq);
+    });
+
+    fireEvent.click(screen.getByTestId('admin-refund-btn-lead_1'));
+    await waitFor(() => {
+      expect(onRefund).toHaveBeenCalledWith(flaggedLead, expect.any(String));
+    });
+  });
+});

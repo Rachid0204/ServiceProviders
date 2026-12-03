@@ -44,6 +44,7 @@ import {
   type VettedProvider,
 } from '../utils/marketplace';
 import { buildBootstrapClientProfile } from '../utils/authHelpers';
+import { MAX_LEAD_UNLOCKS, computeLeadCreditCost } from '../config/pricing';
 import { dispatchUserNotification } from './useNotifications';
 import type { DispatchLeadAlertsJobInput } from './useLeadAlerts';
 
@@ -342,6 +343,42 @@ export function useJobPosts(params: {
         updatedAt: serverTimestamp(),
       };
 
+      const creditCost = computeLeadCreditCost({
+        budgetMad: jobDocData.budgetMad,
+        urgency: jobDocData.urgency,
+      });
+
+      const leadDocData = {
+        clientId: firebaseUser.uid,
+        jobRef,
+        title: jobDocData.title,
+        trade: jobDocData.category,
+        city: jobDocData.city,
+        neighborhood: jobDocData.neighborhood,
+        description: jobDocData.description,
+        photos: boundedPhotos,
+        budgetMad: jobDocData.budgetMad,
+        urgency: jobDocData.urgency,
+        preferredDate: jobDocData.preferredDate,
+        preferredTimeSlot: jobDocData.preferredTimeSlot,
+        creditCost,
+        unlockedCount: 0,
+        maxUnlocks: MAX_LEAD_UNLOCKS,
+        unlockedBy: [] as string[],
+        status: 'open',
+        clientPhoneVerified: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      const leadContactDocData = {
+        clientId: firebaseUser.uid,
+        clientName: jobDocData.clientName,
+        clientPhone: jobDocData.clientPhone,
+        clientWhatsapp: jobDocData.clientPhone,
+        updatedAt: serverTimestamp(),
+      };
+
       const path = `jobPosts/${jobId}`;
       try {
         let needsBootstrap = !userProfile || userProfile.uid !== firebaseUser.uid;
@@ -349,8 +386,10 @@ export function useJobPosts(params: {
           const existingSnap = await getDoc(doc(db, 'users', firebaseUser.uid));
           needsBootstrap = !existingSnap.exists();
         }
+        const batch = writeBatch(db);
+        let bootstrappedProfile: UserProfileRecord | null = null;
         if (needsBootstrap) {
-          const bootstrapProfile = buildBootstrapClientProfile({
+          bootstrappedProfile = buildBootstrapClientProfile({
             uid: firebaseUser.uid,
             fullName: payload.clientName,
             phone: payload.clientPhone,
@@ -358,18 +397,19 @@ export function useJobPosts(params: {
             neighborhood: payload.neighborhood,
             languagePref: lang,
           });
-          const batch = writeBatch(db);
           batch.set(doc(db, 'users', firebaseUser.uid), {
-            ...bootstrapProfile,
+            ...bootstrappedProfile,
             termsAcceptedAt: serverTimestamp(),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
-          batch.set(doc(db, 'jobPosts', jobId), jobDocData);
-          await batch.commit();
-          onBootstrapUserProfile?.(bootstrapProfile);
-        } else {
-          await setDoc(doc(db, 'jobPosts', jobId), jobDocData);
+        }
+        batch.set(doc(db, 'jobPosts', jobId), jobDocData);
+        batch.set(doc(db, 'leads', jobId), leadDocData);
+        batch.set(doc(db, 'leads', jobId, 'private', 'contact'), leadContactDocData);
+        await batch.commit();
+        if (bootstrappedProfile) {
+          onBootstrapUserProfile?.(bootstrappedProfile);
         }
       } catch (err) {
         handleFirestoreError(err, OperationType.CREATE, path);
@@ -410,6 +450,15 @@ export function useJobPosts(params: {
           status: 'cancelled',
           updatedAt: serverTimestamp(),
         });
+        // Mirror cancellation on leads/{jobId} so credit refund protection is immediately visible
+        const leadRef = doc(db, 'leads', jobId);
+        const leadSnap = await getDoc(leadRef);
+        if (leadSnap.exists()) {
+          await updateDoc(leadRef, {
+            status: 'cancelled',
+            updatedAt: serverTimestamp(),
+          });
+        }
       } catch (err) {
         reportFirestoreError(err, OperationType.UPDATE, path);
         setJobActionError(

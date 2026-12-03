@@ -49,6 +49,7 @@ import {
 import type { ProviderOverride } from './useProviders';
 import type { AdminBookingPatch } from './useBookings';
 import { isDemoFixturesEnabled } from '../utils/featureFlags';
+import { triggerAdminWelcomeBonusApi } from './useAdminWallet';
 
 // Preview-only pending-CIN applicants (never mixed into live authenticated Admin views)
 const SEEDED_PENDING_APPLICANTS: VettedProvider[] = [
@@ -574,11 +575,21 @@ export function useAdminData(params: {
         `${nextVerified ? 'CIN approuvée' : 'CIN révoquée'} pour ${provider.fullNameFr} (${provider.location.city})`
       );
 
+      let bonusGranted = false;
+      if (nextVerified) {
+        const bonusRes = await triggerAdminWelcomeBonusApi(firebaseUser, provider.uid);
+        bonusGranted = Boolean(bonusRes?.granted);
+      }
+
       showToast(
         nextVerified
           ? {
-              fr: `Badge CIN vérifié activé pour ${provider.fullNameFr}`,
-              ar: `تم تفعيل شارة البطاقة الوطنية (CIN) للمعلم ${provider.fullNameAr}`,
+              fr: bonusGranted
+                ? `Badge CIN vérifié activé + Pack Découverte (+3 crédits) crédité pour ${provider.fullNameFr}`
+                : `Badge CIN vérifié activé pour ${provider.fullNameFr}`,
+              ar: bonusGranted
+                ? `تم تفعيل شارة البطاقة الوطنية ومنح باقة الترحيب (+3 رصيد) للمعلم ${provider.fullNameAr}`
+                : `تم تفعيل شارة البطاقة الوطنية (CIN) للمعلم ${provider.fullNameAr}`,
             }
           : {
               fr: `Badge CIN révoqué pour ${provider.fullNameFr}`,

@@ -1,0 +1,275 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+export interface FirestoreRestConfig {
+  projectId: string;
+  databaseId: string;
+  baseOrigin?: string;
+}
+
+export interface FirestoreRestDoc {
+  path: string;
+  exists: boolean;
+  data: Record<string, unknown> | null;
+}
+
+export interface FirestoreRestWriteOp {
+  docPath: string;
+  data: Record<string, unknown>;
+  serverTimestampFields?: string[];
+  /** true = must exist (update), false = must not exist (create), undefined = upsert */
+  mustExist?: boolean;
+}
+
+export class FirestoreRestError extends Error {
+  readonly status: number;
+  readonly body: string;
+
+  constructor(status: number, message: string, body = '') {
+    super(message);
+    this.name = 'FirestoreRestError';
+    this.status = status;
+    this.body = body;
+  }
+}
+
+export function resolveFirestoreRestConfig(): FirestoreRestConfig {
+  let projectId = process.env.VITE_FIREBASE_PROJECT_ID?.trim() || '';
+  let databaseId = process.env.VITE_FIREBASE_DATABASE_ID?.trim() || '';
+
+  try {
+    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as {
+        projectId?: string;
+        firestoreDatabaseId?: string;
+      };
+      if (!projectId && parsed.projectId) projectId = parsed.projectId;
+      if (!databaseId && parsed.firestoreDatabaseId) databaseId = parsed.firestoreDatabaseId;
+    }
+  } catch {
+    // fallback below
+  }
+
+  return {
+    projectId: projectId || 'serviceproviders-530c4',
+    databaseId: databaseId || '(default)',
+    baseOrigin: 'https://firestore.googleapis.com',
+  };
+}
+
+export const ISO_TIMESTAMP_MARKER = '__firestore_timestamp__';
+
+export function asFirestoreTimestamp(iso: string): Record<string, string> {
+  return { [ISO_TIMESTAMP_MARKER]: iso };
+}
+
+export function toFirestoreValue(val: unknown): Record<string, unknown> {
+  if (val === null || val === undefined) {
+    return { nullValue: null };
+  }
+  if (typeof val === 'string') {
+    return { stringValue: val };
+  }
+  if (typeof val === 'boolean') {
+    return { booleanValue: val };
+  }
+  if (typeof val === 'number') {
+    return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+  }
+  if (Array.isArray(val)) {
+    return { arrayValue: { values: val.map((item) => toFirestoreValue(item)) } };
+  }
+  if (typeof val === 'object') {
+    const obj = val as Record<string, unknown>;
+    if (typeof obj[ISO_TIMESTAMP_MARKER] === 'string') {
+      return { timestampValue: obj[ISO_TIMESTAMP_MARKER] };
+    }
+    const fields: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (v !== undefined) {
+        fields[k] = toFirestoreValue(v);
+      }
+    }
+    return { mapValue: { fields } };
+  }
+  return { nullValue: null };
+}
+
+export function fromFirestoreValue(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return null;
+  const v = raw as Record<string, unknown>;
+  if ('nullValue' in v) return null;
+  if ('stringValue' in v) return String(v.stringValue ?? '');
+  if ('booleanValue' in v) return Boolean(v.booleanValue);
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return Number(v.doubleValue);
+  if ('timestampValue' in v) return String(v.timestampValue ?? '');
+  if ('arrayValue' in v) {
+    const arr = v.arrayValue as { values?: unknown[] } | undefined;
+    return Array.isArray(arr?.values) ? arr.values.map((item) => fromFirestoreValue(item)) : [];
+  }
+  if ('mapValue' in v) {
+    const map = v.mapValue as { fields?: Record<string, unknown> } | undefined;
+    const out: Record<string, unknown> = {};
+    if (map?.fields) {
+      for (const [k, fv] of Object.entries(map.fields)) {
+        out[k] = fromFirestoreValue(fv);
+      }
+    }
+    return out;
+  }
+  return null;
+}
+
+export function decodeFirestoreDocumentFields(
+  fields: Record<string, unknown> | undefined
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (!fields) return out;
+  for (const [k, v] of Object.entries(fields)) {
+    out[k] = fromFirestoreValue(v);
+  }
+  return out;
+}
+
+/**
+ * Lightweight Firestore v1 REST client that forwards the verified caller's Firebase ID token.
+ * Works seamlessly on Starter Tier projects without requiring Cloud IAM / firebase-admin credentials,
+ * while remaining 100% protected by firestore.rules.
+ */
+export class FirestoreRestClient {
+  private readonly projectId: string;
+  private readonly databaseId: string;
+  private readonly baseOrigin: string;
+  private readonly bearerToken: string;
+
+  constructor(bearerToken: string, config?: Partial<FirestoreRestConfig>) {
+    const resolved = resolveFirestoreRestConfig();
+    this.projectId = config?.projectId || resolved.projectId;
+    this.databaseId = config?.databaseId || resolved.databaseId;
+    this.baseOrigin = config?.baseOrigin || resolved.baseOrigin || 'https://firestore.googleapis.com';
+    this.bearerToken = bearerToken;
+  }
+
+  private get documentsRootName(): string {
+    return `projects/${this.projectId}/databases/${this.databaseId}/documents`;
+  }
+
+  private get documentsBaseUrl(): string {
+    return `${this.baseOrigin}/v1/${this.documentsRootName}`;
+  }
+
+  private buildHeaders(): Record<string, string> {
+    return {
+      Authorization: `Bearer ${this.bearerToken}`,
+      'Content-Type': 'application/json',
+    };
+  }
+
+  async getDocument(docPath: string, transaction?: string): Promise<FirestoreRestDoc> {
+    const cleanPath = docPath.replace(/^\/+/, '');
+    const qs = transaction ? `?transaction=${encodeURIComponent(transaction)}` : '';
+    const res = await fetch(`${this.documentsBaseUrl}/${cleanPath}${qs}`, {
+      method: 'GET',
+      headers: this.buildHeaders(),
+    });
+    if (res.status === 404) {
+      return { path: cleanPath, exists: false, data: null };
+    }
+    if (!res.ok) {
+      const body = await res.text();
+      throw new FirestoreRestError(
+        res.status,
+        `Firestore GET ${cleanPath} failed (${res.status})`,
+        body
+      );
+    }
+    const json = (await res.json()) as { fields?: Record<string, unknown> };
+    return {
+      path: cleanPath,
+      exists: true,
+      data: decodeFirestoreDocumentFields(json.fields),
+    };
+  }
+
+  async beginTransaction(): Promise<string> {
+    const res = await fetch(`${this.documentsBaseUrl}:beginTransaction`, {
+      method: 'POST',
+      headers: this.buildHeaders(),
+      body: JSON.stringify({ options: { readWrite: {} } }),
+    });
+    if (!res.ok) {
+      const body = await res.text();
+      throw new FirestoreRestError(
+        res.status,
+        `Firestore beginTransaction failed (${res.status})`,
+        body
+      );
+    }
+    const json = (await res.json()) as { transaction?: string };
+    if (!json.transaction) {
+      throw new FirestoreRestError(500, 'Firestore beginTransaction returned no transaction token');
+    }
+    return json.transaction;
+  }
+
+  async commitTransaction(
+    transaction: string | undefined,
+    ops: FirestoreRestWriteOp[]
+  ): Promise<void> {
+    const writes = ops.map((op) => {
+      const cleanPath = op.docPath.replace(/^\/+/, '');
+      const fields: Record<string, unknown> = {};
+      const serverTsSet = new Set(op.serverTimestampFields || []);
+      for (const [k, v] of Object.entries(op.data)) {
+        if (v !== undefined && !serverTsSet.has(k)) {
+          fields[k] = toFirestoreValue(v);
+        }
+      }
+      const writeObj: Record<string, unknown> = {
+        update: {
+          name: `${this.documentsRootName}/${cleanPath}`,
+          fields,
+        },
+      };
+      if (op.serverTimestampFields && op.serverTimestampFields.length > 0) {
+        writeObj.updateTransforms = op.serverTimestampFields.map((fieldPath) => ({
+          fieldPath,
+          setToServerValue: 'REQUEST_TIME',
+        }));
+      }
+      if (op.mustExist !== undefined) {
+        writeObj.currentDocument = { exists: op.mustExist };
+      }
+      return writeObj;
+    });
+
+    const bodyPayload: Record<string, unknown> = { writes };
+    if (transaction) {
+      bodyPayload.transaction = transaction;
+    }
+
+    const res = await fetch(`${this.documentsBaseUrl}:commit`, {
+      method: 'POST',
+      headers: this.buildHeaders(),
+      body: JSON.stringify(bodyPayload),
+    });
+    if (!res.ok) {
+      const body = await res.text();
+      throw new FirestoreRestError(res.status, `Firestore commit failed (${res.status})`, body);
+    }
+  }
+
+  async rollbackTransaction(transaction: string): Promise<void> {
+    try {
+      await fetch(`${this.documentsBaseUrl}:rollback`, {
+        method: 'POST',
+        headers: this.buildHeaders(),
+        body: JSON.stringify({ transaction }),
+      });
+    } catch {
+      // Best-effort rollback cleanup
+    }
+  }
+}

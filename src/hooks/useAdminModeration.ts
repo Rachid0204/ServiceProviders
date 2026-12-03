@@ -30,6 +30,7 @@ import {
   type AdminTargetCollection,
 } from '../utils/adminMetrics';
 import { dispatchUserNotification } from './useNotifications';
+import { triggerAdminWelcomeBonusApi } from './useAdminWallet';
 
 function formatTs(ts: unknown): string {
   if (ts && typeof ts === 'object' && 'toDate' in ts) {
@@ -278,6 +279,10 @@ export function useAdminModeration(params: {
               updatedAt: serverTimestamp(),
             });
           }
+        }
+
+        if (nextStatus === 'verified') {
+          await triggerAdminWelcomeBonusApi(firebaseUser, record.uid);
         }
 
         await writeAuditLog(

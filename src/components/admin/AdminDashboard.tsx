@@ -20,6 +20,7 @@ import {
   CheckCircle2,
   FileCheck,
   Scale,
+  Wallet,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type {
@@ -54,6 +55,8 @@ import { AdminProvidersSection } from './AdminProvidersSection';
 import { AdminBookingsSection } from './AdminBookingsSection';
 import { AdminKycReviewSection } from './AdminKycReviewSection';
 import { AdminDisputesModerationSection } from './AdminDisputesModerationSection';
+import { AdminTopupQueue } from './AdminTopupQueue';
+import type { LeadRecord, TopupRequest } from '../../types/wallet';
 import {
   AdminAuditSection,
   AdminReviewsSection,
@@ -86,6 +89,8 @@ interface AdminDashboardProps {
   kycDocuments: ProviderKycDocumentRecord[];
   disputes: DisputeRecord[];
   moderationReports: AdminModerationReportItem[];
+  topupRequests?: TopupRequest[];
+  refundableLeads?: LeadRecord[];
   systemSettings: SystemSettingsRecord;
   auditLogs: AdminAuditLog[];
   onToggleCinVerification: (provider: VettedProvider) => void;
@@ -108,6 +113,9 @@ interface AdminDashboardProps {
     report: AdminModerationReportItem,
     nextStatus: 'reviewed' | 'resolved' | 'dismissed'
   ) => Promise<void>;
+  onApproveTopup?: (req: TopupRequest) => Promise<unknown>;
+  onRejectTopup?: (req: TopupRequest, reason?: string) => Promise<unknown>;
+  onRefundLead?: (lead: LeadRecord, reason?: string) => Promise<unknown>;
   onReleaseEscrow: (booking: BookingRecord) => void;
   onRefundEscrow: (booking: BookingRecord) => void;
   onDisputeSplitEscrow: (booking: BookingRecord) => void;
@@ -143,6 +151,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   kycDocuments,
   disputes,
   moderationReports,
+  topupRequests = [],
+  refundableLeads = [],
   systemSettings,
   auditLogs,
   onToggleCinVerification,
@@ -154,6 +164,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onReviewProviderKyc,
   onUpdateDispute,
   onModerateReport,
+  onApproveTopup,
+  onRejectTopup,
+  onRefundLead,
   onReleaseEscrow,
   onRefundEscrow,
   onDisputeSplitEscrow,
@@ -347,6 +360,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       titleFr: 'Opérations & Finances',
       titleAr: 'العمليات والمالية',
       items: [
+        {
+          id: 'wallet',
+          labelFr: uiText(false).wallet.adminNavWallet,
+          labelAr: uiText(true).wallet.adminNavWallet,
+          count:
+            topupRequests.filter((r) => r.status === 'pending').length +
+              refundableLeads.length || undefined,
+          icon: Wallet,
+        },
         {
           id: 'bookings',
           labelFr: 'Réservations & Paiements',
@@ -671,6 +693,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               reports={moderationReports}
               onUpdateDispute={onUpdateDispute}
               onModerateReport={onModerateReport}
+            />
+          )}
+
+          {activeSection === 'wallet' && (
+            <AdminTopupQueue
+              lang={lang}
+              topupRequests={topupRequests}
+              refundableLeads={refundableLeads}
+              onApproveTopup={async (req) => {
+                if (onApproveTopup) await onApproveTopup(req);
+              }}
+              onRejectTopup={async (req, reason) => {
+                if (onRejectTopup) await onRejectTopup(req, reason);
+              }}
+              onRefundLead={async (lead, reason) => {
+                if (onRefundLead) await onRefundLead(lead, reason);
+              }}
             />
           )}
 

@@ -146,6 +146,7 @@ export const AppRouter: React.FC = () => {
             <Route path={ROUTE_PATHS.PROVIDER_CALENDAR} element={<ProviderDashboardPage />} />
             <Route path={ROUTE_PATHS.PROVIDER_VERIFICATION} element={<ProviderDashboardPage />} />
             <Route path={ROUTE_PATHS.PROVIDER_EARNINGS} element={<ProviderDashboardPage />} />
+            <Route path={ROUTE_PATHS.PROVIDER_WALLET} element={<ProviderDashboardPage />} />
           </Route>
         </Route>
 

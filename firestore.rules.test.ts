@@ -2556,4 +2556,30 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
   );
 });
 
+test('Lead Credit Monetization Rules, Storage Receipts & Composite Indexes: provider_wallets, wallet_ledger, topup_requests, leads, private/contact', () => {
+  assert.ok(rulesContent.includes('function isValidProviderWallet(data)'));
+  assert.ok(rulesContent.includes('match /provider_wallets/{uid}'));
+  assert.ok(rulesContent.includes('function isValidWalletLedgerEntry(data)'));
+  assert.ok(rulesContent.includes('match /wallet_ledger/{txId}'));
+  assert.ok(rulesContent.includes('allow update, delete: if false;'));
+  assert.ok(rulesContent.includes('function isValidTopupPackTuple(packId, amountMAD, creditsToGrant)'));
+  assert.ok(rulesContent.includes('match /topup_requests/{reqId}'));
+  assert.ok(rulesContent.includes('function isValidLead(data)'));
+  assert.ok(rulesContent.includes('match /leads/{leadId}'));
+  assert.ok(rulesContent.includes('match /private/contact'));
+  assert.ok(rulesContent.includes("incoming().unlockedCount < 3 ? incoming().status == 'open' : incoming().status == 'closed_to_quotes'"));
+  assert.ok(rulesContent.includes("existsAfter(/databases/$(database)/documents/wallet_ledger/$('unlock_' + leadId + '_' + request.auth.uid))"));
+
+  // Private top-up receipt storage rule
+  assert.ok(storageRulesContent.includes('match /topupReceipts/{uid}/{fileName}'));
+
+  const indexesRaw = fs.readFileSync(path.resolve(import.meta.dirname, 'firestore.indexes.json'), 'utf8');
+  const parsed = JSON.parse(indexesRaw) as { indexes: Array<{ collectionGroup: string }> };
+  const groups = new Set(parsed.indexes.map((i) => i.collectionGroup));
+  for (const col of ['wallet_ledger', 'topup_requests', 'leads']) {
+    assert.ok(groups.has(col), `Missing composite index for ${col} in firestore.indexes.json`);
+  }
+});
+
+
 

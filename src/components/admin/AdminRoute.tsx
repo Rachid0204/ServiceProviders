@@ -12,6 +12,7 @@ import type { ProviderOverride } from '../../hooks/useProviders';
 import type { AdminBookingPatch } from '../../hooks/useBookings';
 import { useAdminData } from '../../hooks/useAdminData';
 import { useAdminModeration } from '../../hooks/useAdminModeration';
+import { useAdminWallet } from '../../hooks/useAdminWallet';
 import { buildMessageThreadPath, buildProviderDetailPath } from '../../app/routePaths';
 import { AdminDashboard } from './AdminDashboard';
 
@@ -113,6 +114,18 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
     firebaseUser,
   });
 
+  const {
+    topupRequests,
+    refundableLeads,
+    walletToast,
+    approveTopup,
+    rejectTopup,
+    refundLead,
+  } = useAdminWallet({
+    isLiveAdmin,
+    firebaseUser,
+  });
+
   return (
     <AdminDashboard
       lang={lang}
@@ -124,7 +137,7 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
       isLiveAdmin={isLiveAdmin}
       isCheckingAdmin={isCheckingAdmin}
       isLoadingAdmin={isLoadingAdmin}
-      adminToast={moderationToast || adminToast}
+      adminToast={walletToast || moderationToast || adminToast}
       onGoogleSignIn={onGoogleSignIn}
       onSignOut={onSignOut}
       analytics={analytics}
@@ -136,6 +149,8 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
       kycDocuments={kycDocuments}
       disputes={adminDisputes}
       moderationReports={moderationReports}
+      topupRequests={topupRequests}
+      refundableLeads={refundableLeads}
       systemSettings={systemSettings}
       auditLogs={auditLogs}
       onToggleCinVerification={toggleProviderCinVerification}
@@ -147,6 +162,9 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
       onReviewProviderKyc={reviewProviderKyc}
       onUpdateDispute={updateAdminDispute}
       onModerateReport={moderateReport}
+      onApproveTopup={approveTopup}
+      onRejectTopup={rejectTopup}
+      onRefundLead={refundLead}
       onReleaseEscrow={releaseCmiEscrow}
       onRefundEscrow={refundCmiEscrow}
       onDisputeSplitEscrow={disputeSplitEscrow}

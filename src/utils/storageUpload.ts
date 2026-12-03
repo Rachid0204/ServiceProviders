@@ -48,7 +48,7 @@ function sanitizeFileName(name: string): string {
  */
 export async function uploadMarketplacePhoto(params: {
   file: File;
-  scope: 'bookings' | 'chats' | 'providers' | 'jobPosts' | 'reviews' | 'disputes';
+  scope: 'bookings' | 'chats' | 'providers' | 'jobPosts' | 'reviews' | 'disputes' | 'topupReceipts';
   entityId: string;
   userId: string | null;
   lang: 'fr' | 'ar';
@@ -69,6 +69,8 @@ export async function uploadMarketplacePhoto(params: {
   const storagePath =
     params.scope === 'providers'
       ? `providers/${params.userId}/portfolio/${safeName}`
+      : params.scope === 'topupReceipts'
+      ? `topupReceipts/${params.userId}/${safeName}`
       : `${params.scope}/${params.entityId}/${params.userId}/${safeName}`;
 
   const fileRef = ref(storage, storagePath);

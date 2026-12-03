@@ -954,6 +954,167 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ProviderWallet": {
+      "title": "ProviderWallet",
+      "description": "Maâlem prepaid credit wallet balance, unique MK-XXXX bank/CashPlus reference code, welcome bonus guard, and Phase 2 Pro Pass metadata.",
+      "type": "object",
+      "properties": {
+        "balance": { "type": "integer", "minimum": 0 },
+        "artisanRefCode": { "type": "string", "minLength": 7, "maxLength": 11 },
+        "welcomeBonusClaimed": { "type": "boolean" },
+        "totalPurchasedMAD": { "type": "integer", "minimum": 0 },
+        "proPassExpiresAt": { "type": ["string", "null"], "format": "date-time" },
+        "priorityNeighborhoods": {
+          "type": "array",
+          "items": { "type": "string" },
+          "maxItems": 2
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "balance",
+        "artisanRefCode",
+        "welcomeBonusClaimed",
+        "totalPurchasedMAD",
+        "proPassExpiresAt",
+        "updatedAt"
+      ]
+    },
+    "WalletLedgerEntry": {
+      "title": "WalletLedgerEntry",
+      "description": "Append-only immutable audit entry for every credit grant, top-up, lead unlock debit, or refund.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "type": {
+          "type": "string",
+          "enum": [
+            "welcome_bonus",
+            "topup_virement",
+            "topup_cashplus",
+            "topup_wafacash",
+            "topup_card",
+            "lead_unlock",
+            "refund"
+          ]
+        },
+        "amount": { "type": "integer" },
+        "referenceId": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "type",
+        "amount",
+        "referenceId",
+        "idempotencyKey",
+        "note",
+        "createdAt"
+      ]
+    },
+    "TopupRequest": {
+      "title": "TopupRequest",
+      "description": "Stage 1 cash-friendly credit pack top-up request (Virement, CashPlus, Wafacash) verified by admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "artisanRefCode": { "type": "string" },
+        "providerName": { "type": "string" },
+        "packId": { "type": "string", "enum": ["depart", "artisan", "equipe"] },
+        "amountMAD": { "type": "integer" },
+        "creditsToGrant": { "type": "integer" },
+        "method": { "type": "string", "enum": ["virement", "cashplus", "wafacash"] },
+        "receiptUrl": { "type": ["string", "null"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "rejectionReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "reviewedAt": { "type": ["string", "null"], "format": "date-time" },
+        "reviewedBy": { "type": ["string", "null"] }
+      },
+      "required": [
+        "uid",
+        "artisanRefCode",
+        "packId",
+        "amountMAD",
+        "creditsToGrant",
+        "method",
+        "receiptUrl",
+        "status",
+        "createdAt",
+        "reviewedAt",
+        "reviewedBy"
+      ]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "Masked client service lead readable by verified Maâlems with dynamic creditCost and 3-artisan unlock cap.",
+      "type": "object",
+      "properties": {
+        "clientId": { "type": "string" },
+        "jobRef": { "type": "string" },
+        "title": { "type": "string" },
+        "trade": { "type": "string" },
+        "city": { "type": "string" },
+        "neighborhood": { "type": "string" },
+        "description": { "type": "string" },
+        "photos": { "type": "array", "items": { "type": "string" }, "maxItems": 3 },
+        "budgetMad": { "type": "integer" },
+        "urgency": { "type": "string", "enum": ["urgent", "this_week", "flexible"] },
+        "preferredDate": { "type": "string" },
+        "preferredTimeSlot": { "type": "string" },
+        "creditCost": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "unlockedCount": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "maxUnlocks": { "type": "integer", "minimum": 3, "maximum": 3 },
+        "unlockedBy": { "type": "array", "items": { "type": "string" }, "maxItems": 3 },
+        "unreachableFlags": { "type": "array", "items": { "type": "string" }, "maxItems": 3 },
+        "refundedUids": { "type": "array", "items": { "type": "string" }, "maxItems": 3 },
+        "status": {
+          "type": "string",
+          "enum": ["open", "closed_to_quotes", "cancelled", "refunded"]
+        },
+        "clientPhoneVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "clientId",
+        "jobRef",
+        "title",
+        "trade",
+        "city",
+        "neighborhood",
+        "description",
+        "photos",
+        "budgetMad",
+        "urgency",
+        "preferredDate",
+        "preferredTimeSlot",
+        "creditCost",
+        "unlockedCount",
+        "maxUnlocks",
+        "unlockedBy",
+        "status",
+        "clientPhoneVerified",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeadPrivateContact": {
+      "title": "LeadPrivateContact",
+      "description": "Protected client phone/WhatsApp/address subdocument readable strictly by the client owner, unlocked Maâlems, or admin.",
+      "type": "object",
+      "properties": {
+        "clientId": { "type": "string" },
+        "clientName": { "type": "string" },
+        "clientPhone": { "type": "string" },
+        "clientWhatsapp": { "type": "string" },
+        "exactAddress": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["clientId", "clientName", "clientPhone", "clientWhatsapp", "updatedAt"]
     }
   },
   "firestore": {
@@ -1016,6 +1177,36 @@
         "$ref": "#/entities/LeadAlert"
       },
       "description": "Deterministic neighborhood/city WhatsApp lead alerts dispatched to opted-in Maâlems with a direct link to view and quote."
+    },
+    "/provider_wallets/{uid}": {
+      "schema": {
+        "$ref": "#/entities/ProviderWallet"
+      },
+      "description": "Maâlem credit balance, unique MK-XXXX transfer reference code, welcome bonus state, and Phase 2 Pro Pass fields."
+    },
+    "/wallet_ledger/{txId}": {
+      "schema": {
+        "$ref": "#/entities/WalletLedgerEntry"
+      },
+      "description": "Append-only immutable credit transaction ledger (welcome bonuses, top-ups, lead unlocks, and refunds)."
+    },
+    "/topup_requests/{reqId}": {
+      "schema": {
+        "$ref": "#/entities/TopupRequest"
+      },
+      "description": "Cash-friendly credit pack top-up requests (Virement, CashPlus, Wafacash) pending admin verification."
+    },
+    "/leads/{leadId}": {
+      "schema": {
+        "$ref": "#/entities/Lead"
+      },
+      "description": "Masked service leads with dynamic credit cost and 3-artisan unlock cap (zero contact PII)."
+    },
+    "/leads/{leadId}/private/contact": {
+      "schema": {
+        "$ref": "#/entities/LeadPrivateContact"
+      },
+      "description": "Strictly gated client contact details readable only by owner, unlocked Maâlems, or admin."
     }
   }
 }
