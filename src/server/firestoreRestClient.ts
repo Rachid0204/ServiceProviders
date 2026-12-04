@@ -193,6 +193,44 @@ export class FirestoreRestClient {
     };
   }
 
+  async listDocuments(
+    collectionPath: string,
+    pageSize = 200
+  ): Promise<Array<{ id: string; data: Record<string, unknown> }>> {
+    const cleanCollection = collectionPath.replace(/^\/+/, '');
+    const clampedPageSize = Math.max(1, Math.min(300, Math.round(pageSize)));
+    const res = await fetch(
+      `${this.documentsBaseUrl}/${cleanCollection}?pageSize=${clampedPageSize}`,
+      {
+        method: 'GET',
+        headers: this.buildHeaders(),
+      }
+    );
+    if (res.status === 404) {
+      return [];
+    }
+    if (!res.ok) {
+      const body = await res.text();
+      throw new FirestoreRestError(
+        res.status,
+        `Firestore LIST ${cleanCollection} failed (${res.status})`,
+        body
+      );
+    }
+    const json = (await res.json()) as {
+      documents?: Array<{ name?: string; fields?: Record<string, unknown> }>;
+    };
+    const docs = Array.isArray(json.documents) ? json.documents : [];
+    return docs.map((d) => {
+      const segments = String(d.name || '').split('/');
+      const id = segments[segments.length - 1] || '';
+      return {
+        id,
+        data: decodeFirestoreDocumentFields(d.fields),
+      };
+    });
+  }
+
   async beginTransaction(): Promise<string> {
     const res = await fetch(`${this.documentsBaseUrl}:beginTransaction`, {
       method: 'POST',

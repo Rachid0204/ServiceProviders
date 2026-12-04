@@ -30,14 +30,30 @@ import {
 import {
   FirestoreRestWalletStore,
   WalletEngineError,
-  approveTopupTransaction,
   createTopupRequestTransaction,
   flagLeadUnreachableTransaction,
   grantWelcomeBonusTransaction,
-  refundLeadTransaction,
-  rejectTopupTransaction,
   unlockLeadTransaction,
 } from './src/server/walletEngine.ts';
+import {
+  adjustProviderWalletTransaction,
+  approveCinVerificationTransaction,
+  approveTopupWithAudit,
+  fetchServerOverviewMetrics,
+  refundLeadWithAudit,
+  rejectCinVerificationTransaction,
+  rejectTopupWithAudit,
+  updateSystemConfigSectionTransaction,
+  updateUserAdminStatusTransaction,
+  type AdminActorContext,
+} from './src/server/adminEngine.ts';
+import { normalizeAdminRole } from './src/utils/adminDashboardHelpers.ts';
+import type {
+  AdminRole,
+  AdminTimeRange,
+  AdminUserStatusPatchPayload,
+  SystemConfigSectionId,
+} from './src/types/admin.ts';
 
 const ROOT_DIR = import.meta.dirname;
 const DIST_DIR = path.resolve(ROOT_DIR, 'dist');
@@ -92,6 +108,7 @@ interface VerifiedFirebaseUser {
   uid: string;
   email?: string;
   isAdminClaim: boolean;
+  adminRoleClaim: AdminRole | null;
   idToken: string;
 }
 
@@ -119,6 +136,7 @@ async function verifyFirebaseBearerToken(req: Request): Promise<VerifiedFirebase
       email_verified?: boolean;
       phone_number?: string;
       admin?: boolean;
+      adminRole?: string;
     };
 
     if (header.alg !== 'RS256' || !header.kid) return null;
@@ -145,6 +163,7 @@ async function verifyFirebaseBearerToken(req: Request): Promise<VerifiedFirebase
       uid: payload.sub,
       email: payload.email,
       isAdminClaim: payload.admin === true,
+      adminRoleClaim: normalizeAdminRole(payload.adminRole),
       idToken: token,
     };
   } catch {
@@ -152,18 +171,67 @@ async function verifyFirebaseBearerToken(req: Request): Promise<VerifiedFirebase
   }
 }
 
-async function isVerifiedAdminUser(
+async function resolveVerifiedAdminRole(
   user: VerifiedFirebaseUser,
   client: FirestoreRestClient
-): Promise<boolean> {
-  if (user.isAdminClaim) return true;
-  if (user.email && user.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL) return true;
+): Promise<AdminRole | null> {
+  if (user.isAdminClaim) {
+    return user.adminRoleClaim || 'super_admin';
+  }
+  if (user.email && user.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL) {
+    return 'super_admin';
+  }
   try {
     const adminDoc = await client.getDocument(`admins/${user.uid}`);
-    return adminDoc.exists;
+    if (!adminDoc.exists) return null;
+    return (
+      normalizeAdminRole(adminDoc.data?.adminRole) ||
+      normalizeAdminRole(adminDoc.data?.role) ||
+      'super_admin'
+    );
   } catch {
-    return false;
+    return null;
   }
+}
+
+async function requireAdminRequest(
+  req: Request,
+  res: Response,
+  allowedRoles: readonly AdminRole[]
+): Promise<{
+  verifiedUser: VerifiedFirebaseUser;
+  actor: AdminActorContext;
+  client: FirestoreRestClient;
+  store: FirestoreRestWalletStore;
+} | null> {
+  const verifiedUser = await verifyFirebaseBearerToken(req);
+  if (!verifiedUser) {
+    res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+    return null;
+  }
+  const client = new FirestoreRestClient(verifiedUser.idToken);
+  const resolvedRole = await resolveVerifiedAdminRole(verifiedUser, client);
+  if (!resolvedRole) {
+    res.status(403).json({ error: 'Admin privileges required.', code: 'FORBIDDEN' });
+    return null;
+  }
+  if (!allowedRoles.includes(resolvedRole)) {
+    res.status(403).json({
+      error: `Role '${resolvedRole}' is not authorized for this action.`,
+      code: 'INSUFFICIENT_ADMIN_ROLE',
+    });
+    return null;
+  }
+  return {
+    verifiedUser,
+    actor: {
+      uid: verifiedUser.uid,
+      email: verifiedUser.email || 'admin@moul-lkhedma.ma',
+      role: resolvedRole,
+    },
+    client,
+    store: new FirestoreRestWalletStore(client),
+  };
 }
 
 function sendWalletRouteError(res: Response, err: unknown): void {
@@ -670,46 +738,45 @@ export function createApp() {
     }
   });
 
-  // 4. Admin Approve Top-Up Request
-  app.post('/api/admin/topup/:reqId/approve', async (req: Request, res: Response) => {
-    const verifiedUser = await verifyFirebaseBearerToken(req);
-    if (!verifiedUser) {
-      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
-      return;
-    }
-    const client = new FirestoreRestClient(verifiedUser.idToken);
-    if (!(await isVerifiedAdminUser(verifiedUser, client))) {
-      res.status(403).json({ error: 'Admin privileges required.', code: 'FORBIDDEN' });
-      return;
-    }
+  // 4. Admin Session Introspection (returns verified admin role)
+  app.get('/api/admin/me', async (req: Request, res: Response) => {
+    const ctx = await requireAdminRequest(req, res, ['super_admin', 'ops', 'finance']);
+    if (!ctx) return;
+    res.json({
+      uid: ctx.actor.uid,
+      email: ctx.actor.email,
+      role: ctx.actor.role,
+    });
+  });
+
+  // 5. Admin Executive Overview Metrics
+  app.get('/api/admin/metrics/overview', async (req: Request, res: Response) => {
+    const ctx = await requireAdminRequest(req, res, ['super_admin', 'ops', 'finance']);
+    if (!ctx) return;
+    const rawRange = String(req.query.range || '30d');
+    const range: AdminTimeRange =
+      rawRange === 'today' || rawRange === '7d' || rawRange === '30d' || rawRange === 'all'
+        ? rawRange
+        : '30d';
     try {
-      const result = await approveTopupTransaction(new FirestoreRestWalletStore(client), {
-        reqId: String(req.params.reqId || ''),
-        adminUid: verifiedUser.uid,
-      });
-      res.json(result);
+      const metrics = await fetchServerOverviewMetrics(ctx.client, range);
+      res.json(metrics);
     } catch (err) {
       sendWalletRouteError(res, err);
     }
   });
 
-  // 5. Admin Reject Top-Up Request
-  app.post('/api/admin/topup/:reqId/reject', async (req: Request, res: Response) => {
-    const verifiedUser = await verifyFirebaseBearerToken(req);
-    if (!verifiedUser) {
-      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
-      return;
-    }
-    const client = new FirestoreRestClient(verifiedUser.idToken);
-    if (!(await isVerifiedAdminUser(verifiedUser, client))) {
-      res.status(403).json({ error: 'Admin privileges required.', code: 'FORBIDDEN' });
-      return;
-    }
+  // 6. Admin Approve CIN Verification (+3 Welcome Bonus + Audit Log)
+  app.post('/api/admin/verifications/:uid/approve', async (req: Request, res: Response) => {
+    const ctx = await requireAdminRequest(req, res, ['super_admin', 'ops']);
+    if (!ctx) return;
     const body = (req.body || {}) as Record<string, unknown>;
     try {
-      const result = await rejectTopupTransaction(new FirestoreRestWalletStore(client), {
-        reqId: String(req.params.reqId || ''),
-        adminUid: verifiedUser.uid,
+      const result = await approveCinVerificationTransaction(ctx.store, {
+        providerUid: String(req.params.uid || ''),
+        actor: ctx.actor,
+        ofpptVerified:
+          typeof body.ofpptVerified === 'boolean' ? body.ofpptVerified : undefined,
         reason: typeof body.reason === 'string' ? body.reason : undefined,
       });
       res.json(result);
@@ -718,26 +785,74 @@ export function createApp() {
     }
   });
 
-  // 6. Admin Trigger Lead Credit Refund
+  // 7. Admin Reject CIN Verification (structured reason + optional note + Audit Log)
+  app.post('/api/admin/verifications/:uid/reject', async (req: Request, res: Response) => {
+    const ctx = await requireAdminRequest(req, res, ['super_admin', 'ops']);
+    if (!ctx) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    try {
+      const result = await rejectCinVerificationTransaction(ctx.store, {
+        providerUid: String(req.params.uid || ''),
+        actor: ctx.actor,
+        rejectionReason: String(body.rejectionReason || body.reason || ''),
+        rejectionNote: typeof body.rejectionNote === 'string' ? body.rejectionNote : undefined,
+      });
+      res.json(result);
+    } catch (err) {
+      sendWalletRouteError(res, err);
+    }
+  });
+
+  // 8. Admin Approve Top-Up Request (plural canonical + singular legacy alias)
+  const handleApproveTopup = async (req: Request, res: Response) => {
+    const ctx = await requireAdminRequest(req, res, ['super_admin', 'finance']);
+    if (!ctx) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    try {
+      const result = await approveTopupWithAudit(ctx.store, {
+        reqId: String(req.params.reqId || ''),
+        actor: ctx.actor,
+        reason: typeof body.reason === 'string' ? body.reason : undefined,
+      });
+      res.json(result);
+    } catch (err) {
+      sendWalletRouteError(res, err);
+    }
+  };
+  app.post('/api/admin/topups/:reqId/approve', handleApproveTopup);
+  app.post('/api/admin/topup/:reqId/approve', handleApproveTopup);
+
+  // 9. Admin Reject Top-Up Request (plural canonical + singular legacy alias)
+  const handleRejectTopup = async (req: Request, res: Response) => {
+    const ctx = await requireAdminRequest(req, res, ['super_admin', 'finance']);
+    if (!ctx) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    try {
+      const result = await rejectTopupWithAudit(ctx.store, {
+        reqId: String(req.params.reqId || ''),
+        actor: ctx.actor,
+        reason: typeof body.reason === 'string' ? body.reason : undefined,
+      });
+      res.json(result);
+    } catch (err) {
+      sendWalletRouteError(res, err);
+    }
+  };
+  app.post('/api/admin/topups/:reqId/reject', handleRejectTopup);
+  app.post('/api/admin/topup/:reqId/reject', handleRejectTopup);
+
+  // 10. Admin Trigger Lead Credit Refund (atomic + audited)
   app.post('/api/admin/leads/:leadId/refund', async (req: Request, res: Response) => {
-    const verifiedUser = await verifyFirebaseBearerToken(req);
-    if (!verifiedUser) {
-      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
-      return;
-    }
-    const client = new FirestoreRestClient(verifiedUser.idToken);
-    if (!(await isVerifiedAdminUser(verifiedUser, client))) {
-      res.status(403).json({ error: 'Admin privileges required.', code: 'FORBIDDEN' });
-      return;
-    }
+    const ctx = await requireAdminRequest(req, res, ['super_admin', 'ops', 'finance']);
+    if (!ctx) return;
     const body = (req.body || {}) as Record<string, unknown>;
     const targetProviderUids = Array.isArray(body.targetProviderUids)
       ? body.targetProviderUids.filter((u): u is string => typeof u === 'string')
       : undefined;
     try {
-      const result = await refundLeadTransaction(new FirestoreRestWalletStore(client), {
+      const result = await refundLeadWithAudit(ctx.store, {
         leadId: String(req.params.leadId || ''),
-        adminUid: verifiedUser.uid,
+        actor: ctx.actor,
         reason: typeof body.reason === 'string' ? body.reason : undefined,
         targetProviderUids,
       });
@@ -747,22 +862,106 @@ export function createApp() {
     }
   });
 
-  // 7. Admin Grant One-Time CIN Welcome Bonus (+3 credits)
-  app.post('/api/admin/providers/:uid/welcome-bonus', async (req: Request, res: Response) => {
-    const verifiedUser = await verifyFirebaseBearerToken(req);
-    if (!verifiedUser) {
-      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
-      return;
-    }
-    const client = new FirestoreRestClient(verifiedUser.idToken);
-    if (!(await isVerifiedAdminUser(verifiedUser, client))) {
-      res.status(403).json({ error: 'Admin privileges required.', code: 'FORBIDDEN' });
-      return;
-    }
+  // 11. Admin Manual Wallet Credit Adjustment (mandatory reason + audited)
+  app.post('/api/admin/wallets/:uid/adjust', async (req: Request, res: Response) => {
+    const ctx = await requireAdminRequest(req, res, ['super_admin', 'finance']);
+    if (!ctx) return;
+    const body = (req.body || {}) as Record<string, unknown>;
     try {
-      const result = await grantWelcomeBonusTransaction(new FirestoreRestWalletStore(client), {
+      const result = await adjustProviderWalletTransaction(ctx.store, {
         providerUid: String(req.params.uid || ''),
-        adminUid: verifiedUser.uid,
+        delta: Number(body.delta ?? 0),
+        reason: String(body.reason || ''),
+        actor: ctx.actor,
+        idempotencyKey:
+          typeof body.idempotencyKey === 'string' ? body.idempotencyKey : undefined,
+      });
+      res.json(result);
+    } catch (err) {
+      sendWalletRouteError(res, err);
+    }
+  });
+
+  // 12. Admin User / Maâlem Status Patch (Suspend/Reactivate, OFPPT Diploma, Pro Pass)
+  app.patch('/api/admin/users/:uid/status', async (req: Request, res: Response) => {
+    const ctx = await requireAdminRequest(req, res, ['super_admin', 'ops', 'finance']);
+    if (!ctx) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+
+    // Role-scoped mutation guard
+    if (ctx.actor.role === 'finance' && (body.accountStatus !== undefined || body.ofpptVerified !== undefined)) {
+      res.status(403).json({
+        error: 'Finance role can only update Pro Pass status on users.',
+        code: 'INSUFFICIENT_ADMIN_ROLE',
+      });
+      return;
+    }
+    if (ctx.actor.role === 'ops' && body.proPassEnabled !== undefined) {
+      res.status(403).json({
+        error: 'Ops role cannot mutate Pro Pass billing state.',
+        code: 'INSUFFICIENT_ADMIN_ROLE',
+      });
+      return;
+    }
+
+    const patch: AdminUserStatusPatchPayload = {
+      accountStatus:
+        body.accountStatus === 'active' || body.accountStatus === 'suspended'
+          ? body.accountStatus
+          : undefined,
+      suspensionReason:
+        typeof body.suspensionReason === 'string' ? body.suspensionReason : undefined,
+      ofpptVerified: typeof body.ofpptVerified === 'boolean' ? body.ofpptVerified : undefined,
+      proPassEnabled: typeof body.proPassEnabled === 'boolean' ? body.proPassEnabled : undefined,
+      proPassDays: typeof body.proPassDays === 'number' ? body.proPassDays : undefined,
+      proPassBonusCredits:
+        typeof body.proPassBonusCredits === 'number' ? body.proPassBonusCredits : undefined,
+      reason: String(body.reason || 'Mise à jour statut utilisateur par administration'),
+    };
+
+    try {
+      const result = await updateUserAdminStatusTransaction(ctx.store, {
+        targetUid: String(req.params.uid || ''),
+        patch,
+        actor: ctx.actor,
+      });
+      res.json(result);
+    } catch (err) {
+      sendWalletRouteError(res, err);
+    }
+  });
+
+  // 13. Super-Admin Platform Configuration Update (`system_config/{section}`)
+  app.put('/api/admin/config/:section', async (req: Request, res: Response) => {
+    const ctx = await requireAdminRequest(req, res, ['super_admin']);
+    if (!ctx) return;
+    const section = String(req.params.section || '') as SystemConfigSectionId;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const payload =
+      body.data && typeof body.data === 'object'
+        ? (body.data as Record<string, unknown>)
+        : body;
+    try {
+      const result = await updateSystemConfigSectionTransaction(ctx.store, {
+        section,
+        payload,
+        actor: ctx.actor,
+        reason: typeof body.reason === 'string' ? body.reason : undefined,
+      });
+      res.json(result);
+    } catch (err) {
+      sendWalletRouteError(res, err);
+    }
+  });
+
+  // 14. Admin Grant One-Time CIN Welcome Bonus (+3 credits)
+  app.post('/api/admin/providers/:uid/welcome-bonus', async (req: Request, res: Response) => {
+    const ctx = await requireAdminRequest(req, res, ['super_admin', 'ops', 'finance']);
+    if (!ctx) return;
+    try {
+      const result = await grantWelcomeBonusTransaction(ctx.store, {
+        providerUid: String(req.params.uid || ''),
+        adminUid: ctx.actor.uid,
       });
       res.json(result);
     } catch (err) {

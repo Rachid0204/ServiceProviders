@@ -1,0 +1,412 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  adjustProviderWalletTransaction,
+  approveCinVerificationTransaction,
+  approveTopupWithAudit,
+  refundLeadWithAudit,
+  rejectCinVerificationTransaction,
+  rejectTopupWithAudit,
+  updateSystemConfigSectionTransaction,
+  updateUserAdminStatusTransaction,
+  type AdminActorContext,
+} from './adminEngine.ts';
+import {
+  WalletEngineError,
+  type WalletStoreAdapter,
+  type WalletTxContext,
+  type WalletTxSnapshot,
+} from './walletEngine.ts';
+
+class InMemoryWalletStore implements WalletStoreAdapter {
+  readonly docs = new Map<string, Record<string, unknown>>();
+
+  seed(path: string, data: Record<string, unknown>): void {
+    this.docs.set(path, structuredClone(data));
+  }
+
+  async getDocument(docPath: string): Promise<WalletTxSnapshot> {
+    const found = this.docs.get(docPath);
+    return found ? { exists: true, data: structuredClone(found) } : { exists: false, data: null };
+  }
+
+  async runTransaction<T>(fn: (tx: WalletTxContext) => Promise<T>): Promise<T> {
+    const pending: Array<{
+      kind: 'create' | 'update' | 'set';
+      docPath: string;
+      data: Record<string, unknown>;
+      serverTimestampFields: string[];
+    }> = [];
+
+    const tx: WalletTxContext = {
+      get: (docPath) => this.getDocument(docPath),
+      create: (docPath, data, serverTimestampFields = []) => {
+        pending.push({ kind: 'create', docPath, data, serverTimestampFields });
+      },
+      update: (docPath, data, serverTimestampFields = []) => {
+        pending.push({ kind: 'update', docPath, data, serverTimestampFields });
+      },
+      set: (docPath, data, serverTimestampFields = []) => {
+        pending.push({ kind: 'set', docPath, data, serverTimestampFields });
+      },
+    };
+
+    const result = await fn(tx);
+    const nowIso = new Date().toISOString();
+
+    for (const op of pending) {
+      if (op.kind === 'create' && this.docs.has(op.docPath)) {
+        throw new Error(`Document already exists: ${op.docPath}`);
+      }
+      if (op.kind === 'update' && !this.docs.has(op.docPath)) {
+        throw new Error(`Document does not exist: ${op.docPath}`);
+      }
+      const next = structuredClone(op.data);
+      for (const f of op.serverTimestampFields) {
+        next[f] = nowIso;
+      }
+      this.docs.set(op.docPath, next);
+    }
+
+    return result;
+  }
+
+  findByPrefix(prefix: string): Array<{ path: string; data: Record<string, unknown> }> {
+    const hits: Array<{ path: string; data: Record<string, unknown> }> = [];
+    for (const [k, v] of this.docs.entries()) {
+      if (k.startsWith(prefix)) hits.push({ path: k, data: v });
+    }
+    return hits;
+  }
+}
+
+const SUPER_ADMIN: AdminActorContext = {
+  uid: 'admin-super-1',
+  email: 'wahbi.rachid@gmail.com',
+  role: 'super_admin',
+};
+
+const FINANCE_ADMIN: AdminActorContext = {
+  uid: 'admin-fin-1',
+  email: 'finance@moul-lkhedma.ma',
+  role: 'finance',
+};
+
+test('approveCinVerificationTransaction verifies CIN, grants +3 welcome bonus ONCE, and writes audit log', async () => {
+  const store = new InMemoryWalletStore();
+  store.seed('providerDocuments/prov-1', {
+    uid: 'prov-1',
+    cinNumberMasked: 'BK***45',
+    cinFrontUrl: 'https://example.com/front.jpg',
+    cinBackUrl: 'https://example.com/back.jpg',
+    status: 'submitted',
+    submittedAt: '2026-06-14T10:00:00.000Z',
+  });
+  store.seed('providers/prov-1', {
+    uid: 'prov-1',
+    fullNameFr: 'Maâlem Karim',
+    verifiedBadge: false,
+    cinStatus: 'pending',
+    ofpptVerified: false,
+    createdAt: '2026-06-14T09:00:00.000Z',
+  });
+  store.seed('users/prov-1', {
+    uid: 'prov-1',
+    fullName: 'Maâlem Karim',
+    verifiedBadge: false,
+    createdAt: '2026-06-14T09:00:00.000Z',
+  });
+
+  const first = await approveCinVerificationTransaction(store, {
+    providerUid: 'prov-1',
+    actor: SUPER_ADMIN,
+    ofpptVerified: true,
+    reason: 'CIN lisible + diplôme ISTA vérifié',
+  });
+
+  assert.equal(first.cinStatus, 'verified');
+  assert.equal(first.ofpptVerified, true);
+  assert.equal(first.welcomeBonusGranted, true);
+  assert.equal(first.creditsGranted, 3);
+  assert.equal(first.newBalance, 3);
+
+  const wallet = (await store.getDocument('provider_wallets/prov-1')).data;
+  assert.equal(wallet?.balance, 3);
+  assert.equal(wallet?.welcomeBonusClaimed, true);
+
+  const ledger = (await store.getDocument('wallet_ledger/welcome_bonus_prov-1')).data;
+  assert.equal(ledger?.type, 'welcome_bonus');
+  assert.equal(ledger?.amount, 3);
+
+  const audits = store.findByPrefix('admin_audit_logs/');
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].data.actionType, 'cin_approved');
+  assert.equal(audits[0].data.adminUid, SUPER_ADMIN.uid);
+  assert.equal((audits[0].data.beforeState as Record<string, unknown>).verifiedBadge, false);
+  assert.equal((audits[0].data.afterState as Record<string, unknown>).verifiedBadge, true);
+
+  // Calling approve a second time must be idempotent for the welcome bonus (0 extra credits)
+  const second = await approveCinVerificationTransaction(store, {
+    providerUid: 'prov-1',
+    actor: SUPER_ADMIN,
+  });
+  assert.equal(second.welcomeBonusGranted, false);
+  assert.equal(second.creditsGranted, 0);
+  assert.equal(second.newBalance, 3);
+});
+
+test('rejectCinVerificationTransaction stores structured reason + note and logs audit entry', async () => {
+  const store = new InMemoryWalletStore();
+  store.seed('providerDocuments/prov-2', {
+    uid: 'prov-2',
+    status: 'submitted',
+    submittedAt: '2026-06-14T10:00:00.000Z',
+  });
+  store.seed('providers/prov-2', {
+    uid: 'prov-2',
+    verifiedBadge: false,
+    cinStatus: 'pending',
+    createdAt: '2026-06-14T09:00:00.000Z',
+  });
+
+  const res = await rejectCinVerificationTransaction(store, {
+    providerUid: 'prov-2',
+    actor: SUPER_ADMIN,
+    rejectionReason: 'Photo floue',
+    rejectionNote: 'Merci de reprendre le verso sans flash',
+  });
+
+  assert.equal(res.cinStatus, 'rejected');
+  const prov = (await store.getDocument('providers/prov-2')).data;
+  assert.equal(prov?.cinStatus, 'rejected');
+  assert.equal(prov?.cinRejectionReason, 'Photo floue');
+  assert.equal(prov?.cinRejectionNote, 'Merci de reprendre le verso sans flash');
+
+  const audits = store.findByPrefix('admin_audit_logs/');
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].data.actionType, 'cin_rejected');
+});
+
+test('adjustProviderWalletTransaction supports signed deltas, prevents negative balances, enforces idempotency and reason', async () => {
+  const store = new InMemoryWalletStore();
+  store.seed('provider_wallets/prov-3', {
+    balance: 10,
+    artisanRefCode: 'MK-3333',
+    welcomeBonusClaimed: true,
+    totalPurchasedMAD: 100,
+    proPassExpiresAt: null,
+  });
+
+  // Missing reason rejected
+  await assert.rejects(
+    () =>
+      adjustProviderWalletTransaction(store, {
+        providerUid: 'prov-3',
+        delta: 5,
+        reason: 'ok',
+        actor: FINANCE_ADMIN,
+      }),
+    (err: unknown) => err instanceof WalletEngineError && err.code === 'REASON_REQUIRED'
+  );
+
+  // Negative balance prevented
+  await assert.rejects(
+    () =>
+      adjustProviderWalletTransaction(store, {
+        providerUid: 'prov-3',
+        delta: -15,
+        reason: 'Correction débit excessive',
+        actor: FINANCE_ADMIN,
+      }),
+    (err: unknown) => err instanceof WalletEngineError && err.code === 'NEGATIVE_BALANCE'
+  );
+
+  // Valid adjustment with idempotency key
+  const adj = await adjustProviderWalletTransaction(store, {
+    providerUid: 'prov-3',
+    delta: 5,
+    reason: 'Geste commercial incident technique',
+    actor: FINANCE_ADMIN,
+    idempotencyKey: 'adj_unique_1',
+  });
+  assert.equal(adj.previousBalance, 10);
+  assert.equal(adj.newBalance, 15);
+  assert.equal(adj.artisanRefCode, 'MK-3333');
+
+  const ledger = (await store.getDocument('wallet_ledger/adj_unique_1')).data;
+  assert.equal(ledger?.type, 'admin_adjustment');
+  assert.equal(ledger?.amount, 5);
+
+  const audits = store.findByPrefix('admin_audit_logs/');
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].data.actionType, 'wallet_adjusted');
+
+  // Replay with same idempotencyKey blocked
+  await assert.rejects(
+    () =>
+      adjustProviderWalletTransaction(store, {
+        providerUid: 'prov-3',
+        delta: 5,
+        reason: 'Geste commercial incident technique',
+        actor: FINANCE_ADMIN,
+        idempotencyKey: 'adj_unique_1',
+      }),
+    (err: unknown) => err instanceof WalletEngineError && err.code === 'ADJUSTMENT_ALREADY_APPLIED'
+  );
+});
+
+test('updateUserAdminStatusTransaction handles suspension, OFPPT toggle, and Pro Pass activation with bonus credits', async () => {
+  const store = new InMemoryWalletStore();
+  store.seed('users/prov-4', {
+    uid: 'prov-4',
+    accountStatus: 'active',
+    createdAt: '2026-06-01T00:00:00.000Z',
+  });
+  store.seed('providers/prov-4', {
+    uid: 'prov-4',
+    ofpptVerified: false,
+    createdAt: '2026-06-01T00:00:00.000Z',
+  });
+  store.seed('provider_wallets/prov-4', {
+    balance: 4,
+    artisanRefCode: 'MK-4444',
+    welcomeBonusClaimed: true,
+    totalPurchasedMAD: 100,
+    proPassExpiresAt: null,
+  });
+
+  const fixedNow = Date.parse('2026-06-15T12:00:00.000Z');
+  const res = await updateUserAdminStatusTransaction(store, {
+    targetUid: 'prov-4',
+    actor: SUPER_ADMIN,
+    nowMs: fixedNow,
+    patch: {
+      accountStatus: 'suspended',
+      suspensionReason: 'Non-respect charte client',
+      ofpptVerified: true,
+      proPassEnabled: true,
+      proPassDays: 30,
+      proPassBonusCredits: 10,
+      reason: 'Audit complet profil Maâlem',
+    },
+  });
+
+  assert.equal(res.accountStatus, 'suspended');
+  assert.equal(res.ofpptVerified, true);
+  assert.equal(res.newBalance, 14);
+  assert.ok(res.proPassExpiresAtIso);
+
+  const userDoc = (await store.getDocument('users/prov-4')).data;
+  assert.equal(userDoc?.accountStatus, 'suspended');
+  assert.equal(userDoc?.suspensionReason, 'Non-respect charte client');
+
+  const provDoc = (await store.getDocument('providers/prov-4')).data;
+  assert.equal(provDoc?.ofpptVerified, true);
+
+  const walletDoc = (await store.getDocument('provider_wallets/prov-4')).data;
+  assert.equal(walletDoc?.balance, 14);
+
+  const audits = store.findByPrefix('admin_audit_logs/');
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].data.targetId, 'prov-4');
+});
+
+test('updateSystemConfigSectionTransaction persists system_config section and writes audit log', async () => {
+  const store = new InMemoryWalletStore();
+  const res = await updateSystemConfigSectionTransaction(store, {
+    section: 'topup_instructions',
+    payload: {
+      bankName: 'Attijariwafa Bank',
+      rib: '007 780 0001234567890123 45',
+      supportWhatsAppPhone: '+212661000000',
+    },
+    actor: SUPER_ADMIN,
+    reason: 'Mise à jour RIB entreprise',
+  });
+
+  assert.equal(res.section, 'topup_instructions');
+  const doc = (await store.getDocument('system_config/topup_instructions')).data;
+  assert.equal(doc?.bankName, 'Attijariwafa Bank');
+  assert.equal(doc?.updatedByUid, SUPER_ADMIN.uid);
+
+  const audits = store.findByPrefix('admin_audit_logs/');
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].data.actionType, 'config_updated');
+  assert.equal(audits[0].data.targetCollection, 'system_config');
+});
+
+test('approveTopupWithAudit, rejectTopupWithAudit, and refundLeadWithAudit write immutable audit entries', async () => {
+  const store = new InMemoryWalletStore();
+  store.seed('topup_requests/req-1', {
+    uid: 'prov-5',
+    artisanRefCode: 'MK-5555',
+    packId: 'depart',
+    amountMAD: 100,
+    creditsToGrant: 10,
+    method: 'virement',
+    status: 'pending',
+    createdAt: '2026-06-15T10:00:00.000Z',
+  });
+  store.seed('topup_requests/req-2', {
+    uid: 'prov-5',
+    artisanRefCode: 'MK-5555',
+    packId: 'artisan',
+    amountMAD: 250,
+    creditsToGrant: 30,
+    method: 'cashplus',
+    status: 'pending',
+    createdAt: '2026-06-15T10:05:00.000Z',
+  });
+  store.seed('provider_wallets/prov-5', {
+    balance: 2,
+    artisanRefCode: 'MK-5555',
+    welcomeBonusClaimed: true,
+    totalPurchasedMAD: 0,
+    proPassExpiresAt: null,
+  });
+  store.seed('leads/lead-5', {
+    clientId: 'cli-5',
+    jobRef: 'MLK-5',
+    title: 'Panne électrique',
+    trade: 'Électricité',
+    city: 'Casablanca',
+    neighborhood: 'Anfa',
+    creditCost: 2,
+    unlockedCount: 1,
+    maxUnlocks: 3,
+    unlockedBy: ['prov-5'],
+    unreachableFlags: ['prov-5'],
+    refundedUids: [],
+    status: 'open',
+    clientPhoneVerified: true,
+    createdAt: '2026-06-15T08:00:00.000Z',
+  });
+
+  const approved = await approveTopupWithAudit(store, {
+    reqId: 'req-1',
+    actor: FINANCE_ADMIN,
+  });
+  assert.equal(approved.newBalance, 12);
+
+  const rejected = await rejectTopupWithAudit(store, {
+    reqId: 'req-2',
+    actor: FINANCE_ADMIN,
+    reason: 'Reçu illisible',
+  });
+  assert.equal(rejected.status, 'rejected');
+
+  const refunded = await refundLeadWithAudit(store, {
+    leadId: 'lead-5',
+    actor: SUPER_ADMIN,
+    reason: 'Client injoignable confirmé',
+  });
+  assert.equal(refunded.totalCreditsRefunded, 2);
+  assert.equal(refunded.leadStatus, 'refunded');
+
+  const walletAfter = (await store.getDocument('provider_wallets/prov-5')).data;
+  assert.equal(walletAfter?.balance, 14);
+
+  const audits = store.findByPrefix('admin_audit_logs/');
+  const types = audits.map((a) => a.data.actionType).sort();
+  assert.deepEqual(types, ['lead_refunded', 'topup_approved', 'topup_rejected']);
+});

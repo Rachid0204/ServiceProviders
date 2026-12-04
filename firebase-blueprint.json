@@ -1000,7 +1000,8 @@
             "topup_wafacash",
             "topup_card",
             "lead_unlock",
-            "refund"
+            "refund",
+            "admin_adjustment"
           ]
         },
         "amount": { "type": "integer" },
@@ -1140,6 +1141,36 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "days", "blockedDates", "acceptsUrgentSameDay", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable append-only audit trail entry in admin_audit_logs/{logId} recording sensitive administrative mutations with beforeState and afterState snapshots.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "adminEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "adminRole": { "type": "string", "enum": ["super_admin", "ops", "finance"] },
+        "actionType": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "targetCollection": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "beforeState": { "type": ["object", "null"] },
+        "afterState": { "type": ["object", "null"] },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "adminEmail", "actionType", "targetCollection", "targetId", "beforeState", "afterState", "reason", "createdAt"]
+    },
+    "SystemConfig": {
+      "title": "SystemConfig",
+      "description": "Platform configuration documents in system_config/{section} (pricing, topup_instructions, catalog, feature_flags), writable strictly by super_admin.",
+      "type": "object",
+      "properties": {
+        "section": { "type": "string", "enum": ["pricing", "topup_instructions", "catalog", "feature_flags"] },
+        "updatedByUid": { "type": "string" },
+        "updatedByEmail": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["section", "updatedByUid", "updatedAt"]
     }
   },
   "firestore": {
@@ -1238,6 +1269,18 @@
         "$ref": "#/entities/ProviderAvailability"
       },
       "description": "Simple working hours, weekday schedule, blocked vacation days, and urgent same-day availability."
+    },
+    "/admin_audit_logs/{logId}": {
+      "schema": {
+        "$ref": "#/entities/AdminAuditLog"
+      },
+      "description": "Append-only immutable audit log for all sensitive admin actions (CIN verifications, top-ups, manual wallet adjustments, lead refunds, user status changes, and config updates)."
+    },
+    "/system_config/{section}": {
+      "schema": {
+        "$ref": "#/entities/SystemConfig"
+      },
+      "description": "Super-admin-managed platform configuration sections (pricing, topup_instructions, catalog, feature_flags)."
     }
   }
 }

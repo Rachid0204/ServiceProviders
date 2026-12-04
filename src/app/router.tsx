@@ -154,6 +154,13 @@ export const AppRouter: React.FC = () => {
         <Route element={<RequireAdmin />}>
           <Route element={<AdminLayout />}>
             <Route path={ROUTE_PATHS.ADMIN_ROOT} element={<AdminDashboardPage />} />
+            <Route path={ROUTE_PATHS.ADMIN_VERIFICATIONS} element={<AdminDashboardPage />} />
+            <Route path={ROUTE_PATHS.ADMIN_FINANCE} element={<AdminDashboardPage />} />
+            <Route path={ROUTE_PATHS.ADMIN_LEADS} element={<AdminDashboardPage />} />
+            <Route path={ROUTE_PATHS.ADMIN_USERS} element={<AdminDashboardPage />} />
+            <Route path={ROUTE_PATHS.ADMIN_SUPPORT} element={<AdminDashboardPage />} />
+            <Route path={ROUTE_PATHS.ADMIN_SETTINGS} element={<AdminDashboardPage />} />
+            <Route path={ROUTE_PATHS.ADMIN_AUDIT_LOGS} element={<AdminDashboardPage />} />
             <Route path={ROUTE_PATHS.ADMIN_DASHBOARD} element={<AdminDashboardPage />} />
             <Route path={ROUTE_PATHS.ADMIN_WILDCARD} element={<AdminDashboardPage />} />
           </Route>

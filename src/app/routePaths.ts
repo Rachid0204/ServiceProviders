@@ -48,8 +48,16 @@ export const ROUTE_PATHS = {
   PROVIDER_EARNINGS: '/provider/earnings',
   PROVIDER_WALLET: '/provider/wallet',
 
-  // Admin routes
+  // Admin routes (canonical 8-module paths + legacy aliases preserved)
   ADMIN_ROOT: '/admin',
+  ADMIN_VERIFICATIONS: '/admin/verifications',
+  ADMIN_FINANCE: '/admin/finance',
+  ADMIN_LEADS: '/admin/leads',
+  ADMIN_USERS: '/admin/users',
+  ADMIN_SUPPORT: '/admin/support',
+  ADMIN_SETTINGS: '/admin/settings',
+  ADMIN_AUDIT_LOGS: '/admin/audit-logs',
+  // Legacy Admin aliases
   ADMIN_DASHBOARD: '/admin/dashboard',
   ADMIN_KYC: '/admin/kyc',
   ADMIN_PROVIDERS: '/admin/providers',
@@ -57,9 +65,7 @@ export const ROUTE_PATHS = {
   ADMIN_DISPUTES: '/admin/disputes',
   ADMIN_WALLET: '/admin/wallet',
   ADMIN_WITHDRAWALS: '/admin/withdrawals',
-  ADMIN_USERS: '/admin/users',
   ADMIN_REVIEWS: '/admin/reviews',
-  ADMIN_SETTINGS: '/admin/settings',
   ADMIN_AUDIT: '/admin/audit',
   ADMIN_WILDCARD: '/admin/*',
 } as const;
@@ -77,17 +83,94 @@ export type AdminRouteSectionId =
   | 'settings'
   | 'audit';
 
+export type AdminCanonicalModuleId =
+  | 'overview'
+  | 'verifications'
+  | 'finance'
+  | 'leads'
+  | 'users'
+  | 'support'
+  | 'settings'
+  | 'audit-logs';
+
+export function getAdminModuleFromPathname(pathname: string): AdminCanonicalModuleId {
+  if (
+    pathname.startsWith(ROUTE_PATHS.ADMIN_VERIFICATIONS) ||
+    pathname.startsWith(ROUTE_PATHS.ADMIN_KYC)
+  ) {
+    return 'verifications';
+  }
+  if (
+    pathname.startsWith(ROUTE_PATHS.ADMIN_FINANCE) ||
+    pathname.startsWith(ROUTE_PATHS.ADMIN_WALLET) ||
+    pathname.startsWith(ROUTE_PATHS.ADMIN_WITHDRAWALS)
+  ) {
+    return 'finance';
+  }
+  if (
+    pathname.startsWith(ROUTE_PATHS.ADMIN_LEADS) ||
+    pathname.startsWith(ROUTE_PATHS.ADMIN_BOOKINGS)
+  ) {
+    return 'leads';
+  }
+  if (
+    pathname.startsWith(ROUTE_PATHS.ADMIN_USERS) ||
+    pathname.startsWith(ROUTE_PATHS.ADMIN_PROVIDERS) ||
+    pathname.startsWith(ROUTE_PATHS.ADMIN_REVIEWS)
+  ) {
+    return 'users';
+  }
+  if (
+    pathname.startsWith(ROUTE_PATHS.ADMIN_SUPPORT) ||
+    pathname.startsWith(ROUTE_PATHS.ADMIN_DISPUTES)
+  ) {
+    return 'support';
+  }
+  if (pathname.startsWith(ROUTE_PATHS.ADMIN_SETTINGS)) {
+    return 'settings';
+  }
+  if (
+    pathname.startsWith(ROUTE_PATHS.ADMIN_AUDIT_LOGS) ||
+    pathname.startsWith(ROUTE_PATHS.ADMIN_AUDIT)
+  ) {
+    return 'audit-logs';
+  }
+  return 'overview';
+}
+
+export function getPathForAdminModule(moduleId: AdminCanonicalModuleId): string {
+  switch (moduleId) {
+    case 'verifications':
+      return ROUTE_PATHS.ADMIN_VERIFICATIONS;
+    case 'finance':
+      return ROUTE_PATHS.ADMIN_FINANCE;
+    case 'leads':
+      return ROUTE_PATHS.ADMIN_LEADS;
+    case 'users':
+      return ROUTE_PATHS.ADMIN_USERS;
+    case 'support':
+      return ROUTE_PATHS.ADMIN_SUPPORT;
+    case 'settings':
+      return ROUTE_PATHS.ADMIN_SETTINGS;
+    case 'audit-logs':
+      return ROUTE_PATHS.ADMIN_AUDIT_LOGS;
+    case 'overview':
+    default:
+      return ROUTE_PATHS.ADMIN_ROOT;
+  }
+}
+
 export function getAdminSectionFromPathname(pathname: string): AdminRouteSectionId {
-  if (pathname.startsWith(ROUTE_PATHS.ADMIN_KYC)) return 'kyc';
+  if (pathname.startsWith(ROUTE_PATHS.ADMIN_KYC) || pathname.startsWith(ROUTE_PATHS.ADMIN_VERIFICATIONS)) return 'kyc';
   if (pathname.startsWith(ROUTE_PATHS.ADMIN_PROVIDERS)) return 'providers';
-  if (pathname.startsWith(ROUTE_PATHS.ADMIN_BOOKINGS)) return 'bookings';
-  if (pathname.startsWith(ROUTE_PATHS.ADMIN_DISPUTES)) return 'disputes';
-  if (pathname.startsWith(ROUTE_PATHS.ADMIN_WALLET)) return 'wallet';
+  if (pathname.startsWith(ROUTE_PATHS.ADMIN_BOOKINGS) || pathname.startsWith(ROUTE_PATHS.ADMIN_LEADS)) return 'bookings';
+  if (pathname.startsWith(ROUTE_PATHS.ADMIN_DISPUTES) || pathname.startsWith(ROUTE_PATHS.ADMIN_SUPPORT)) return 'disputes';
+  if (pathname.startsWith(ROUTE_PATHS.ADMIN_WALLET) || pathname.startsWith(ROUTE_PATHS.ADMIN_FINANCE)) return 'wallet';
   if (pathname.startsWith(ROUTE_PATHS.ADMIN_WITHDRAWALS)) return 'withdrawals';
   if (pathname.startsWith(ROUTE_PATHS.ADMIN_USERS)) return 'users';
   if (pathname.startsWith(ROUTE_PATHS.ADMIN_REVIEWS)) return 'reviews';
   if (pathname.startsWith(ROUTE_PATHS.ADMIN_SETTINGS)) return 'settings';
-  if (pathname.startsWith(ROUTE_PATHS.ADMIN_AUDIT)) return 'audit';
+  if (pathname.startsWith(ROUTE_PATHS.ADMIN_AUDIT) || pathname.startsWith(ROUTE_PATHS.ADMIN_AUDIT_LOGS)) return 'audit';
   return 'overview';
 }
 

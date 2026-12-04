@@ -12,7 +12,8 @@ export type WalletLedgerType =
   | 'topup_wafacash'
   | 'topup_card'
   | 'lead_unlock'
-  | 'refund';
+  | 'refund'
+  | 'admin_adjustment';
 
 export type TopupMethod = 'virement' | 'cashplus' | 'wafacash';
 
