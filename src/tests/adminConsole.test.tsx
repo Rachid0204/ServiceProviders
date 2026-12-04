@@ -2,6 +2,8 @@ import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { AdminLayout, ADMIN_MODULE_NAV_ITEMS } from '../layouts/AdminLayout';
 import { AdminConsoleShell } from '../components/admin/AdminConsoleShell';
 import { AdminOverviewModule } from '../components/admin/AdminOverviewModule';
 import { CinVerificationModule } from '../components/admin/CinVerificationModule';
@@ -368,5 +370,60 @@ describe('Moul L’Khedma Admin Console Modules & RBAC', () => {
     expect(diffViewer).toBeInTheDocument();
     expect(within(diffViewer).getByText(/"verifiedBadge": false/)).toBeInTheDocument();
     expect(within(diffViewer).getByText(/"walletBalance": 3/)).toBeInTheDocument();
+  });
+
+  it('renders AdminLayout with collapsible sidebar, all 8 active module links, and mock global notification badge popover', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/admin/verifications']}>
+        <Routes>
+          <Route element={<AdminLayout />}>
+            <Route path="/admin" element={<div>Overview Screen</div>} />
+            <Route path="/admin/verifications" element={<div>CIN Screen</div>} />
+            <Route path="/admin/finance" element={<div>Finance Screen</div>} />
+            <Route path="/admin/leads" element={<div>Leads Screen</div>} />
+            <Route path="/admin/users" element={<div>Users Screen</div>} />
+            <Route path="/admin/support" element={<div>Support Screen</div>} />
+            <Route path="/admin/settings" element={<div>Settings Screen</div>} />
+            <Route path="/admin/audit-logs" element={<div>Audit Screen</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+
+    // All 8 canonical admin module NavLinks are rendered
+    expect(ADMIN_MODULE_NAV_ITEMS).toHaveLength(8);
+    for (const item of ADMIN_MODULE_NAV_ITEMS) {
+      expect(screen.getByTestId(`admin-nav-${item.id}`)).toHaveAttribute('href', item.to);
+    }
+
+    // Active route link has aria-current="page"
+    expect(screen.getByTestId('admin-nav-verifications')).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByText('CIN Screen')).toBeInTheDocument();
+
+    // Navigating via another module link updates active route and outlet
+    await user.click(screen.getByTestId('admin-nav-finance'));
+    expect(screen.getByTestId('admin-nav-finance')).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByText('Finance Screen')).toBeInTheDocument();
+
+    // Collapsible sidebar toggles cleanly
+    const sidebar = screen.getByTestId('admin-sidebar');
+    expect(sidebar).toHaveAttribute('data-collapsed', 'false');
+    await user.click(screen.getByTestId('admin-sidebar-toggle'));
+    expect(sidebar).toHaveAttribute('data-collapsed', 'true');
+    await user.click(screen.getByTestId('admin-sidebar-toggle'));
+    expect(sidebar).toHaveAttribute('data-collapsed', 'false');
+
+    // Global notification badge displays mock default total (3 + 2 + 1 + 1 = 7) and opens popover
+    expect(screen.getByTestId('admin-global-notification-badge')).toHaveTextContent('7');
+    await user.click(screen.getByTestId('admin-global-notification-btn'));
+    const popover = screen.getByTestId('admin-global-notification-popover');
+    expect(popover).toBeInTheDocument();
+    expect(within(popover).getByText(/Recharges en attente/i)).toBeInTheDocument();
+    expect(within(popover).getByText(/Vérifications CIN en attente/i)).toBeInTheDocument();
+
+    // Top header quick search & back-to-site link exist
+    expect(screen.getByTestId('admin-global-search')).toBeInTheDocument();
+    expect(screen.getByTestId('admin-back-to-site')).toHaveAttribute('href', '/');
   });
 });

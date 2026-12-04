@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { User } from 'firebase/auth';
 import { Lock } from 'lucide-react';
@@ -15,6 +15,7 @@ import { useAdminData } from '../../hooks/useAdminData';
 import { useAdminModeration } from '../../hooks/useAdminModeration';
 import { useAdminWallet } from '../../hooks/useAdminWallet';
 import { useAdminConsoleData } from '../../hooks/useAdminConsoleData';
+import { useAdminLayoutBridge } from '../../layouts/AdminLayout';
 import {
   getAdminModuleFromPathname,
   getPathForAdminModule,
@@ -83,9 +84,17 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const layoutBridge = useAdminLayoutBridge();
+  const [standaloneSearchQuery, setStandaloneSearchQuery] = useState<string>('');
   const [focusedLeadId, setFocusedLeadId] = useState<string | null>(null);
   const [focusedUserUid, setFocusedUserUid] = useState<string | null>(null);
+
+  const searchQuery = layoutBridge.isInsideAdminLayout
+    ? layoutBridge.searchQuery
+    : standaloneSearchQuery;
+  const setSearchQuery = layoutBridge.isInsideAdminLayout
+    ? layoutBridge.setSearchQuery
+    : setStandaloneSearchQuery;
 
   const {
     isLiveAdmin,
@@ -136,9 +145,12 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
 
   const activeModule: AdminModuleId = getAdminModuleFromPathname(location.pathname);
 
-  const handleNavigateModule = (moduleId: AdminModuleId) => {
-    navigate(getPathForAdminModule(moduleId));
-  };
+  const handleNavigateModule = useCallback(
+    (moduleId: AdminModuleId) => {
+      navigate(getPathForAdminModule(moduleId));
+    },
+    [navigate]
+  );
 
   // Merge new immutable admin_audit_logs with any legacy adminLogs entries chronologically
   const mergedAuditLogs = useMemo<AdminAuditLogRecord[]>(() => {
@@ -164,7 +176,7 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
     return combined.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
   }, [consoleData.auditLogs, legacyAuditLogs]);
 
-  // Live pending queue counts for sidebar notification badges
+  // Live pending queue counts for sidebar & top-header notification badges
   const badges = useMemo(() => {
     const pendingCin = kycDocuments.filter(
       (k) => k.status === 'submitted' || k.status === 'under_review'
@@ -206,15 +218,40 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
     ]
   );
 
-  const handleSelectSearchResult = (item: AdminQuickSearchResult) => {
-    setSearchQuery('');
-    if (item.targetModule === 'leads') {
-      setFocusedLeadId(item.targetEntityId);
-    } else if (item.targetModule === 'users') {
-      setFocusedUserUid(item.targetEntityId);
-    }
-    handleNavigateModule(item.targetModule);
-  };
+  const handleSelectSearchResult = useCallback(
+    (item: AdminQuickSearchResult) => {
+      setSearchQuery('');
+      if (item.targetModule === 'leads') {
+        setFocusedLeadId(item.targetEntityId);
+      } else if (item.targetModule === 'users') {
+        setFocusedUserUid(item.targetEntityId);
+      }
+      handleNavigateModule(item.targetModule);
+    },
+    [handleNavigateModule, setSearchQuery]
+  );
+
+  const activeToast = consoleData.consoleToast || walletToast || moderationToast || adminToast;
+
+  // Hydrate AdminLayout shell with live RBAC role, pending badges, quick-search results, and toast
+  useEffect(() => {
+    if (!layoutBridge.isInsideAdminLayout) return;
+    layoutBridge.syncBridgeState({
+      adminRole: consoleData.adminRole,
+      badges,
+      toast: activeToast,
+      searchResults,
+      onSelectSearchResult: handleSelectSearchResult,
+    });
+  }, [
+    layoutBridge.isInsideAdminLayout,
+    layoutBridge.syncBridgeState,
+    consoleData.adminRole,
+    badges,
+    activeToast,
+    searchResults,
+    handleSelectSearchResult,
+  ]);
 
   const canViewActiveModule = canAccessAdminModule(consoleData.adminRole, activeModule);
 
@@ -348,6 +385,10 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
     }
   };
 
+  if (layoutBridge.isInsideAdminLayout) {
+    return <div data-testid="admin-dashboard-page">{renderActiveModule()}</div>;
+  }
+
   return (
     <AdminConsoleShell
       lang={lang}
@@ -355,7 +396,7 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
       adminRole={consoleData.adminRole}
       activeModule={activeModule}
       badges={badges}
-      toast={consoleData.consoleToast || walletToast || moderationToast || adminToast}
+      toast={activeToast}
       searchQuery={searchQuery}
       searchResults={searchResults}
       onSearchQueryChange={setSearchQuery}
