@@ -174,7 +174,13 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
     const parsed = Number(searchParams.get('page') || 1);
     return Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : 1;
   });
-  const [viewMode, setViewMode] = useState<'grid' | 'split' | 'map'>('grid');
+  const [viewMode, setViewMode] = useState<'grid' | 'split' | 'map'>(() => {
+    const viewParam = searchParams.get('view');
+    if (viewParam === 'grid' || viewParam === 'split' || viewParam === 'map') {
+      return viewParam;
+    }
+    return 'split';
+  });
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
 
   useEffect(() => {
@@ -714,24 +720,24 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
               </select>
             </div>
 
-            {/* Mobile/Tablet Compact Trigger Row: Filters Drawer + Sort */}
-            <div className="lg:hidden sm:col-span-2 grid grid-cols-2 gap-2.5">
+            {/* Mobile/Tablet Compact Trigger Row: Filters Drawer + Sort + Map Toggle */}
+            <div className="lg:hidden sm:col-span-2 grid grid-cols-3 gap-2">
               <button
                 type="button"
                 data-testid="open-filters-drawer-btn"
                 onClick={() => setFilterDrawerOpen(true)}
                 aria-expanded={filterDrawerOpen}
                 aria-controls="mobile-filters-drawer"
-                className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2.5 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
                   advancedFiltersCount > 0
                     ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
                     : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
                 }`}
               >
                 <SlidersHorizontal className="w-4 h-4 shrink-0" />
-                <span>{uxCopy.filtersBtn}</span>
+                <span className="truncate">{uxCopy.filtersBtn}</span>
                 {advancedFiltersCount > 0 && (
-                  <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-emerald-700 text-white tabular-nums">
+                  <span className="px-1.5 py-0.5 text-xs font-bold rounded-full bg-emerald-700 text-white tabular-nums">
                     {advancedFiltersCount}
                   </span>
                 )}
@@ -747,7 +753,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
                     setCurrentPage(1);
                     updateQueryParam('sort', nextSort === 'recommended' ? null : nextSort);
                   }}
-                  className="w-full min-h-[44px] px-3 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  className="w-full min-h-[44px] px-2.5 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 >
                   <option value="recommended">{t.sortRecommended}</option>
                   <option value="rating_desc">{t.sortRatingDesc}</option>
@@ -757,6 +763,21 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
                   {userCoords && <option value="distance_asc">{t.sortDistanceAsc}</option>}
                 </select>
               </div>
+
+              <button
+                type="button"
+                onClick={() => setViewMode((prev) => (prev === 'map' ? 'split' : 'map'))}
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2.5 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                  viewMode === 'map'
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50'
+                }`}
+              >
+                <MapIcon className="w-4 h-4 shrink-0" />
+                <span className="truncate">
+                  {viewMode === 'map' ? t.viewModeSplit : t.viewModeMap}
+                </span>
+              </button>
             </div>
 
             {/* Desktop Inline Quartier & Max Price */}
@@ -1042,7 +1063,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
                 <div
                   className={
                     viewMode === 'split'
-                      ? 'lg:col-span-5 lg:sticky lg:top-20 h-[calc(100vh-6rem)] min-h-[480px] max-h-[680px]'
+                      ? 'lg:col-span-5 lg:sticky lg:top-20 h-[480px] lg:h-[calc(100vh-6rem)] min-h-[460px] max-h-[680px]'
                       : 'w-full h-[580px]'
                   }
                 >
