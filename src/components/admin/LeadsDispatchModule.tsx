@@ -234,13 +234,13 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                     >
                       <td className="px-4 py-3">
                         <div className="font-semibold text-slate-900">{lead.title}</div>
-                        <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                        <div className="text-xs text-slate-500 font-mono tabular-nums">
                           #{lead.jobRef} · {lead.creditCost} cr · {lead.createdAtIso.slice(0, 16).replace('T', ' ')}
                         </div>
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-slate-800">{lead.trade}</div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-xs text-slate-500">
                           {lead.city} · {lead.neighborhood}
                         </div>
                       </td>
@@ -264,7 +264,7 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                           {STATUS_LABELS[lead.status] || lead.status}
                         </div>
                         {flagCount > 0 && (
-                          <div className="text-[11px] font-semibold text-amber-700 mt-0.5">
+                          <div className="text-xs font-semibold text-amber-700 mt-0.5">
                             <PhoneOff className="w-3 h-3 inline me-1" />
                             {flagCount} signalement(s) injoignable
                           </div>
@@ -359,7 +359,7 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                   <span>Contact Client (Vue Admin)</span>
                 </h3>
                 <span
-                  className={`text-[11px] font-semibold flex items-center gap-1 ${
+                  className={`text-xs font-semibold flex items-center gap-1 ${
                     selectedLead.clientPhoneVerified ? 'text-emerald-700' : 'text-amber-700'
                   }`}
                 >
@@ -416,20 +416,20 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                           <div className="font-semibold text-slate-900">
                             {prov?.fullNameFr || uid}
                           </div>
-                          <div className="text-[11px] text-slate-500 tabular-nums">
+                          <div className="text-xs text-slate-500 tabular-nums">
                             {unlockedAt ? unlockedAt.slice(0, 16).replace('T', ' ') : 'Horodatage indisponible'}
                             {flagged ? ' · Signalé injoignable' : ''}
                             {refunded ? ' · Remboursé' : ''}
                           </div>
                         </div>
                         {refunded ? (
-                          <span className="text-[11px] font-semibold text-emerald-700 inline-flex items-center gap-1">
+                          <span className="text-xs font-semibold text-emerald-700 inline-flex items-center gap-1">
                             <CheckCircle2 className="w-3.5 h-3.5" /> Remboursé
                           </span>
                         ) : flagged ? (
-                          <span className="text-[11px] font-semibold text-amber-700">Signalé</span>
+                          <span className="text-xs font-semibold text-amber-700">Signalé</span>
                         ) : (
-                          <span className="text-[11px] text-slate-500">Actif</span>
+                          <span className="text-xs text-slate-500">Actif</span>
                         )}
                       </div>
                     );
@@ -467,7 +467,7 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                         >
                           <div>
                             <div className="font-semibold text-slate-900">{prov.fullNameFr}</div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-xs text-slate-500">
                               {prov.location.quartier} · {prov.phone || 'Sans téléphone'}
                             </div>
                           </div>
@@ -499,7 +499,7 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                     <AlertTriangle className="w-4 h-4 text-amber-600" />
                     <span>Protection Crédits & Remboursement</span>
                   </h3>
-                  <span className="text-[11px] font-semibold text-amber-800 tabular-nums">
+                  <span className="text-xs font-semibold text-amber-800 tabular-nums">
                     {selectedLead.unreachableFlags?.length ?? 0} signalement(s)
                   </span>
                 </div>

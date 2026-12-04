@@ -149,7 +149,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
           </div>
           <div className="mt-2 flex items-baseline gap-1.5">
             <span
-              className="text-2xl font-bold text-slate-900 tabular-nums"
+              className="text-3xl font-bold text-slate-900 tabular-nums"
               data-testid="kpi-revenue-mad"
             >
               {kpis.revenueCollectedMad.toLocaleString('fr-MA')}
@@ -168,7 +168,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span
-              className="text-2xl font-bold text-slate-900 tabular-nums"
+              className="text-3xl font-bold text-slate-900 tabular-nums"
               data-testid="kpi-net-credits"
             >
               {kpis.netCreditBurn}
@@ -187,7 +187,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span
-              className="text-2xl font-bold text-slate-900 tabular-nums"
+              className="text-3xl font-bold text-slate-900 tabular-nums"
               data-testid="kpi-leads-published"
             >
               {kpis.leadsPublished}
@@ -208,7 +208,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span
-              className="text-2xl font-bold text-slate-900 tabular-nums"
+              className="text-3xl font-bold text-slate-900 tabular-nums"
               data-testid="kpi-verified-providers"
             >
               {kpis.verifiedProvidersCount}
@@ -483,7 +483,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
                     <tr key={`${row.city}-${row.trade}`} className="hover:bg-slate-50/70">
                       <td className="py-2.5 pe-2">
                         <div className="font-medium text-slate-900">{row.city}</div>
-                        <div className="text-[11px] text-slate-500">{row.trade}</div>
+                        <div className="text-xs text-slate-500">{row.trade}</div>
                       </td>
                       <td className="py-2.5 text-end font-semibold text-slate-900 tabular-nums">
                         {row.leadsCount}
@@ -494,7 +494,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
                       </td>
                       <td className="py-2.5 text-end">
                         <span
-                          className={`text-[11px] font-semibold ${
+                          className={`text-xs font-semibold ${
                             row.ratioLabel === 'Sous-doté'
                               ? 'text-rose-700'
                               : row.ratioLabel === 'Forte offre'

@@ -331,10 +331,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             title={isAr ? item.labelAr : item.labelFr}
             className={({ isActive }) => {
               const active = isActive || isOverviewAliasActive;
-              return `w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              return `w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 active
                   ? 'bg-emerald-50 text-emerald-800 font-semibold'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
               }`;
             }}
           >
@@ -342,10 +342,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               const active = isActive || isOverviewAliasActive;
               return (
                 <>
-                  <span className="flex items-center gap-2.5 min-w-0">
+                  <span className="flex items-center gap-3 min-w-0">
                     <Icon
                       className={`w-4 h-4 shrink-0 ${
-                        active ? 'text-emerald-600' : 'text-slate-400'
+                        active ? 'text-emerald-600' : 'text-slate-500'
                       }`}
                     />
                     {!compact && (
@@ -357,7 +357,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                   {!compact && badgeCount > 0 && (
                     <span
                       data-testid={`admin-nav-badge-${item.id}`}
-                      className={`text-[11px] font-bold tabular-nums px-1.5 py-0.5 rounded-md ${
+                      className={`text-xs font-bold tabular-nums px-2 py-0.5 rounded-md ${
                         item.badgeKey === 'topups'
                           ? 'bg-rose-100 text-rose-700'
                           : item.badgeKey === 'cin'
@@ -389,23 +389,23 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           data-testid="admin-sidebar"
           data-collapsed={sidebarCollapsed ? 'true' : 'false'}
           className={`hidden lg:flex flex-col bg-white border-e border-slate-200 transition-all duration-150 shrink-0 ${
-            sidebarCollapsed ? 'w-16' : 'w-64'
+            sidebarCollapsed ? 'w-18' : 'w-72'
           }`}
         >
-          <div className="h-14 px-3 border-b border-slate-200 flex items-center justify-between gap-2">
+          <div className="h-16 px-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
             {!sidebarCollapsed && (
               <Link
                 to={ROUTE_PATHS.ADMIN_ROOT}
-                className="flex items-center gap-2 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
+                className="flex items-center gap-2.5 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
               >
-                <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
                   <ShieldCheck className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-900 truncate">
+                  <div className="text-sm font-bold text-slate-900 truncate">
                     Moul L’Khedma
                   </div>
-                  <div className="text-[10px] font-medium text-emerald-700 truncate">
+                  <div className="text-xs font-medium text-emerald-700 truncate">
                     {ROLE_LABELS[adminRole]}
                   </div>
                 </div>
@@ -419,7 +419,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               }
               aria-expanded={!sidebarCollapsed}
               data-testid="admin-sidebar-toggle"
-              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               {sidebarCollapsed ? (
                 <PanelLeftOpen className="w-4 h-4" />
@@ -436,7 +436,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               to={ROUTE_PATHS.HOME}
               data-testid="admin-back-to-site"
               title={isAr ? 'العودة إلى الموقع' : 'Retour au site'}
-              className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" />
               {!sidebarCollapsed && (
@@ -447,7 +447,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               type="button"
               onClick={() => void handleSignOut()}
               title={isAr ? 'تسجيل الخروج' : 'Déconnexion'}
-              className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm font-medium text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
             >
               <LogOut className="w-4 h-4 shrink-0" />
               {!sidebarCollapsed && (
@@ -500,20 +500,20 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           {/* Sticky Top Header: Quick Search, Global Notification Badge & Account Controls */}
           <header
             data-testid="admin-top-header"
-            className="h-14 bg-white border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-3 sticky top-0 z-30"
+            className="h-16 bg-white border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-3 sticky top-0 z-30"
           >
             <div className="flex items-center gap-3 flex-1 max-w-xl">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Ouvrir le menu d'administration"
-                className="lg:hidden p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
+                className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
                 <Menu className="w-5 h-5" />
               </button>
 
               <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-slate-400 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
                   value={searchQuery}
@@ -527,7 +527,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                       ? 'بحث سريع: MK-XXXX، +212، البريد أو رقم الطلب...'
                       : 'Recherche rapide : MK-XXXX, +212, email ou Lead ID...'
                   }
-                  className="w-full ps-9 pe-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-emerald-500"
+                  className="w-full ps-10 pe-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-emerald-500"
                 />
 
                 {searchFocused && searchQuery.trim().length >= 2 && (
@@ -536,7 +536,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                     className="absolute start-0 end-0 top-full mt-1.5 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden z-40"
                   >
                     {searchResults.length === 0 ? (
-                      <div className="px-4 py-3 text-xs text-slate-500">
+                      <div className="px-4 py-3 text-sm text-slate-600">
                         {isAr
                           ? `لا توجد نتائج لـ « ${searchQuery} ».`
                           : `Aucun résultat pour « ${searchQuery} ».`}
@@ -552,17 +552,17 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                               bridgeState.onSelectSearchResult?.(item);
                               setSearchFocused(false);
                             }}
-                            className="w-full text-start px-3.5 py-2.5 hover:bg-emerald-50/60 flex items-center justify-between gap-2 cursor-pointer"
+                            className="w-full text-start px-4 py-3 hover:bg-emerald-50/60 flex items-center justify-between gap-2 cursor-pointer"
                           >
                             <div className="min-w-0">
-                              <div className="text-xs font-semibold text-slate-900 truncate">
+                              <div className="text-sm font-semibold text-slate-900 truncate">
                                 {item.title}
                               </div>
-                              <div className="text-[11px] text-slate-500 truncate">
+                              <div className="text-xs text-slate-600 truncate">
                                 {item.subtitle}
                               </div>
                             </div>
-                            <span className="text-[11px] font-mono font-semibold text-emerald-700 shrink-0">
+                            <span className="text-xs font-mono font-semibold text-emerald-700 shrink-0">
                               {item.codeOrRef}
                             </span>
                           </button>
@@ -574,7 +574,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-3 shrink-0">
               {/* Global Notification Badge & Pending Queue Popover */}
               <div className="relative">
                 <button
@@ -587,13 +587,13 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                       : `Notifications en attente (${totalPendingNotifications})`
                   }
                   data-testid="admin-global-notification-btn"
-                  className="relative inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="relative inline-flex items-center justify-center w-10 h-10 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   <Bell className="w-4 h-4" />
                   {totalPendingNotifications > 0 && (
                     <span
                       data-testid="admin-global-notification-badge"
-                      className="absolute -top-1.5 -end-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold tabular-nums flex items-center justify-center ring-2 ring-white"
+                      className="absolute -top-1.5 -end-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-rose-600 text-white text-[11px] font-bold tabular-nums flex items-center justify-center ring-2 ring-white"
                     >
                       {totalPendingNotifications > 99 ? '99+' : totalPendingNotifications}
                     </span>
@@ -603,14 +603,14 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                 {notificationsOpen && (
                   <div
                     data-testid="admin-global-notification-popover"
-                    className="absolute end-0 top-full mt-2 w-80 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden z-40"
+                    className="absolute end-0 top-full mt-2 w-88 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden z-40"
                   >
                     <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
                       <div>
-                        <div className="text-xs font-bold text-slate-900">
+                        <div className="text-sm font-bold text-slate-900">
                           {isAr ? 'الملفات قيد الانتظار' : 'Files en attente'}
                         </div>
-                        <div className="text-[11px] text-slate-500 tabular-nums">
+                        <div className="text-xs text-slate-600 tabular-nums">
                           {totalPendingNotifications}{' '}
                           {isAr ? 'إجراء مطلوب' : 'action(s) prioritaire(s)'}
                           {isMockNotificationState ? ' · Aperçu' : ''}
@@ -620,9 +620,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                         type="button"
                         onClick={() => setNotificationsOpen(false)}
                         aria-label="Fermer les notifications"
-                        className="p-1 text-slate-400 hover:text-slate-700 rounded cursor-pointer"
+                        className="p-1.5 text-slate-500 hover:text-slate-800 rounded cursor-pointer"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="w-4 h-4" />
                       </button>
                     </div>
 
@@ -632,20 +632,20 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                           key={item.id}
                           to={item.to}
                           onClick={() => setNotificationsOpen(false)}
-                          className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-slate-50 transition-colors"
+                          className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50 transition-colors"
                         >
                           <div className="min-w-0">
-                            <div className="text-xs font-semibold text-slate-900 truncate">
+                            <div className="text-sm font-semibold text-slate-900 truncate">
                               {isAr ? item.titleAr : item.titleFr}
                             </div>
-                            <div className="text-[11px] text-slate-500 truncate">
+                            <div className="text-xs text-slate-600 truncate">
                               {isAr ? item.detailAr : item.detailFr}
                             </div>
                           </div>
                           <span
                             className={`text-xs font-bold tabular-nums px-2 py-0.5 rounded-md shrink-0 ${
                               item.count === 0
-                                ? 'bg-slate-100 text-slate-500'
+                                ? 'bg-slate-100 text-slate-600'
                                 : item.severity === 'critical'
                                 ? 'bg-rose-100 text-rose-700'
                                 : item.severity === 'warning'
@@ -662,16 +662,16 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                 )}
               </div>
 
-              <span className="hidden md:inline text-xs text-slate-500 truncate max-w-[180px]">
+              <span className="hidden md:inline text-sm text-slate-600 truncate max-w-[220px]">
                 {adminEmail}
               </span>
 
               <button
                 type="button"
                 onClick={handleToggleLanguage}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer"
               >
-                <Globe className="w-3.5 h-3.5 text-emerald-600" />
+                <Globe className="w-4 h-4 text-emerald-600" />
                 <span>{isAr ? 'FR' : 'AR'}</span>
               </button>
             </div>

@@ -338,17 +338,17 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                       <tr key={p.uid} className="hover:bg-slate-50/70">
                         <td className="px-4 py-3">
                           <div className="font-semibold text-slate-900">{p.fullNameFr}</div>
-                          <div className="text-[11px] text-slate-500 font-mono">
+                          <div className="text-xs text-slate-500 font-mono">
                             {refCode} · {p.phone || '—'}
                           </div>
                         </td>
                         <td className="px-4 py-3">
                           <div className="text-slate-800 font-medium">{p.category}</div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="text-xs text-slate-500">
                             {p.location.city} ({p.location.quartier})
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-[11px]">
+                        <td className="px-4 py-3 text-xs">
                           <span
                             className={`font-semibold ${
                               p.verifiedBadge ? 'text-emerald-700' : 'text-amber-700'
@@ -405,7 +405,7 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                     <tr key={u.uid} className="hover:bg-slate-50/70">
                       <td className="px-4 py-3">
                         <div className="font-semibold text-slate-900">{u.fullName}</div>
-                        <div className="text-[11px] text-slate-500 font-mono">{u.phone}</div>
+                        <div className="text-xs text-slate-500 font-mono">{u.phone}</div>
                       </td>
                       <td className="px-4 py-3 text-slate-700">
                         {u.city} · {u.neighborhood}
@@ -488,19 +488,19 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
             {selectedDetail.provider && (
               <div className="grid grid-cols-3 gap-3 text-center">
                 <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                  <div className="text-[11px] text-slate-500">Solde</div>
+                  <div className="text-xs text-slate-500">Solde</div>
                   <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
                     {selectedDetail.wallet?.balance ?? 0} cr
                   </div>
                 </div>
                 <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                  <div className="text-[11px] text-slate-500">Total acheté</div>
+                  <div className="text-xs text-slate-500">Total acheté</div>
                   <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
                     {selectedDetail.wallet?.totalPurchasedMAD ?? 0} DH
                   </div>
                 </div>
                 <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                  <div className="text-[11px] text-slate-500">Pro Pass</div>
+                  <div className="text-xs text-slate-500">Pro Pass</div>
                   <div className="text-xs font-bold text-emerald-700 mt-1.5">
                     {selectedDetail.proPassActive ? 'Actif' : 'Inactif'}
                   </div>
@@ -516,14 +516,14 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                     <Crown className="w-4 h-4 text-emerald-600" />
                     <span>Maâlem Pro Pass</span>
                   </h3>
-                  <span className="text-[11px] text-slate-500 tabular-nums">
+                  <span className="text-xs text-slate-500 tabular-nums">
                     {selectedDetail.wallet?.proPassExpiresAtIso
                       ? `Expire : ${selectedDetail.wallet.proPassExpiresAtIso.slice(0, 10)}`
                       : 'Non abonné'}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <label className="text-[11px] text-slate-600">
+                  <label className="text-xs text-slate-600">
                     Durée (jours)
                     <input
                       type="number"
@@ -532,7 +532,7 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                       className="mt-1 w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg tabular-nums"
                     />
                   </label>
-                  <label className="text-[11px] text-slate-600">
+                  <label className="text-xs text-slate-600">
                     Crédits bonus inclus
                     <input
                       type="number"
@@ -662,7 +662,7 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                     <div key={entry.id} className="px-3 py-2 flex items-center justify-between text-xs">
                       <div className="min-w-0 pe-2">
                         <div className="text-slate-800 truncate">{entry.note}</div>
-                        <div className="text-[10px] text-slate-400 tabular-nums">
+                        <div className="text-xs text-slate-400 tabular-nums">
                           {entry.createdAtIso.slice(0, 16).replace('T', ' ')}
                         </div>
                       </div>

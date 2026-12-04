@@ -93,7 +93,7 @@ export const SupportTriageModule: React.FC<SupportTriageModuleProps> = ({
     <div className="space-y-5" data-testid="admin-support-module">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
             {isAr ? 'الدعم ومعالجة الشكاوى' : 'Litiges & Support (Triage léger)'}
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -169,7 +169,7 @@ export const SupportTriageModule: React.FC<SupportTriageModuleProps> = ({
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-slate-600 line-clamp-2">{ticket.description}</p>
-                    <div className="mt-1.5 text-[11px] text-slate-400 tabular-nums">
+                    <div className="mt-1.5 text-xs text-slate-500 tabular-nums">
                       {ticket.reporterName} ({ticket.reporterRole}) · {ticket.createdAtIso.slice(0, 16)}
                     </div>
                   </button>

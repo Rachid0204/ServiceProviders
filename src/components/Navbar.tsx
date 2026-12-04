@@ -360,7 +360,7 @@ export const Navbar: React.FC = () => {
                           onClick={() => {
                             void markAllNotificationsRead();
                           }}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer"
                         >
                           <CheckCheck className="w-3.5 h-3.5" />
                           <span>{t.notificationsMarkAllRead}</span>
@@ -395,7 +395,7 @@ export const Navbar: React.FC = () => {
                                 <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0" />
                               )}
                             </div>
-                            <p className="text-[11px] text-slate-600 line-clamp-2 mt-0.5">
+                            <p className="text-xs text-slate-600 line-clamp-2 mt-0.5">
                               {isAr ? notif.bodyAr : notif.bodyFr}
                             </p>
                           </Link>
@@ -469,24 +469,24 @@ export const Navbar: React.FC = () => {
               {dropdownOpen && (
                 <div
                   role="menu"
-                  className="absolute end-0 mt-2 w-64 bg-white border border-slate-200 rounded-xl shadow-lg py-2 z-50"
+                  className="absolute end-0 mt-2 w-72 bg-white border border-slate-200 rounded-xl shadow-lg py-2 z-50"
                 >
                   <div className="px-4 py-2.5 border-b border-slate-100 space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-bold text-slate-900 truncate">
                         {displayName}
                       </span>
-                      <span className="text-[11px] font-semibold text-emerald-700 whitespace-nowrap shrink-0">
+                      <span className="text-xs font-semibold text-emerald-700 whitespace-nowrap shrink-0">
                         {hasAdminAccess ? t.navAdmin : activeModeLabel}
                       </span>
                     </div>
                     {firebaseUser.email && (
-                      <div className="text-[11px] text-slate-500 truncate" dir="ltr">
+                      <div className="text-xs text-slate-500 truncate" dir="ltr">
                         {firebaseUser.email}
                       </div>
                     )}
                     {userProfile?.verifiedBadge && (
-                      <div className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+                      <div className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
                         <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                         <span>{t.verifiedCinLabel}</span>
                       </div>
@@ -511,12 +511,12 @@ export const Navbar: React.FC = () => {
                           </span>
                         </span>
                         {!isProviderMode && providerPendingCount > 0 && (
-                          <span className="text-[11px] font-bold text-amber-800 tabular-nums">
+                          <span className="text-xs font-bold text-amber-800 tabular-nums">
                             ({providerPendingCount})
                           </span>
                         )}
                         {isProviderMode && clientActiveCount > 0 && (
-                          <span className="text-[11px] font-bold text-emerald-800 tabular-nums">
+                          <span className="text-xs font-bold text-emerald-800 tabular-nums">
                             ({clientActiveCount})
                           </span>
                         )}
@@ -537,7 +537,7 @@ export const Navbar: React.FC = () => {
                             <span>{uiText(isAr).ux.navMyRequests}</span>
                           </span>
                           {clientActiveCount > 0 && (
-                            <span className="text-[11px] font-bold text-emerald-700 tabular-nums">
+                            <span className="text-xs font-bold text-emerald-700 tabular-nums">
                               {clientActiveCount}
                             </span>
                           )}

@@ -254,7 +254,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
         <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col max-h-[720px]">
           <div className="px-4 py-3 border-b border-slate-200 text-xs font-semibold text-slate-700 flex items-center justify-between">
             <span>Dossiers ({filtered.length})</span>
-            <span className="text-[11px] font-normal text-slate-400">CNDP tracé</span>
+            <span className="text-xs font-normal text-slate-400">CNDP tracé</span>
           </div>
 
           <div className="divide-y divide-slate-100 overflow-y-auto flex-1">
@@ -278,14 +278,14 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                       <span className="text-sm font-semibold text-slate-900 truncate">
                         {item.fullName}
                       </span>
-                      <span className="text-[11px] font-mono text-slate-500 shrink-0">
+                      <span className="text-xs font-mono text-slate-500 shrink-0">
                         {item.artisanRefCode}
                       </span>
                     </div>
                     <div className="mt-1 text-xs text-slate-600 truncate">
                       {item.trade} · {item.city} ({item.quartier})
                     </div>
-                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                    <div className="mt-1.5 flex items-center justify-between text-xs text-slate-500 tabular-nums">
                       <span>{item.kyc?.cinNumberMasked || 'Sans pièce jointe'}</span>
                       <span>{item.submittedAtIso ? item.submittedAtIso.slice(0, 16) : '—'}</span>
                     </div>
@@ -387,7 +387,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                   )}
                 </div>
 
-                <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
+                <div className="mt-2.5 flex items-center justify-between text-xs text-slate-500">
                   <span>CIN masquée : {selected.kyc?.cinNumberMasked || 'Non renseignée'}</span>
                   <span className="tabular-nums">
                     Zoom {Math.round(zoom * 100)}% · {rotation}°
@@ -457,7 +457,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                         <Award className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                         <span>Badge Diplômé OFPPT / ISTA</span>
                       </div>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
+                      <p className="text-xs text-slate-500 mt-0.5">
                         Indépendant de la CIN (n’empêche pas la validation).
                       </p>
                     </div>

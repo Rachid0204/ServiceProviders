@@ -43,7 +43,7 @@ export const AuditLogsModule: React.FC<AuditLogsModuleProps> = ({ lang, logs }) 
   return (
     <div className="space-y-5" data-testid="admin-audit-module">
       <div>
-        <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
           {isAr ? 'سجل التدقيق الإداري' : "Journal d'Audit Immuable"}
         </h1>
         <p className="text-xs text-slate-500 mt-0.5">
@@ -148,13 +148,13 @@ export const AuditLogsModule: React.FC<AuditLogsModuleProps> = ({ lang, logs }) 
                         <td className="px-4 py-2.5">
                           <div className="font-medium text-slate-900">{log.adminEmail}</div>
                           {log.adminRole && (
-                            <div className="text-[10px] font-mono text-slate-500">{log.adminRole}</div>
+                            <div className="text-xs font-mono text-slate-500">{log.adminRole}</div>
                           )}
                         </td>
-                        <td className="px-4 py-2.5 font-mono text-[11px] text-emerald-700 font-semibold">
+                        <td className="px-4 py-2.5 font-mono text-xs text-emerald-700 font-semibold">
                           {log.actionType}
                         </td>
-                        <td className="px-4 py-2.5 font-mono text-[11px] text-slate-600">
+                        <td className="px-4 py-2.5 font-mono text-xs text-slate-600">
                           {log.targetCollection}/{log.targetId}
                         </td>
                         <td className="px-4 py-2.5 text-slate-700 max-w-sm truncate" title={log.reason}>
@@ -169,18 +169,18 @@ export const AuditLogsModule: React.FC<AuditLogsModuleProps> = ({ lang, logs }) 
                               data-testid={`audit-diff-${log.id}`}
                             >
                               <div>
-                                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                                   beforeState
                                 </div>
-                                <pre className="p-3 rounded-lg bg-white border border-slate-200 text-[11px] font-mono text-slate-700 overflow-x-auto">
+                                <pre className="p-3 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-700 overflow-x-auto">
                                   {JSON.stringify(log.beforeState ?? null, null, 2)}
                                 </pre>
                               </div>
                               <div>
-                                <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 mb-1.5">
+                                <div className="text-xs font-semibold uppercase tracking-wider text-emerald-700 mb-1.5">
                                   afterState
                                 </div>
-                                <pre className="p-3 rounded-lg bg-white border border-emerald-200 text-[11px] font-mono text-slate-800 overflow-x-auto">
+                                <pre className="p-3 rounded-lg bg-white border border-emerald-200 text-xs font-mono text-slate-800 overflow-x-auto">
                                   {JSON.stringify(log.afterState ?? null, null, 2)}
                                 </pre>
                               </div>

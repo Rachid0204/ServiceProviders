@@ -576,7 +576,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                         </div>
 
                         <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                             booking.status === 'cancelled'
                               ? 'bg-rose-50 text-rose-700 border border-rose-200'
                               : booking.status === 'completed' || booking.status === 'reviewed'
@@ -619,7 +619,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                             </span>
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                        <div className="text-xs text-slate-500 flex items-center gap-1">
                           <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
                           <span className="truncate">{booking.addressPin}</span>
                         </div>
@@ -654,7 +654,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
                       )}
 
                       {booking.status === 'in_progress' && (
-                        <div className="p-2.5 bg-blue-50/70 border border-blue-200 rounded-lg text-[11px] text-blue-900 leading-relaxed">
+                        <div className="p-2.5 bg-blue-50/70 border border-blue-200 rounded-lg text-xs text-blue-900 leading-relaxed">
                           {uiText(isAr).booking.clientInProgressHint}
                         </div>
                       )}

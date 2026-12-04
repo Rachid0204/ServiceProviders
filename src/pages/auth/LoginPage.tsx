@@ -90,8 +90,8 @@ export const LoginPage: React.FC = () => {
           <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 mx-auto">
             <LogIn className="w-5 h-5" />
           </div>
-          <h1 className="text-xl font-bold text-slate-900">{t.loginPageTitle}</h1>
-          <p className="text-xs text-slate-600">{t.loginPageSubtitle}</p>
+          <h1 className="text-2xl font-bold text-slate-900">{t.loginPageTitle}</h1>
+          <p className="text-sm text-slate-600">{t.loginPageSubtitle}</p>
         </div>
 
         {redirectNotice && (
@@ -133,7 +133,7 @@ export const LoginPage: React.FC = () => {
           {t.googleSignInBtn}
         </button>
 
-        <div className="relative flex items-center justify-center text-[11px] text-slate-400">
+        <div className="relative flex items-center justify-center text-xs text-slate-500">
           <span className="bg-white px-2 relative z-10">
             {uiText(isAr).auth.ouParAdresseEMail}
           </span>
@@ -187,7 +187,7 @@ export const LoginPage: React.FC = () => {
               {uiText(isAr).common.creerUnCompte}
             </Link>
           </p>
-          <p className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+          <p className="inline-flex items-center gap-1.5 text-xs text-slate-600">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
             <span>{t.firestoreSyncBadge}</span>
           </p>

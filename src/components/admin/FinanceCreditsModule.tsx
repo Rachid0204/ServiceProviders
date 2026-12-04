@@ -273,7 +273,7 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
                       >
                         <td className="px-4 py-3">
                           <div className="font-semibold text-slate-900">{provName}</div>
-                          <div className="font-mono text-[11px] text-emerald-700">
+                          <div className="font-mono text-xs text-emerald-700">
                             {req.artisanRefCode}
                           </div>
                         </td>
@@ -294,7 +294,7 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
                           </div>
                           {req.status === 'pending' && (
                             <div
-                              className={`text-[11px] ${
+                              className={`text-xs ${
                                 slaBreach ? 'text-rose-700 font-semibold' : 'text-slate-500'
                               }`}
                             >
@@ -443,11 +443,11 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
                         </td>
                         <td className="px-4 py-2.5">
                           <span className="font-medium text-slate-900">{row.providerName}</span>
-                          <span className="ms-1.5 font-mono text-[11px] text-slate-500">
+                          <span className="ms-1.5 font-mono text-xs text-slate-500">
                             {row.artisanRefCode}
                           </span>
                         </td>
-                        <td className="px-4 py-2.5 font-mono text-[11px] text-slate-600">
+                        <td className="px-4 py-2.5 font-mono text-xs text-slate-600">
                           {row.type}
                         </td>
                         <td
@@ -505,7 +505,7 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
                     >
                       <div>
                         <div className="font-semibold text-slate-900">{provider.fullNameFr}</div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-xs text-slate-500">
                           {refCode} · {provider.phone || '—'} · {provider.location.city}
                         </div>
                       </div>

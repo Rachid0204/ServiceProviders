@@ -60,7 +60,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
     <div className="space-y-5" data-testid="admin-settings-module">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
             {isAr ? 'إعدادات المنصة' : 'Configuration Plateforme'}
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -102,7 +102,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
                 <div className="text-xs font-bold text-slate-900">
                   {pack.labelFr} <span className="text-slate-400">({pack.id})</span>
                 </div>
-                <label className="block text-[11px] text-slate-600">
+                <label className="block text-xs text-slate-600">
                   Prix (DH)
                   <input
                     type="number"
@@ -115,7 +115,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
                     className="mt-1 w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg tabular-nums"
                   />
                 </label>
-                <label className="block text-[11px] text-slate-600">
+                <label className="block text-xs text-slate-600">
                   Crédits octroyés
                   <input
                     type="number"
@@ -338,7 +338,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
                       }}
                       className="rounded border-slate-300 text-emerald-600"
                     />
-                    <span className="text-[11px] text-slate-600">Actif</span>
+                    <span className="text-xs text-slate-600">Actif</span>
                   </label>
                 </div>
               ))}
@@ -410,7 +410,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
                 <div className="text-xs font-semibold text-slate-900">
                   Seuil d’affichage compteur public Maâlems
                 </div>
-                <div className="text-[11px] text-slate-500">
+                <div className="text-xs text-slate-500">
                   Masque le nombre brut tant que le total vérifié est inférieur au seuil.
                 </div>
               </div>
@@ -452,7 +452,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
               >
                 <div>
                   <div className="text-xs font-semibold text-slate-900">{item.title}</div>
-                  <div className="text-[11px] text-slate-500">{item.desc}</div>
+                  <div className="text-xs text-slate-500">{item.desc}</div>
                 </div>
                 <input
                   type="checkbox"
