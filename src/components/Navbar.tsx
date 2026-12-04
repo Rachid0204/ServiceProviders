@@ -237,7 +237,7 @@ export const Navbar: React.FC = () => {
                 {uiText(isAr).ux.providerTabEarnings}
               </NavLink>
               {hasAdminAccess && (
-                <NavLink to={ROUTE_PATHS.ADMIN_DASHBOARD} className={navLinkClass}>
+                <NavLink to={ROUTE_PATHS.ADMIN_ROOT} className={navLinkClass}>
                   {t.navAdmin}
                 </NavLink>
               )}
@@ -259,7 +259,7 @@ export const Navbar: React.FC = () => {
                 )}
               </NavLink>
               {hasAdminAccess && (
-                <NavLink to={ROUTE_PATHS.ADMIN_DASHBOARD} className={navLinkClass}>
+                <NavLink to={ROUTE_PATHS.ADMIN_ROOT} className={navLinkClass}>
                   {t.navAdmin}
                 </NavLink>
               )}
@@ -477,7 +477,7 @@ export const Navbar: React.FC = () => {
                         {displayName}
                       </span>
                       <span className="text-[11px] font-semibold text-emerald-700 whitespace-nowrap shrink-0">
-                        {activeModeLabel}
+                        {hasAdminAccess ? t.navAdmin : activeModeLabel}
                       </span>
                     </div>
                     {firebaseUser.email && (
@@ -579,8 +579,9 @@ export const Navbar: React.FC = () => {
 
                       {hasAdminAccess && (
                         <Link
-                          to={ROUTE_PATHS.ADMIN_DASHBOARD}
+                          to={ROUTE_PATHS.ADMIN_ROOT}
                           role="menuitem"
+                          data-testid="navbar-dropdown-admin-link"
                           className="w-full px-4 py-2 text-start text-xs font-medium text-emerald-800 hover:bg-emerald-50 flex items-center gap-2.5"
                         >
                           <ShieldCheck className="w-4 h-4 text-emerald-700" />

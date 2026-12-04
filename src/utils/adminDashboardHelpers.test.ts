@@ -503,3 +503,36 @@ test('WhatsApp deep link builders generate valid wa.me URLs with Moroccan phone 
   assert.match(sosUrl, /^https:\/\/wa\.me\/212661001122\?text=/);
   assert.match(decodeURIComponent(sosUrl), /MLK-500/);
 });
+
+test('resolvePostAuthTargetPath redirects authorized admins to /admin even with default client profile', async () => {
+  const { resolvePostAuthTargetPath } = await import('./authHelpers.ts');
+
+  assert.equal(
+    resolvePostAuthTargetPath({ hasAdminAccess: true, role: 'client', signupIntent: 'client' }),
+    '/admin'
+  );
+  assert.equal(
+    resolvePostAuthTargetPath({ hasAdminAccess: true, role: null, signupIntent: null }),
+    '/admin'
+  );
+  assert.equal(
+    resolvePostAuthTargetPath({
+      hasAdminAccess: true,
+      role: 'client',
+      redirectTo: '/admin/verifications',
+    }),
+    '/admin/verifications'
+  );
+  assert.equal(
+    resolvePostAuthTargetPath({ hasAdminAccess: false, role: 'client', signupIntent: 'client' }),
+    '/dashboard'
+  );
+  assert.equal(
+    resolvePostAuthTargetPath({
+      hasAdminAccess: false,
+      role: 'provider',
+      hasOwnProvider: true,
+    }),
+    '/provider/dashboard'
+  );
+});

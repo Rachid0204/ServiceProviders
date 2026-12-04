@@ -343,6 +343,27 @@ export function getDefaultDashboardForRole(
   return 'dashboard';
 }
 
+/**
+ * Resolves the authoritative post-authentication landing path.
+ * Explicit redirect targets win first; otherwise verified admins land on `/admin`,
+ * providers on their provider dashboard/card, and standard users on `/dashboard`.
+ */
+export function resolvePostAuthTargetPath(params: {
+  hasAdminAccess: boolean;
+  role: UserProfileRecord['role'] | null | undefined;
+  signupIntent?: UserProfileRecord['role'] | null;
+  hasOwnProvider?: boolean;
+  redirectTo?: string;
+}): string {
+  if (params.redirectTo) return params.redirectTo;
+  if (params.hasAdminAccess) return '/admin';
+  const target = getDefaultDashboardForRole(params.role, params.signupIntent);
+  if (target === 'provider') {
+    return params.hasOwnProvider ? '/provider/dashboard' : '/provider/card';
+  }
+  return '/dashboard';
+}
+
 export interface ProviderCompletenessResult {
   percent: number;
   checks: {

@@ -19,7 +19,7 @@ import {
   type UserRole,
   type VettedProvider,
 } from '../../utils/marketplace';
-import { getDefaultDashboardForRole } from '../../utils/authHelpers';
+import { resolvePostAuthTargetPath } from '../../utils/authHelpers';
 import {
   WORKSPACE_MODE_STORAGE_KEY,
   resolveActiveWorkspaceMode,
@@ -405,7 +405,7 @@ const MarketplaceFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     lang
   );
 
-  // Auto-redirect verified users arriving via email verification (?verified=1) or pure Maâlem landing on '/'
+  // Auto-redirect verified users arriving via email verification (?verified=1), login, signup, or landing on '/'
   const redirectedUidRef = useRef<string | null>(null);
   useEffect(() => {
     if (!authReady || !firebaseUser) {
@@ -420,24 +420,28 @@ const MarketplaceFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return;
     }
 
-    if (!profileLoaded) return;
+    if (!profileLoaded || isCheckingAdmin) return;
 
-    const targetDashboard = getDefaultDashboardForRole(userProfile?.role, signupRoleIntent);
-    const targetPath =
-      targetDashboard === 'provider'
-        ? ownProvider
-          ? ROUTE_PATHS.PROVIDER_DASHBOARD
-          : ROUTE_PATHS.PROVIDER_CARD
-        : ROUTE_PATHS.CUSTOMER_DASHBOARD;
+    const targetPath = resolvePostAuthTargetPath({
+      hasAdminAccess,
+      role: userProfile?.role,
+      signupIntent: signupRoleIntent,
+      hasOwnProvider: Boolean(ownProvider),
+    });
 
     const returnedFromVerification = location.search.includes('verified=1');
+    const isOnAuthOrLanding =
+      location.pathname === ROUTE_PATHS.HOME ||
+      location.pathname === ROUTE_PATHS.LOGIN ||
+      location.pathname === ROUTE_PATHS.REGISTER;
+    const isAdminOnDefaultClientDashboard =
+      hasAdminAccess && location.pathname === ROUTE_PATHS.CUSTOMER_DASHBOARD;
+
     if (
       returnedFromVerification ||
       location.pathname === ROUTE_PATHS.VERIFY_EMAIL ||
       (redirectedUidRef.current !== firebaseUser.uid &&
-        (location.pathname === ROUTE_PATHS.HOME ||
-          location.pathname === ROUTE_PATHS.LOGIN ||
-          location.pathname === ROUTE_PATHS.REGISTER))
+        (isOnAuthOrLanding || isAdminOnDefaultClientDashboard))
     ) {
       redirectedUidRef.current = firebaseUser.uid;
       navigate(targetPath, { replace: true });
@@ -447,6 +451,8 @@ const MarketplaceFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     firebaseUser,
     isVerified,
     profileLoaded,
+    isCheckingAdmin,
+    hasAdminAccess,
     userProfile?.role,
     signupRoleIntent,
     ownProvider,
@@ -465,28 +471,31 @@ const MarketplaceFacadeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         navigate(redirectTo, { replace: true });
         return;
       }
-      const target = getDefaultDashboardForRole(userProfile?.role, role);
-      if (target === 'provider') {
-        navigate(ownProvider ? ROUTE_PATHS.PROVIDER_DASHBOARD : ROUTE_PATHS.PROVIDER_CARD, {
-          replace: true,
-        });
-      } else {
-        navigate(ROUTE_PATHS.CUSTOMER_DASHBOARD, { replace: true });
+      // If admin status is still resolving on a fresh sign-in, let the effect above route
+      // once `isCheckingAdmin` finishes so Super Admins land on `/admin` instead of `/dashboard`.
+      if (isCheckingAdmin) {
+        return;
       }
+      const targetPath = resolvePostAuthTargetPath({
+        hasAdminAccess,
+        role: userProfile?.role,
+        signupIntent: role,
+        hasOwnProvider: Boolean(ownProvider),
+      });
+      navigate(targetPath, { replace: true });
     },
-    [navigate, userProfile?.role, ownProvider]
+    [navigate, isCheckingAdmin, hasAdminAccess, userProfile?.role, ownProvider]
   );
 
   const handleEmailVerifiedRedirect = useCallback(() => {
-    const target = getDefaultDashboardForRole(userProfile?.role, signupRoleIntent);
-    if (target === 'provider') {
-      navigate(ownProvider ? ROUTE_PATHS.PROVIDER_DASHBOARD : ROUTE_PATHS.PROVIDER_CARD, {
-        replace: true,
-      });
-    } else {
-      navigate(ROUTE_PATHS.CUSTOMER_DASHBOARD, { replace: true });
-    }
-  }, [navigate, userProfile?.role, signupRoleIntent, ownProvider]);
+    const targetPath = resolvePostAuthTargetPath({
+      hasAdminAccess,
+      role: userProfile?.role,
+      signupIntent: signupRoleIntent,
+      hasOwnProvider: Boolean(ownProvider),
+    });
+    navigate(targetPath, { replace: true });
+  }, [navigate, hasAdminAccess, userProfile?.role, signupRoleIntent, ownProvider]);
 
   const clientActiveCount = useMemo(() => {
     if (!firebaseUser) return 0;

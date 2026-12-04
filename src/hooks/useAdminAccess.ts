@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, limit, query } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db } from '../firebase';
 import { hasAdminCustomClaim, isVerifiedAuthUser } from '../utils/authHelpers';
@@ -10,8 +10,12 @@ export interface AdminAccessState {
 }
 
 /**
- * Lightweight admin-privilege check for marketplace navigation and route guards
- * without importing `useAdminData` or `adminMetrics` into the initial entry bundle.
+ * Lightweight admin-privilege check for marketplace navigation, post-login routing, and route guards
+ * without hardcoding personal admin emails in client bundles:
+ * 1) Signed Firebase ID token custom claim (`admin: true`)
+ * 2) `/admins/{uid}` document lookup
+ * 3) Server-enforced Firestore Rules check (`admin_audit_logs` limit 1), which succeeds for
+ *    bootstrapped Super Admin accounts (`isBootstrappedAdmin()`) on both Cloud Run and static Vercel hosts.
  */
 export function useAdminAccess(firebaseUser: User | null, authReady: boolean): AdminAccessState {
   const [hasAdminAccess, setHasAdminAccess] = useState(false);
@@ -47,15 +51,30 @@ export function useAdminAccess(firebaseUser: User | null, authReady: boolean): A
 
       try {
         const adminSnap = await getDoc(doc(db, 'admins', firebaseUser.uid));
-        if (!cancelled) {
-          setHasAdminAccess(adminSnap.exists());
+        if (cancelled) return;
+        if (adminSnap.exists()) {
+          setHasAdminAccess(true);
           setIsCheckingAdmin(false);
+          return;
         }
       } catch {
+        // Continue to rules-verified admin probe
+      }
+
+      try {
+        await getDocs(query(collection(db, 'admin_audit_logs'), limit(1)));
         if (!cancelled) {
-          setHasAdminAccess(false);
+          setHasAdminAccess(true);
           setIsCheckingAdmin(false);
         }
+        return;
+      } catch {
+        // Not an admin according to Firestore Rules
+      }
+
+      if (!cancelled) {
+        setHasAdminAccess(false);
+        setIsCheckingAdmin(false);
       }
     })();
 
