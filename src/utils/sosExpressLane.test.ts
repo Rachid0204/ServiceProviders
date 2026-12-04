@@ -152,6 +152,33 @@ test('findSosAvailableProviders excludes current user UID and handles empty city
   assert.equal(excluded.previewProviders.length, 0);
 });
 
+test('findSosAvailableProviders returns null fastestResponseMinutes when online providers have no measured responseMinutes', () => {
+  const providers = [
+    makeProvider({
+      id: 'no-sla-1',
+      uid: 'no-sla-1',
+      isAvailableNow: true,
+      responseMinutes: undefined,
+      location: makeLocation('Casablanca', 'Maârif'),
+    }),
+    makeProvider({
+      id: 'no-sla-2',
+      uid: 'no-sla-2',
+      isAvailableNow: true,
+      responseMinutes: 0,
+      location: makeLocation('Casablanca', 'Anfa'),
+    }),
+  ];
+
+  const result = findSosAvailableProviders({
+    providers,
+    city: 'Casablanca',
+    category: 'Plomberie',
+  });
+  assert.equal(result.availableInCityTrade.length, 2);
+  assert.equal(result.fastestResponseMinutes, null);
+});
+
 test('countSosAvailableProviders counts online providers by city and trade', () => {
   const providers = [
     makeProvider({ id: 'p1', isAvailableNow: true, category: 'Plomberie', location: makeLocation('Casablanca', 'Maârif') }),

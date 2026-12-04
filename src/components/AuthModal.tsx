@@ -7,8 +7,6 @@ import {
   AlertCircle,
   CheckCircle2,
   Wrench,
-  UserCheck,
-  Layers,
 } from 'lucide-react';
 import { SharedAuthFields } from './SharedAuthFields';
 import type { LanguageCode, UserRole } from '../utils/marketplace';
@@ -218,68 +216,64 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
         </div>
 
-        {/* Role Selector (Shown on Sign Up so new accounts land straight in their tailored workspace) */}
+        {/* Client by default, with a single "Activer mon espace Maâlem" opt-in for artisans */}
         {mode === 'signup' && (
-          <div className="space-y-2">
-            <span className="block text-xs font-semibold text-slate-700">
-              {uiText(isAr).auth.jeMInscrisEnTantQue}
-            </span>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  {
-                    id: 'client' as const,
-                    icon: UserCheck,
-                    fr: 'Client',
-                    ar: 'زبون',
-                    subFr: 'Je cherche un pro',
-                    subAr: 'أبحث عن خدمة',
-                  },
-                  {
-                    id: 'provider' as const,
-                    icon: Wrench,
-                    fr: 'Maâlem',
-                    ar: 'معلم',
-                    subFr: 'Je propose mes services',
-                    subAr: 'أقدم خدماتي',
-                  },
-                  {
-                    id: 'both' as const,
-                    icon: Layers,
-                    fr: 'Double',
-                    ar: 'حساب مزدوج',
-                    subFr: 'Client & Maâlem',
-                    subAr: 'زبون ومعلم',
-                  },
-                ] as const
-              ).map((opt) => {
-                const Icon = opt.icon;
-                const active = selectedRole === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setSelectedRole(opt.id)}
-                    aria-pressed={active}
-                    className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer space-y-1 ${
-                      active
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-950 ring-1 ring-emerald-600'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Icon
-                      className={`w-4 h-4 mx-auto ${
-                        active ? 'text-emerald-700' : 'text-slate-400'
-                      }`}
-                    />
-                    <div className="text-xs font-bold">{isAr ? opt.ar : opt.fr}</div>
-                    <div className="text-[10px] text-slate-500 leading-tight">
-                      {isAr ? opt.subAr : opt.subFr}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+          <div className="space-y-2.5">
+            <p className="text-xs text-slate-600">{uiText(isAr).auth.signupClientDefaultNote}</p>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={selectedRole !== 'client'}
+              data-testid="signup-activate-maalem-toggle"
+              onClick={() => {
+                const nextActive = selectedRole === 'client';
+                const nextRole: UserRole = nextActive
+                  ? intent === 'provider'
+                    ? 'provider'
+                    : 'both'
+                  : 'client';
+                setSelectedRole(nextRole);
+              }}
+              className={`w-full flex items-center justify-between gap-3 p-3 rounded-xl border text-start text-xs transition-colors cursor-pointer ${
+                selectedRole !== 'client'
+                  ? 'border-emerald-600 bg-emerald-50/70 text-emerald-950'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <span className="flex items-start gap-2.5 min-w-0">
+                <Wrench
+                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                    selectedRole !== 'client' ? 'text-emerald-700' : 'text-slate-400'
+                  }`}
+                />
+                <span className="space-y-0.5 min-w-0">
+                  <span className="block font-semibold text-slate-900">
+                    {uiText(isAr).auth.signupMaalemOptInTitle}
+                  </span>
+                  <span className="block text-[11px] text-slate-600 leading-snug">
+                    {uiText(isAr).auth.signupMaalemOptInDesc}
+                  </span>
+                </span>
+              </span>
+              <span
+                aria-hidden="true"
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                  selectedRole !== 'client' ? 'bg-emerald-700' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-2xs transition-transform ${
+                    selectedRole !== 'client'
+                      ? isAr
+                        ? '-translate-x-4.5'
+                        : 'translate-x-4.5'
+                      : isAr
+                      ? '-translate-x-0.5'
+                      : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
+            </button>
           </div>
         )}
 

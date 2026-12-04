@@ -26,8 +26,6 @@ interface ProviderLeadsFilterDrawerProps {
   setJobQuartierFilter: (val: string) => void;
   jobUrgencyFilter: JobUrgency | 'ALL';
   setJobUrgencyFilter: (val: JobUrgency | 'ALL') => void;
-  jobMinBudget: number;
-  setJobMinBudget: (val: number) => void;
   matchingCount: number;
   onResetAll: () => void;
 }
@@ -47,8 +45,6 @@ export const ProviderLeadsFilterDrawer: React.FC<ProviderLeadsFilterDrawerProps>
   setJobQuartierFilter,
   jobUrgencyFilter,
   setJobUrgencyFilter,
-  jobMinBudget,
-  setJobMinBudget,
   matchingCount,
   onResetAll,
 }) => {
@@ -169,22 +165,6 @@ export const ProviderLeadsFilterDrawer: React.FC<ProviderLeadsFilterDrawerProps>
               <option value="this_week">{uiText(isAr).provider.cetteSemaine}</option>
               <option value="flexible">{uiText(isAr).provider.flexible}</option>
             </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              {uxCopy.leadsMinBudgetLabel}
-            </label>
-            <input
-              type="number"
-              min={0}
-              step={50}
-              value={jobMinBudget || ''}
-              onChange={(e) => setJobMinBudget(Number(e.target.value) || 0)}
-              placeholder={uiText(isAr).provider.minDh}
-              aria-label={uiText(isAr).provider.budgetMinimumDh}
-              className="w-full px-3 py-2.5 text-sm font-mono-tabular bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-            />
           </div>
         </div>
 

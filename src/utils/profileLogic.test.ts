@@ -3,12 +3,16 @@ import assert from 'node:assert/strict';
 import {
   getAvailableProfileTabs,
   resolveInitialProfileTab,
+  resolveProfileSaveRole,
+  resolveMaalemActivationRole,
+  canActivateMaalemSpace,
+  buildMaalemActivationSaveInput,
   validateProviderRatesInput,
   getBookingHistoryBucket,
   filterAndSortBookingHistory,
   computeClientBookingHistorySummary,
 } from './profileLogic';
-import type { BookingRecord } from './marketplace';
+import type { BookingRecord, UserProfileRecord } from './marketplace';
 
 function makeBooking(overrides: Partial<BookingRecord>): BookingRecord {
   return {
@@ -42,6 +46,55 @@ test('getAvailableProfileTabs returns consolidated personal tabs for client, pro
   assert.deepEqual(getAvailableProfileTabs('provider'), ['account']);
   assert.deepEqual(getAvailableProfileTabs('both'), ['account', 'bookings']);
   assert.deepEqual(getAvailableProfileTabs(null), ['account', 'bookings']);
+});
+
+test('every user defaults to Client on /profile while preserving active Maâlem roles without a 3-way picker', () => {
+  assert.equal(resolveProfileSaveRole(null, false), 'client');
+  assert.equal(resolveProfileSaveRole(undefined, false), 'client');
+  assert.equal(resolveProfileSaveRole('client', false), 'client');
+  assert.equal(resolveProfileSaveRole('client', true), 'both');
+  assert.equal(resolveProfileSaveRole('both', true), 'both');
+  assert.equal(resolveProfileSaveRole('provider', true), 'provider');
+  assert.equal(resolveProfileSaveRole('provider', false), 'provider');
+});
+
+test('single Activer mon espace Maâlem path upgrades Clients to both while preserving Client capabilities', () => {
+  assert.equal(canActivateMaalemSpace(null, false), true);
+  assert.equal(canActivateMaalemSpace('client', false), true);
+  assert.equal(canActivateMaalemSpace('client', true), false);
+  assert.equal(canActivateMaalemSpace('both', false), false);
+  assert.equal(canActivateMaalemSpace('provider', true), false);
+
+  assert.equal(resolveMaalemActivationRole(null), 'both');
+  assert.equal(resolveMaalemActivationRole('client'), 'both');
+  assert.equal(resolveMaalemActivationRole('both'), 'both');
+  assert.equal(resolveMaalemActivationRole('provider'), 'provider');
+
+  const clientProfile: UserProfileRecord = {
+    uid: 'client-1',
+    role: 'client',
+    fullName: '  Salma Bennani  ',
+    phone: '+212661234567',
+    city: 'Casablanca',
+    neighborhood: ' Maârif ',
+    languagePref: 'fr',
+    verifiedBadge: false,
+    specialty: 'none',
+    hourlyRateMad: 0,
+    bio: '',
+  };
+
+  assert.deepEqual(buildMaalemActivationSaveInput(clientProfile, 'fr'), {
+    role: 'both',
+    fullName: 'Salma Bennani',
+    phone: '+212661234567',
+    city: 'Casablanca',
+    neighborhood: 'Maârif',
+    languagePref: 'fr',
+    specialty: 'Plomberie',
+    hourlyRateMad: 150,
+    bio: '',
+  });
 });
 
 test('resolveInitialProfileTab respects allowed deep-links and falls back safely for legacy/disallowed tabs', () => {

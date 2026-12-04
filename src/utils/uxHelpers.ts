@@ -213,6 +213,8 @@ export function resolveActiveWorkspaceMode(params: {
 }
 
 export const COLD_START_VERIFIED_PROVIDER_THRESHOLD = 100;
+export const CREDIBLE_RESPONSE_SLA_MIN_SAMPLES = 25;
+export const CREDIBLE_LIVE_SOS_COUNT_THRESHOLD = 10;
 
 export interface HomepageTrustMetric {
   id: 'cin' | 'supply' | 'pricing' | 'response';
@@ -222,15 +224,23 @@ export interface HomepageTrustMetric {
 }
 
 /**
- * Returns evergreen value propositions for the homepage KPI bar during cold-start
- * (<= 100 verified pros), automatically switching to the live verified Maâlem counter
- * once verified supply exceeds 100 pros.
+ * Returns evergreen value propositions for the homepage KPI bar during cold-start:
+ * - Supply KPI hides raw verified counts until > 100 verified pros.
+ * - Response-time KPI NEVER promises a hardcoded "< 25 min" SLA; it shows
+ *   cash-on-completion trust copy until backed by >= 25 real measured confirmations.
  */
 export function getHomepageTrustMetrics(params: {
   verifiedProviderCount: number;
   lang: LanguageCode;
+  measuredMedianResponseMinutes?: number | null;
+  measuredResponseSampleCount?: number;
 }): HomepageTrustMetric[] {
-  const { verifiedProviderCount, lang } = params;
+  const {
+    verifiedProviderCount,
+    lang,
+    measuredMedianResponseMinutes = null,
+    measuredResponseSampleCount = 0,
+  } = params;
   const isAr = lang === 'ar';
   const ux = uiText(isAr).ux;
 
@@ -241,6 +251,21 @@ export function getHomepageTrustMetrics(params: {
   const supplyLabel = hasScaleSupply
     ? ux.trustMetricVerifiedProsLabel
     : ux.trustMetricTradesLabel;
+
+  const hasOperationalResponseSla =
+    typeof measuredMedianResponseMinutes === 'number' &&
+    Number.isFinite(measuredMedianResponseMinutes) &&
+    measuredMedianResponseMinutes > 0 &&
+    measuredResponseSampleCount >= CREDIBLE_RESPONSE_SLA_MIN_SAMPLES;
+
+  const fourthValue = hasOperationalResponseSla
+    ? interpolateCopy(ux.trustMetricMeasuredResponseValue, {
+        v0: Math.round(measuredMedianResponseMinutes),
+      })
+    : ux.trustMetricResponseValue;
+  const fourthLabel = hasOperationalResponseSla
+    ? ux.trustMetricMeasuredResponseLabel
+    : ux.trustMetricResponseLabel;
 
   return [
     {
@@ -263,11 +288,28 @@ export function getHomepageTrustMetrics(params: {
     },
     {
       id: 'response',
-      value: ux.trustMetricResponseValue,
-      label: ux.trustMetricResponseLabel,
-      tone: 'amber',
+      value: fourthValue,
+      label: fourthLabel,
+      tone: hasOperationalResponseSla ? 'amber' : 'neutral',
     },
   ];
+}
+
+/**
+ * Formats the hero SOS Dépannage availability suffix without exposing small raw counts
+ * (e.g. "2 dispo maintenant") before passing the credible threshold.
+ */
+export function formatHeroSosAvailabilityLabel(
+  onlineCount: number,
+  lang: LanguageCode
+): string | null {
+  const safeCount = Math.max(0, Math.floor(onlineCount));
+  if (safeCount <= 0) return null;
+  const sos = uiText(lang).sosExpress;
+  if (safeCount < CREDIBLE_LIVE_SOS_COUNT_THRESHOLD) {
+    return sos.heroSosAvailableQualitative;
+  }
+  return interpolateCopy(sos.heroSosCountSuffix, { v0: safeCount });
 }
 
 export type UnifiedOnboardingStepId = 'card' | 'services' | 'calendar' | 'verification';
@@ -367,7 +409,6 @@ export interface ProviderLeadFilterState {
   city: MoroccanCity | 'ALL';
   quartier: string;
   urgency: JobUrgency | 'ALL';
-  minBudgetMad: number;
   zoneOnly?: boolean;
 }
 
@@ -384,7 +425,6 @@ export function createDefaultProviderLeadFilters(
     city: ownProvider.location.city,
     quartier: '',
     urgency: 'ALL',
-    minBudgetMad: 0,
     zoneOnly: hasConfiguredServiceZones(ownProvider),
   };
 }
@@ -400,7 +440,6 @@ export function countAdvancedProviderLeadFilters(
   let count = 0;
   if (filters.searchQuery.trim() !== '') count += 1;
   if (filters.quartier.trim() !== '') count += 1;
-  if (filters.minBudgetMad > 0) count += 1;
   // Non-default category (another trade selected via drawer)
   if (filters.category !== 'ALL' && filters.category !== ownProvider.category) count += 1;
   // Non-default city (another city selected via drawer)

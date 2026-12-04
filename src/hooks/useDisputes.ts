@@ -190,10 +190,10 @@ export function useDisputes(
         recipientUserId: counterpartyId,
         actorUserId: uid,
         type: 'dispute_opened',
-        titleFr: `Litige ouvert sur #${params.booking.bookingRef}`,
-        titleAr: `تم فتح نزاع بخصوص الحجز #${params.booking.bookingRef}`,
-        bodyFr: 'Un dossier de médiation a été ouvert. Consultez le centre de litiges pour suivre son traitement.',
-        bodyAr: 'تم فتح ملف وساطة. يرجى مراجعة مركز النزاعات لمتابعة المعالجة.',
+        titleFr: `Signalement enregistré sur #${params.booking.bookingRef}`,
+        titleAr: `تم تسجيل بلاغ بخصوص الحجز #${params.booking.bookingRef}`,
+        bodyFr: 'Un signalement a été envoyé au support Moul L’Khedma. Vous pouvez le consulter dans Litiges & Support.',
+        bodyAr: 'تم إرسال بلاغ إلى فريق دعم مول الخدمة. يمكنك الاطلاع عليه في صفحة الدعم.',
         linkPath: '/disputes',
       });
 

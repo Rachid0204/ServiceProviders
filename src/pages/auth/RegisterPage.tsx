@@ -1,7 +1,7 @@
 import { uiText } from '../../i18n/uiCopy';
 import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertCircle, Layers, UserCheck, Wrench } from 'lucide-react';
+import { AlertCircle, Wrench } from 'lucide-react';
 import { SharedAuthFields } from '../../components/SharedAuthFields';
 import type { UserRole } from '../../utils/marketplace';
 import { useMarketplace } from '../../app/providers/MarketplaceContext';
@@ -84,41 +84,65 @@ export const RegisterPage: React.FC = () => {
           <p className="text-xs text-slate-600">{t.registerPageSubtitle}</p>
         </div>
 
-        {/* Account Role Selector */}
-        <div className="grid grid-cols-3 gap-2">
-          {(
-            [
-              {
-                role: 'client' as const,
-                icon: UserCheck,
-                label: uiText(isAr).common.client,
-              },
-              {
-                role: 'provider' as const,
-                icon: Wrench,
-                label: uiText(isAr).common.maalem,
-              },
-              {
-                role: 'both' as const,
-                icon: Layers,
-                label: uiText(isAr).auth.lesDeux,
-              },
-            ] as const
-          ).map(({ role, icon: Icon, label }) => (
-            <button
-              key={role}
-              type="button"
-              onClick={() => setSelectedRole(role)}
-              className={`p-3 rounded-xl border text-xs font-semibold flex flex-col items-center gap-1.5 transition-colors cursor-pointer ${
-                selectedRole === role
-                  ? 'border-emerald-700 bg-emerald-50 text-emerald-900'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+        {/* Client by default, with a single "Activer mon espace Maâlem" opt-in for artisans */}
+        <div className="space-y-2.5">
+          <p className="text-xs text-slate-600 text-center">
+            {uiText(isAr).auth.signupClientDefaultNote}
+          </p>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={selectedRole !== 'client'}
+            data-testid="register-activate-maalem-toggle"
+            onClick={() => {
+              const nextActive = selectedRole === 'client';
+              const nextRole: UserRole = nextActive
+                ? roleParam === 'provider'
+                  ? 'provider'
+                  : 'both'
+                : 'client';
+              setSelectedRole(nextRole);
+            }}
+            className={`w-full flex items-center justify-between gap-3 p-3 rounded-xl border text-start text-xs transition-colors cursor-pointer ${
+              selectedRole !== 'client'
+                ? 'border-emerald-700 bg-emerald-50/70 text-emerald-950'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            <span className="flex items-start gap-2.5 min-w-0">
+              <Wrench
+                className={`w-4 h-4 shrink-0 mt-0.5 ${
+                  selectedRole !== 'client' ? 'text-emerald-700' : 'text-slate-400'
+                }`}
+              />
+              <span className="space-y-0.5 min-w-0">
+                <span className="block font-semibold text-slate-900">
+                  {uiText(isAr).auth.signupMaalemOptInTitle}
+                </span>
+                <span className="block text-[11px] text-slate-600 leading-snug">
+                  {uiText(isAr).auth.signupMaalemOptInDesc}
+                </span>
+              </span>
+            </span>
+            <span
+              aria-hidden="true"
+              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                selectedRole !== 'client' ? 'bg-emerald-700' : 'bg-slate-300'
               }`}
             >
-              <Icon className="w-4 h-4 text-emerald-700" />
-              <span>{label}</span>
-            </button>
-          ))}
+              <span
+                className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-2xs transition-transform ${
+                  selectedRole !== 'client'
+                    ? isAr
+                      ? '-translate-x-4.5'
+                      : 'translate-x-4.5'
+                    : isAr
+                    ? '-translate-x-0.5'
+                    : 'translate-x-0.5'
+                }`}
+              />
+            </span>
+          </button>
         </div>
 
         {error && (

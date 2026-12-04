@@ -33,6 +33,7 @@ import {
   TRADE_META,
   getTradeShortLabel,
   formatProviderResultsLabel,
+  shouldShowRawProviderCount,
 } from '../utils/tradeMeta';
 import { useMarketplace } from '../app/providers/MarketplaceContext';
 import {
@@ -1330,7 +1331,9 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
                 onClick={() => setFilterDrawerOpen(false)}
                 className="flex-1 min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 transition-colors cursor-pointer tabular-nums"
               >
-                {uxCopy.applyFiltersBtn} ({filteredProviders.length})
+                {shouldShowRawProviderCount(filteredProviders.length)
+                  ? `${uxCopy.applyFiltersBtn} (${filteredProviders.length})`
+                  : uxCopy.applyFiltersBtn}
               </button>
             </div>
           </div>

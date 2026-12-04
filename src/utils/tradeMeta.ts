@@ -89,6 +89,15 @@ export function getTradeShortLabel(category: ServiceCategory, lang: LanguageCode
   return lang === 'ar' ? meta.shortAr : meta.shortFr;
 }
 
+export const CREDIBLE_PROVIDER_COUNT_THRESHOLD = 10;
+
+export function shouldShowRawProviderCount(
+  count: number,
+  threshold = CREDIBLE_PROVIDER_COUNT_THRESHOLD
+): boolean {
+  return Number.isFinite(count) && Math.floor(count) >= threshold;
+}
+
 export function formatMaalemCount(count: number, lang: LanguageCode): string {
   const safeCount = Math.max(0, Math.floor(count));
   if (lang === 'ar') {
@@ -106,20 +115,31 @@ export function formatProviderResultsLabel(
   verifiedOnly = false
 ): string {
   const safeCount = Math.max(0, Math.floor(count));
+  if (safeCount === 0) {
+    if (lang === 'ar') {
+      return verifiedOnly ? 'لا يوجد معلم موثق متاح' : 'لا يوجد مقدم خدمة متاح';
+    }
+    return verifiedOnly ? 'Aucun prestataire vérifié' : 'Aucun prestataire disponible';
+  }
+
+  // Hide small raw provider counts (e.g. "2 prestataires") until supply passes a credible threshold
+  if (!shouldShowRawProviderCount(safeCount)) {
+    if (lang === 'ar') {
+      return verifiedOnly ? 'معلمون موثقون متاحون' : 'معلمون متاحون';
+    }
+    return verifiedOnly ? 'Maâlems vérifiés disponibles' : 'Maâlems disponibles';
+  }
+
   if (lang === 'ar') {
     if (verifiedOnly) {
-      if (safeCount === 1) return 'معلم موثق واحد';
-      if (safeCount === 2) return 'معلمان موثقان';
-      if (safeCount >= 3 && safeCount <= 10) return `${safeCount} معلمين موثقين`;
+      if (safeCount === 10) return '10 معلمين موثقين';
       return `${safeCount} معلم موثق`;
     }
-    if (safeCount === 1) return 'مقدم خدمة متاح';
-    if (safeCount === 2) return 'مقدما خدمة متاحان';
-    if (safeCount >= 3 && safeCount <= 10) return `${safeCount} مقدمي خدمة متاحين`;
+    if (safeCount === 10) return '10 مقدمي خدمة متاحين';
     return `${safeCount} مقدم خدمة متاح`;
   }
   if (verifiedOnly) {
-    return safeCount === 1 ? '1 prestataire vérifié' : `${safeCount} prestataires vérifiés`;
+    return `${safeCount} prestataires vérifiés`;
   }
-  return safeCount === 1 ? '1 prestataire disponible' : `${safeCount} prestataires disponibles`;
+  return `${safeCount} prestataires disponibles`;
 }

@@ -23,6 +23,7 @@ import {
   sanitizeServiceNeighborhoods,
   sanitizeServiceRadiusKm,
 } from '../utils/serviceZones';
+import { resolveMaalemActivationRole } from '../utils/profileLogic';
 import {
   MAX_PORTFOLIO_CAPTION_LENGTH,
   canAddPortfolioPhotos,
@@ -420,8 +421,7 @@ export function useProviderCardStudio(params: {
   const handleSaveCardSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setCardNotice(null);
-    const effectiveRole: 'provider' | 'both' =
-      userProfile?.role === 'both' || signupRoleIntent === 'both' ? 'both' : 'provider';
+    const effectiveRole: 'provider' | 'both' = resolveMaalemActivationRole(userProfile?.role);
 
     const check = validateUserProfileInput({
       role: effectiveRole,

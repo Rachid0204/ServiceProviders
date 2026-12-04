@@ -1,6 +1,7 @@
 import { uiText } from '../i18n/uiCopy';
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
+import { shouldShowRawProviderCount } from '../utils/tradeMeta';
 import 'leaflet/dist/leaflet.css';
 import {
   formatMadCurrency,
@@ -190,9 +191,11 @@ export const ProviderMap: React.FC<ProviderMapProps> = ({
         <div className="font-semibold text-slate-800">
           {uiText(lang).publicUi.carteInteractiveDesMaalemsOpenstreetmap}
         </div>
-        <div className="text-slate-500 tabular-nums">
-          {providers.length} {uiText(lang).publicUi.positionsAffichees}
-        </div>
+        {shouldShowRawProviderCount(providers.length) && (
+          <div className="text-slate-500 tabular-nums">
+            {providers.length} {uiText(lang).publicUi.positionsAffichees}
+          </div>
+        )}
       </div>
       <div
         ref={mapContainerRef}

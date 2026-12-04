@@ -1,13 +1,13 @@
-import { uiText } from '../../i18n/uiCopy';
 import React, { useState } from 'react';
 import {
-  Scale,
   Flag,
   CheckCircle2,
   XCircle,
   FileWarning,
   Save,
+  MessageCircle,
 } from 'lucide-react';
+import { uiText } from '../../i18n/uiCopy';
 import type {
   BookingRecord,
   DisputeRecord,
@@ -16,6 +16,11 @@ import type {
 } from '../../utils/marketplace';
 import type { AdminModerationReportItem } from '../../utils/adminMetrics';
 import { QuoteAgreementCard } from '../QuoteAgreementCard';
+import {
+  getSupportStatusLabel,
+  simplifySupportStatus,
+  type LightweightSupportStatus,
+} from '../../utils/supportHelpers';
 
 interface AdminDisputesModerationSectionProps {
   lang: LanguageCode;
@@ -33,14 +38,7 @@ interface AdminDisputesModerationSectionProps {
   ) => Promise<void>;
 }
 
-const DISPUTE_STATUSES: DisputeStatus[] = [
-  'open',
-  'under_review',
-  'waiting_for_client',
-  'waiting_for_provider',
-  'resolved',
-  'closed',
-];
+const LIGHTWEIGHT_STATUSES: LightweightSupportStatus[] = ['open', 'resolved'];
 
 export const AdminDisputesModerationSection: React.FC<AdminDisputesModerationSectionProps> = ({
   lang,
@@ -52,7 +50,9 @@ export const AdminDisputesModerationSection: React.FC<AdminDisputesModerationSec
 }) => {
   const isAr = lang === 'ar';
   const [activeTab, setActiveTab] = useState<'disputes' | 'reports'>('disputes');
-  const [statusDraftById, setStatusDraftById] = useState<Record<string, DisputeStatus>>({});
+  const [statusDraftById, setStatusDraftById] = useState<
+    Record<string, LightweightSupportStatus>
+  >({});
   const [summaryDraftById, setSummaryDraftById] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -65,18 +65,18 @@ export const AdminDisputesModerationSection: React.FC<AdminDisputesModerationSec
 
   return (
     <div className="space-y-5">
-      {/* Workbench Mode Switcher */}
+      {/* Lightweight Support & Reports Mode Switcher */}
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => setActiveTab('disputes')}
-          className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
             activeTab === 'disputes'
               ? 'bg-emerald-700 text-white border-emerald-700'
               : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
           }`}
         >
-          <Scale className="w-4 h-4" />
+          <MessageCircle className="w-4 h-4" />
           <span>
             {uiText(isAr).admin.litigesMediation} ({disputes.length})
           </span>
@@ -85,7 +85,7 @@ export const AdminDisputesModerationSection: React.FC<AdminDisputesModerationSec
         <button
           type="button"
           onClick={() => setActiveTab('reports')}
-          className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
             activeTab === 'reports'
               ? 'bg-emerald-700 text-white border-emerald-700'
               : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
@@ -108,7 +108,8 @@ export const AdminDisputesModerationSection: React.FC<AdminDisputesModerationSec
         ) : (
           <div className="space-y-4">
             {disputes.map((d) => {
-              const selectedStatus = statusDraftById[d.id] ?? d.status;
+              const selectedStatus: LightweightSupportStatus =
+                statusDraftById[d.id] ?? simplifySupportStatus(d.status);
               const summaryText = summaryDraftById[d.id] ?? d.resolutionSummary ?? '';
               const isBusy = busyId === d.id;
               const linkedBooking = bookingsById.get(d.bookingId);
@@ -119,16 +120,20 @@ export const AdminDisputesModerationSection: React.FC<AdminDisputesModerationSec
                   className="bg-white border border-slate-200 rounded-xl p-5 space-y-3.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <FileWarning className="w-4 h-4 text-amber-600" />
-                      <span className="text-sm font-bold text-slate-900">
-                        #{d.bookingRef} · {d.reason}
+                    <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                      <FileWarning className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span className="tabular-nums">#{d.bookingRef}</span>
+                      <span aria-hidden="true" className="text-slate-400">
+                        ·
                       </span>
-                      <span className="text-[11px] font-mono text-slate-400">
+                      <span>{d.reason}</span>
+                      <span className="text-xs font-normal text-slate-500">
                         ({d.openedByRole})
                       </span>
                     </div>
-                    <span className="text-[11px] text-slate-500">{d.createdAtIso}</span>
+                    <span className="text-xs text-slate-500 tabular-nums">
+                      {d.createdAtIso.slice(0, 10)}
+                    </span>
                   </div>
 
                   {linkedBooking?.quoteAgreement && (
@@ -156,7 +161,8 @@ export const AdminDisputesModerationSection: React.FC<AdminDisputesModerationSec
                         >
                           <img
                             src={url}
-                            alt={`Preuve ${idx + 1}`}
+                            alt={`Photo ${idx + 1}`}
+                            referrerPolicy="no-referrer"
                             className="w-16 h-16 rounded-lg object-cover border border-slate-200"
                           />
                         </a>
@@ -166,18 +172,19 @@ export const AdminDisputesModerationSection: React.FC<AdminDisputesModerationSec
 
                   <div className="pt-3 border-t border-slate-100 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
                     <select
+                      data-testid={`admin-support-status-${d.id}`}
                       value={selectedStatus}
                       onChange={(e) =>
                         setStatusDraftById((prev) => ({
                           ...prev,
-                          [d.id]: e.target.value as DisputeStatus,
+                          [d.id]: e.target.value as LightweightSupportStatus,
                         }))
                       }
-                      className="md:col-span-3 px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                      className="md:col-span-3 min-h-[40px] px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                     >
-                      {DISPUTE_STATUSES.map((s) => (
+                      {LIGHTWEIGHT_STATUSES.map((s) => (
                         <option key={s} value={s}>
-                          {s}
+                          {getSupportStatusLabel(s, lang)}
                         </option>
                       ))}
                     </select>
@@ -188,10 +195,8 @@ export const AdminDisputesModerationSection: React.FC<AdminDisputesModerationSec
                       onChange={(e) =>
                         setSummaryDraftById((prev) => ({ ...prev, [d.id]: e.target.value }))
                       }
-                      placeholder={
-                        uiText(isAr).admin.decisionDeMediationResume
-                      }
-                      className="md:col-span-6 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white"
+                      placeholder={uiText(isAr).admin.decisionDeMediationResume}
+                      className="md:col-span-6 min-h-[40px] px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white"
                     />
 
                     <button
@@ -205,7 +210,7 @@ export const AdminDisputesModerationSection: React.FC<AdminDisputesModerationSec
                           setBusyId(null);
                         }
                       }}
-                      className="md:col-span-3 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg disabled:opacity-50 cursor-pointer"
+                      className="md:col-span-3 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg disabled:opacity-50 cursor-pointer"
                     >
                       <Save className="w-3.5 h-3.5" />
                       <span>{uiText(isAr).admin.enregistrerDecision}</span>
@@ -229,16 +234,21 @@ export const AdminDisputesModerationSection: React.FC<AdminDisputesModerationSec
             >
               <div className="space-y-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold text-[10px]">
+                  <span className="font-semibold text-slate-500">
                     {r.source === 'reviewReports'
                       ? uiText(isAr).admin.avis
                       : uiText(isAr).admin.conversation}
                   </span>
+                  <span aria-hidden="true" className="text-slate-300">
+                    ·
+                  </span>
                   <span className="font-bold text-slate-900">{r.reason}</span>
-                  <span className="text-[11px] font-mono text-slate-400">({r.status})</span>
+                  <span className="text-[11px] font-mono text-slate-400">
+                    ({r.status})
+                  </span>
                 </div>
                 <p className="text-xs text-slate-600">{r.details}</p>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-[11px] text-slate-400 tabular-nums">
                   {r.targetId} · {r.createdAtIso}
                 </div>
               </div>
@@ -250,7 +260,7 @@ export const AdminDisputesModerationSection: React.FC<AdminDisputesModerationSec
                     onClick={() => {
                       void onModerateReport(r, 'reviewed');
                     }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer"
+                    className="inline-flex items-center gap-1 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>{uiText(isAr).admin.traite}</span>
@@ -260,7 +270,7 @@ export const AdminDisputesModerationSection: React.FC<AdminDisputesModerationSec
                     onClick={() => {
                       void onModerateReport(r, 'dismissed');
                     }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
+                    className="inline-flex items-center gap-1 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
                   >
                     <XCircle className="w-3.5 h-3.5" />
                     <span>{uiText(isAr).admin.classerSansSuite}</span>

@@ -140,7 +140,6 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
   const [jobUrgencyFilter, setJobUrgencyFilter] = useState<JobUrgency | 'ALL'>(
     smartDefaults.urgency
   );
-  const [jobMinBudget, setJobMinBudget] = useState<number>(smartDefaults.minBudgetMad);
   const [filtersDrawerOpen, setFiltersDrawerOpen] = useState(false);
 
   // Close drawer on Escape
@@ -200,7 +199,6 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
       city: jobCityFilter,
       quartier: jobQuartierFilter,
       urgency: jobUrgencyFilter,
-      minBudgetMad: jobMinBudget > 0 ? jobMinBudget : undefined,
       searchQuery: jobSearch,
     });
 
@@ -227,7 +225,6 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
     ownProvider,
     jobQuartierFilter,
     jobUrgencyFilter,
-    jobMinBudget,
     jobSearch,
   ]);
 
@@ -240,7 +237,6 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
           city: jobCityFilter,
           quartier: jobQuartierFilter,
           urgency: jobUrgencyFilter,
-          minBudgetMad: jobMinBudget,
           zoneOnly: jobZoneOnly,
         },
         ownProvider
@@ -252,7 +248,6 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
       jobZoneOnly,
       jobQuartierFilter,
       jobUrgencyFilter,
-      jobMinBudget,
       ownProvider,
     ]
   );
@@ -263,8 +258,7 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
       jobCityFilter !== 'ALL' ||
       (jobZoneOnly && hasZonesConfigured) ||
       jobQuartierFilter ||
-      jobUrgencyFilter !== 'ALL' ||
-      jobMinBudget > 0
+      jobUrgencyFilter !== 'ALL'
   );
 
   const clearAllFilters = () => {
@@ -274,7 +268,6 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
     setJobZoneOnly(false);
     setJobQuartierFilter('');
     setJobUrgencyFilter('ALL');
-    setJobMinBudget(0);
   };
 
   const handleOpenQuoteComposer = (job: JobPostRecord, existing?: JobProposalRecord) => {
@@ -680,8 +673,6 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
         setJobQuartierFilter={setJobQuartierFilter}
         jobUrgencyFilter={jobUrgencyFilter}
         setJobUrgencyFilter={setJobUrgencyFilter}
-        jobMinBudget={jobMinBudget}
-        setJobMinBudget={setJobMinBudget}
         matchingCount={availableClientJobs.length}
         onResetAll={clearAllFilters}
       />

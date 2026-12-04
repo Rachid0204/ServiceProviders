@@ -1,6 +1,85 @@
-import type { BookingRecord, BookingStatus, UserRole } from './marketplace';
+import type {
+  BookingRecord,
+  BookingStatus,
+  LanguageCode,
+  MoroccanCity,
+  ServiceCategory,
+  UserProfileRecord,
+  UserRole,
+} from './marketplace';
 
 export type UserProfileTabId = 'account' | 'bookings';
+
+export interface MaalemActivationSavePayload {
+  role: 'provider' | 'both';
+  fullName: string;
+  phone: string;
+  city: MoroccanCity;
+  neighborhood: string;
+  languagePref: LanguageCode;
+  specialty: ServiceCategory | 'none';
+  hourlyRateMad: number;
+  bio: string;
+}
+
+/**
+ * Every user is a Client by default when saving personal details on /profile.
+ * Existing Maâlem accounts ('provider' or 'both', or users with a provider card)
+ * preserve their artisan access silently without exposing a manual 3-way role picker.
+ */
+export function resolveProfileSaveRole(
+  currentRole: UserRole | null | undefined,
+  hasProviderCard: boolean
+): UserRole {
+  if (currentRole === 'provider') return 'provider';
+  if (currentRole === 'both' || hasProviderCard) return 'both';
+  return 'client';
+}
+
+/**
+ * Resolves the target role when activating the Maâlem workspace.
+ * Standard clients and new accounts upgrade to 'both' so their default Client
+ * capabilities stay permanently intact; legacy pure 'provider' accounts remain 'provider'.
+ */
+export function resolveMaalemActivationRole(
+  currentRole: UserRole | null | undefined
+): 'provider' | 'both' {
+  return currentRole === 'provider' ? 'provider' : 'both';
+}
+
+/**
+ * Returns true when a signed-in user should see the single "Activer mon espace Maâlem" path.
+ */
+export function canActivateMaalemSpace(
+  role: UserRole | null | undefined,
+  hasProviderCard: boolean
+): boolean {
+  return role !== 'provider' && role !== 'both' && !hasProviderCard;
+}
+
+/**
+ * Builds the validated profile upgrade payload for activating a Client's Maâlem space
+ * while preserving all existing personal details.
+ */
+export function buildMaalemActivationSaveInput(
+  profile: UserProfileRecord,
+  lang: LanguageCode
+): MaalemActivationSavePayload {
+  const specialty: ServiceCategory | 'none' =
+    profile.specialty && profile.specialty !== 'none' ? profile.specialty : 'Plomberie';
+
+  return {
+    role: resolveMaalemActivationRole(profile.role),
+    fullName: profile.fullName.trim(),
+    phone: profile.phone.trim(),
+    city: profile.city,
+    neighborhood: profile.neighborhood.trim(),
+    languagePref: profile.languagePref || lang,
+    specialty,
+    hourlyRateMad: profile.hourlyRateMad && profile.hourlyRateMad >= 50 ? profile.hourlyRateMad : 150,
+    bio: profile.bio || '',
+  };
+}
 
 export type BookingHistoryFilter = 'all' | 'active' | 'completed' | 'cancelled';
 export type BookingHistorySort = 'newest' | 'oldest' | 'amount_desc';

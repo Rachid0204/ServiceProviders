@@ -110,21 +110,19 @@ export function findSosAvailableProviders(
 
   const availableInCityTrade = scored.map((entry) => entry.provider);
   const availableInNeighborhoodCount = scored.filter((entry) => entry.neighborhoodMatch).length;
+  const measuredResponseValues = availableInCityTrade
+    .map((p) => p.responseMinutes)
+    .filter((mins): mins is number => typeof mins === 'number' && Number.isFinite(mins) && mins > 0);
   const fastestResponseMinutes =
-    availableInCityTrade.length > 0
-      ? availableInCityTrade.reduce(
-          (min, p) => Math.min(min, Math.max(5, Number(p.responseMinutes || 30))),
-          Infinity
-        )
+    measuredResponseValues.length > 0
+      ? Math.max(5, Math.round(Math.min(...measuredResponseValues)))
       : null;
 
   return {
     availableInCityTrade,
     availableInNeighborhoodCount,
     availableInCityAnyTradeCount,
-    fastestResponseMinutes: Number.isFinite(fastestResponseMinutes ?? Infinity)
-      ? fastestResponseMinutes
-      : null,
+    fastestResponseMinutes,
     previewProviders: availableInCityTrade.slice(0, Math.max(1, maxPreview)),
   };
 }

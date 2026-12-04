@@ -85,8 +85,6 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
     typeof provider.responseMinutes === 'number' && provider.responseMinutes > 0;
   const responseLabel = hasMeasuredResponse
     ? interpolateCopy(ux.responseMeasuredLabel, { v0: provider.responseMinutes as number })
-    : provider.isAvailableNow
-    ? ux.responseTypicalFast
     : null;
   const serviceZonesSummary = hasConfiguredServiceZones(provider)
     ? formatProviderServiceZonesSummary(provider, lang, 2)

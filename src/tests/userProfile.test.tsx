@@ -464,4 +464,186 @@ describe('UserProfile component', () => {
     expect(screen.getByTestId('profile-tab-account')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('manage-maalem-workspace-card')).toBeInTheDocument();
   });
+
+  it('defaults every /profile user to Client with no 3-way role picker and upgrades cleanly via Activer mon espace Maâlem', async () => {
+    const user = userEvent.setup();
+    const handleSaveProfile = vi.fn().mockResolvedValue(undefined);
+    const setSignupRoleIntent = vi.fn();
+
+    const clientUser = {
+      uid: 'client-1',
+      email: 'salma@example.ma',
+      emailVerified: true,
+      displayName: 'Salma Bennani',
+      providerData: [{ providerId: 'password' }],
+    } as unknown as User;
+    const clientProfile: UserProfileRecord = {
+      uid: 'client-1',
+      role: 'client',
+      fullName: 'Salma Bennani',
+      phone: '+212661234567',
+      city: 'Casablanca',
+      neighborhood: 'Maârif',
+      languagePref: 'fr',
+      verifiedBadge: false,
+      specialty: 'none',
+      hourlyRateMad: 0,
+      bio: '',
+    };
+
+    const ctxValue: MarketplaceContextValue = {
+      lang: 'fr',
+      isAr: false,
+      t: TRANSLATIONS.fr,
+      setLang: vi.fn(),
+      toggleLanguage: vi.fn(),
+      firebaseUser: clientUser,
+      authReady: true,
+      profileLoaded: true,
+      isVerified: true,
+      mustVerifyEmail: false,
+      userProfile: clientProfile,
+      signupRoleIntent: null,
+      setSignupRoleIntent,
+      effectiveRole: 'client',
+      isPureProvider: false,
+      canExplore: true,
+      hasAdminAccess: false,
+      isCheckingAdmin: false,
+      refreshVerificationStatus: vi.fn().mockResolvedValue(true),
+      signInWithGoogle: vi.fn().mockResolvedValue(null),
+      signOutUser: vi.fn().mockResolvedValue(undefined),
+      deleteAccount: vi.fn().mockResolvedValue(undefined),
+      handleSaveProfile,
+      saveFullProviderCard: vi.fn().mockResolvedValue(undefined),
+      systemSettings: DEFAULT_SYSTEM_SETTINGS,
+      updateLocalSettings: vi.fn(),
+      supportWhatsAppUrl: 'https://wa.me/212661428910',
+      allProviders: VETTED_PROVIDERS,
+      firestoreProviders: VETTED_PROVIDERS,
+      isLoadingProviders: false,
+      hasMoreProviders: false,
+      isLoadingMoreProviders: false,
+      loadMoreProviders: vi.fn().mockResolvedValue(undefined),
+      queryProvidersByFilters: vi.fn().mockResolvedValue(undefined),
+      ownProvider: null,
+      favoriteProviderIds: [],
+      toggleFavoriteProvider: vi.fn().mockResolvedValue(undefined),
+      toggleProviderAvailability: vi.fn().mockResolvedValue(undefined),
+      applyAdminProviderOverride: vi.fn(),
+      removeProviderReview: vi.fn().mockResolvedValue(undefined),
+      bookings: [],
+      bookingActionError: null,
+      clearBookingActionError: vi.fn(),
+      submitBooking: vi.fn().mockResolvedValue(null),
+      updateBookingStatus: vi.fn().mockResolvedValue(undefined),
+      submitRevisedQuote: vi.fn().mockResolvedValue(undefined),
+      respondToRevisedQuote: vi.fn().mockResolvedValue(undefined),
+      clientConfirmAndReleaseEscrow: vi.fn().mockResolvedValue(undefined),
+      cancelBookingWithReason: vi.fn().mockResolvedValue(undefined),
+      rescheduleBooking: vi.fn().mockResolvedValue(undefined),
+      submitClientReview: vi.fn().mockResolvedValue(undefined),
+      applyAdminBookingPatch: vi.fn(),
+      openJobPosts: [],
+      myClientJobPosts: [],
+      myProposalsByJobId: {},
+      jobActionError: null,
+      clearJobActionError: vi.fn(),
+      createJobPost: vi.fn().mockResolvedValue(null),
+      cancelJobPost: vi.fn().mockResolvedValue(undefined),
+      submitJobProposal: vi.fn().mockResolvedValue(undefined),
+      withdrawJobProposal: vi.fn().mockResolvedValue(undefined),
+      rejectJobProposal: vi.fn().mockResolvedValue(undefined),
+      acceptProposalAndCreateBooking: vi.fn().mockResolvedValue(null),
+      clientActiveCount: 0,
+      providerPendingCount: 0,
+      openJobsCount: 0,
+      notifications: [],
+      unreadNotificationCount: 0,
+      notificationPreferences: createDefaultNotificationPreferences('client-1'),
+      markNotificationRead: vi.fn().mockResolvedValue(undefined),
+      markAllNotificationsRead: vi.fn().mockResolvedValue(undefined),
+      deleteNotification: vi.fn().mockResolvedValue(undefined),
+      saveNotificationPreferences: vi.fn().mockResolvedValue(undefined),
+      conversationsByBookingId: {},
+      unreadConversationsCount: 0,
+      markConversationRead: vi.fn().mockResolvedValue(undefined),
+      updateConversationOnMessage: vi.fn().mockResolvedValue(undefined),
+      toggleBlockConversation: vi.fn().mockResolvedValue(undefined),
+      submitChatReport: vi.fn().mockResolvedValue(undefined),
+      disputes: [],
+      openDisputesCount: 0,
+      openDispute: vi.fn().mockResolvedValue(null),
+      authModalIntent: null,
+      setAuthModalIntent: vi.fn(),
+      isPostJobModalOpen: false,
+      setIsPostJobModalOpen: vi.fn(),
+      bookingProvider: null,
+      bookingServiceItem: null,
+      setBookingProvider: vi.fn(),
+      openBookingModal: vi.fn(),
+      detailBooking: null,
+      setDetailBooking: vi.fn(),
+      cancellingBooking: null,
+      setCancellingBooking: vi.fn(),
+      reschedulingBooking: null,
+      setReschedulingBooking: vi.fn(),
+      reviewingBooking: null,
+      setReviewingBooking: vi.fn(),
+      handleAuthSuccess: vi.fn(),
+      handleEmailVerifiedRedirect: vi.fn(),
+    };
+
+    const { rerender } = render(
+      <MemoryRouter initialEntries={['/profile']}>
+        <MarketplaceContext.Provider value={ctxValue}>
+          <ProfileSettingsPage />
+        </MarketplaceContext.Provider>
+      </MemoryRouter>
+    );
+
+    // No 3-way manual role picker anywhere on /profile
+    expect(screen.queryByText(/Double Rôle/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Compte Double/i)).not.toBeInTheDocument();
+
+    // Single "Activer mon espace Maâlem" CTA renders for Client users
+    const activateBtn = screen.getByTestId('become-maalem-btn');
+    expect(activateBtn).toHaveTextContent('Activer mon espace Maâlem');
+
+    // Saving personal details keeps default 'client' role
+    await user.click(screen.getByRole('button', { name: TRANSLATIONS.fr.saveProfileBtn }));
+    expect(handleSaveProfile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        role: 'client',
+        fullName: 'Salma Bennani',
+        phone: '+212661234567',
+      })
+    );
+
+    // Clicking "Activer mon espace Maâlem" upgrades role to 'both' (keeping Client access)
+    handleSaveProfile.mockClear();
+    await user.click(activateBtn);
+    expect(setSignupRoleIntent).toHaveBeenCalledWith('both');
+    expect(handleSaveProfile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        role: 'both',
+        fullName: 'Salma Bennani',
+        phone: '+212661234567',
+        specialty: 'Plomberie',
+      })
+    );
+
+    // Verify Arabic RTL rendering of the single activation button
+    rerender(
+      <MemoryRouter initialEntries={['/profile']}>
+        <MarketplaceContext.Provider
+          value={{ ...ctxValue, lang: 'ar', isAr: true, t: TRANSLATIONS.ar }}
+        >
+          <ProfileSettingsPage />
+        </MarketplaceContext.Provider>
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId('become-maalem-btn')).toHaveTextContent('تفعيل فضاء المعلم');
+    expect(screen.queryByText(/حساب مزدوج/)).not.toBeInTheDocument();
+  });
 });

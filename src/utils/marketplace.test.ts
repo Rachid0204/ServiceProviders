@@ -434,13 +434,12 @@ test('Job Board Helpers: generateJobPostIds, validateJobPostInput, validateJobPr
   });
   assert.equal(allSorted[0].id, 'job-2');
 
-  // Filter by category, city, and budget
+  // Filter by category, city, quartier, and search query (never hiding leads by budget)
   const casaPlumbing = filterJobPosts(sampleJobs, {
     category: 'Plomberie',
     city: 'Casablanca',
     quartier: 'maârif',
     urgency: 'ALL',
-    minBudgetMad: 300,
     searchQuery: 'cuisine',
   });
   assert.equal(casaPlumbing.length, 1);

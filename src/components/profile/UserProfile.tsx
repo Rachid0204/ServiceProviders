@@ -58,7 +58,7 @@ export interface UserProfileProps {
   onSaveFullProviderCard?: (input: SaveFullProviderCardInput) => Promise<void>;
   onOpenAuth: () => void;
   onBack: () => void;
-  onBecomeMaalem?: () => void;
+  onBecomeMaalem?: () => void | Promise<void>;
   onGoToProviderWorkspace?: () => void;
   onGoToClientWorkspace?: () => void;
   onExploreServices: () => void;

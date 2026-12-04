@@ -38,7 +38,11 @@ import {
   type VettedProvider,
 } from '../utils/marketplace';
 import { findSosAvailableProviders } from '../utils/sosExpressLane';
-import { TRADE_META, getTradeShortLabel } from '../utils/tradeMeta';
+import {
+  TRADE_META,
+  getTradeShortLabel,
+  shouldShowRawProviderCount,
+} from '../utils/tradeMeta';
 import {
   validatePostJobStep,
   type PostJobWizardStep,
@@ -398,9 +402,13 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
                             >
                               <Zap className="w-3.5 h-3.5 shrink-0" />
                               <span>
-                                {interpolateCopy(sosCopy.confirmExpressCount, {
-                                  v0: activeAlertSummary.availableNowMatches ?? 0,
-                                })}
+                                {shouldShowRawProviderCount(
+                                  activeAlertSummary.availableNowMatches ?? 0
+                                )
+                                  ? interpolateCopy(sosCopy.confirmExpressCount, {
+                                      v0: activeAlertSummary.availableNowMatches ?? 0,
+                                    })
+                                  : sosCopy.confirmExpressQualitative}
                               </span>
                             </p>
                           )}
@@ -715,9 +723,11 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
                               className="text-[11px] font-semibold text-amber-900 tabular-nums mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5"
                             >
                               <span>
-                                {interpolateCopy(sosCopy.onlineCountLabel, {
-                                  v0: sosMatch.availableInCityTrade.length,
-                                })}
+                                {shouldShowRawProviderCount(sosMatch.availableInCityTrade.length)
+                                  ? interpolateCopy(sosCopy.onlineCountLabel, {
+                                      v0: sosMatch.availableInCityTrade.length,
+                                    })
+                                  : sosCopy.onlineAvailableQualitative}
                               </span>
                               {sosMatch.fastestResponseMinutes !== null && (
                                 <>
@@ -737,9 +747,13 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
                                     ·
                                   </span>
                                   <span className="text-emerald-800">
-                                    {interpolateCopy(sosCopy.neighborhoodMatchNote, {
-                                      v0: sosMatch.availableInNeighborhoodCount,
-                                    })}
+                                    {shouldShowRawProviderCount(
+                                      sosMatch.availableInNeighborhoodCount
+                                    )
+                                      ? interpolateCopy(sosCopy.neighborhoodMatchNote, {
+                                          v0: sosMatch.availableInNeighborhoodCount,
+                                        })
+                                      : sosCopy.neighborhoodMatchQualitative}
                                   </span>
                                 </>
                               )}
@@ -831,10 +845,14 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
                         <p>{interpolateCopy(sosCopy.emptyBody, { v0: t.cities[city] })}</p>
                         {sosMatch.availableInCityAnyTradeCount > 0 && (
                           <p className="font-medium text-slate-700 tabular-nums">
-                            {interpolateCopy(sosCopy.emptyOtherTradesHint, {
-                              v0: sosMatch.availableInCityAnyTradeCount,
-                              v1: t.cities[city],
-                            })}
+                            {shouldShowRawProviderCount(sosMatch.availableInCityAnyTradeCount)
+                              ? interpolateCopy(sosCopy.emptyOtherTradesHint, {
+                                  v0: sosMatch.availableInCityAnyTradeCount,
+                                  v1: t.cities[city],
+                                })
+                              : interpolateCopy(sosCopy.emptyOtherTradesQualitative, {
+                                  v0: t.cities[city],
+                                })}
                           </p>
                         )}
                       </div>
@@ -1139,10 +1157,14 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
                       <Zap className="w-3.5 h-3.5 text-amber-700 shrink-0" />
                       <span>
                         {sosMatch.availableInCityTrade.length > 0
-                          ? interpolateCopy(sosCopy.summaryExpressActive, {
-                              v0: sosMatch.availableInCityTrade.length,
-                              v1: t.cities[city],
-                            })
+                          ? shouldShowRawProviderCount(sosMatch.availableInCityTrade.length)
+                            ? interpolateCopy(sosCopy.summaryExpressActive, {
+                                v0: sosMatch.availableInCityTrade.length,
+                                v1: t.cities[city],
+                              })
+                            : interpolateCopy(sosCopy.summaryExpressActiveQualitative, {
+                                v0: t.cities[city],
+                              })
                           : interpolateCopy(sosCopy.summaryExpressFallback, {
                               v0: t.cities[city],
                             })}

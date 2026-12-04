@@ -1,4 +1,4 @@
-import { interpolateCopy, uiText } from '../../i18n/uiCopy';
+import { uiText } from '../../i18n/uiCopy';
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -22,7 +22,7 @@ import {
 } from '../../utils/marketplace';
 import { countSosAvailableProviders } from '../../utils/sosExpressLane';
 import { getTradeShortLabel } from '../../utils/tradeMeta';
-import { getHomepageTrustMetrics } from '../../utils/uxHelpers';
+import { formatHeroSosAvailabilityLabel, getHomepageTrustMetrics } from '../../utils/uxHelpers';
 import { useMarketplace } from '../../app/providers/MarketplaceContext';
 import { ROUTE_PATHS, buildServiceCategoryPath } from '../../app/routePaths';
 import { ProviderDiscoverySection } from '../../components/ProviderDiscoverySection';
@@ -54,6 +54,10 @@ export const HomePage: React.FC = () => {
   const sosOnlineCount = useMemo(
     () => countSosAvailableProviders(allProviders, heroCity, heroTrade),
     [allProviders, heroCity, heroTrade]
+  );
+  const heroSosAvailabilityLabel = useMemo(
+    () => formatHeroSosAvailabilityLabel(sosOnlineCount, lang),
+    [sosOnlineCount, lang]
   );
 
   const handleHeroSearch = (e: React.FormEvent) => {
@@ -216,12 +220,12 @@ export const HomePage: React.FC = () => {
                 >
                   <Zap className="w-4 h-4 text-amber-600 shrink-0" />
                   <span>{uiText(isAr).sosExpress.heroSosCta}</span>
-                  {sosOnlineCount > 0 && (
-                    <span className="text-xs font-medium text-slate-500 tabular-nums">
-                      ·{' '}
-                      {interpolateCopy(uiText(isAr).sosExpress.heroSosCountSuffix, {
-                        v0: sosOnlineCount,
-                      })}
+                  {heroSosAvailabilityLabel && (
+                    <span
+                      data-testid="hero-sos-availability-suffix"
+                      className="text-xs font-medium text-slate-500 tabular-nums"
+                    >
+                      · {heroSosAvailabilityLabel}
                     </span>
                   )}
                 </button>

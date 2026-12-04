@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { User } from 'firebase/auth';
 import { PostJobModal } from '../components/PostJobModal';
+import { ProviderCard } from '../components/ProviderCard';
 import { ProviderLeadsTab } from '../components/dashboards/ProviderLeadsTab';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { JobPostRecord, UserProfileRecord, VettedProvider } from '../utils/marketplace';
@@ -134,8 +135,11 @@ describe('SOS Dépannage Express Lane — PostJobModal urgency pairing', () => {
     fireEvent.click(screen.getByTestId('post-job-next-btn'));
 
     // Step 2: Urgent 24h is active by default and displays only the online Casablanca plumber
+    // Below credible count threshold (< 10), shows qualitative label without leaking "1 Maâlem"
     expect(screen.getByTestId('post-job-sos-express-panel')).toBeTruthy();
-    expect(screen.getByTestId('post-job-sos-online-count').textContent).toContain('1 Maâlem(s)');
+    const onlineCountText = screen.getByTestId('post-job-sos-online-count').textContent ?? '';
+    expect(onlineCountText).toContain('Maâlems « Disponible maintenant » prêts');
+    expect(onlineCountText).not.toContain('1 Maâlem');
     expect(screen.getByTestId('post-job-sos-provider-prov-casa-online')).toBeTruthy();
     expect(screen.queryByTestId('post-job-sos-provider-prov-casa-offline')).toBeNull();
 
@@ -155,10 +159,47 @@ describe('SOS Dépannage Express Lane — PostJobModal urgency pairing', () => {
     fireEvent.click(screen.getByTestId('post-job-urgency-flexible'));
     expect(screen.queryByTestId('post-job-sos-express-panel')).toBeNull();
 
-    // Switch back to Urgent 24h and advance to Step 3 to verify SOS summary line
+    // Switch back to Urgent 24h and advance to Step 3 to verify qualitative SOS summary line
     fireEvent.click(screen.getByTestId('post-job-urgency-urgent'));
     fireEvent.click(screen.getByTestId('post-job-next-btn'));
-    expect(screen.getByTestId('post-job-summary-sos-lane').textContent).toContain('1 Maâlem(s)');
+    const summaryText = screen.getByTestId('post-job-summary-sos-lane').textContent ?? '';
+    expect(summaryText).toContain('Voie Express SOS active');
+    expect(summaryText).not.toContain('1 Maâlem');
+  });
+
+  it('displays exact online provider count once supply reaches 10+ Maâlems', () => {
+    const tenOnlineProviders: VettedProvider[] = Array.from({ length: 10 }, (_, idx) =>
+      makeProvider({
+        id: `prov-casa-${idx + 1}`,
+        fullNameFr: `Maâlem Casa ${idx + 1}`,
+        isAvailableNow: true,
+        location: { city: 'Casablanca', quartier: 'Maârif', lat: 33.58, lng: -7.63 },
+      })
+    );
+
+    render(
+      <PostJobModal
+        lang="fr"
+        t={TRANSLATIONS.fr}
+        firebaseUser={mockUser}
+        userProfile={mockProfile}
+        providers={tenOnlineProviders}
+        onCreateJobPost={vi.fn(async () => 'MLK-9999')}
+        onClose={vi.fn()}
+      />
+    );
+
+    fireEvent.change(screen.getByTestId('post-job-title-input'), {
+      target: { value: 'Fuite urgente sous évier' },
+    });
+    fireEvent.change(screen.getByTestId('post-job-description-input'), {
+      target: { value: 'Besoin d’un plombier rapidement pour réparer une fuite d’eau.' },
+    });
+    fireEvent.click(screen.getByTestId('post-job-next-btn'));
+
+    expect(screen.getByTestId('post-job-sos-online-count').textContent).toContain(
+      '10 Maâlems « Disponible maintenant »'
+    );
   });
 
   it('renders the SOS Express Lane panel cleanly in Arabic RTL', () => {
@@ -275,5 +316,86 @@ describe('SOS Dépannage Express Lane — ProviderLeadsTab live toggle integrati
     fireEvent.click(activateBtn);
     expect(onToggle).toHaveBeenCalledTimes(1);
     expect(onToggle).toHaveBeenCalledWith(offlineProvider);
+  });
+
+  it('omits the Min DH minimum budget filter from the leads filter drawer and keeps low-budget leads visible', () => {
+    const provider = makeProvider({
+      id: 'prov-me-3',
+      isAvailableNow: true,
+      category: 'Plomberie',
+      location: { city: 'Casablanca', quartier: 'Maârif', lat: 33.58, lng: -7.63 },
+    });
+
+    const lowBudgetLead = makeJob({
+      id: 'job-low-budget',
+      title: 'Robinet qui goutte (budget inconnu)',
+      budgetMad: 50,
+      city: 'Casablanca',
+      category: 'Plomberie',
+    });
+
+    render(
+      <ProviderLeadsTab
+        lang="fr"
+        t={TRANSLATIONS.fr}
+        currentUid="prov-me-3"
+        ownProvider={provider}
+        openJobPosts={[lowBudgetLead]}
+        myProposalsByJobId={{}}
+        onSubmitJobProposal={vi.fn(async () => undefined)}
+        onWithdrawJobProposal={vi.fn(async () => undefined)}
+      />
+    );
+
+    expect(screen.getByTestId('lead-card-job-low-budget')).toBeTruthy();
+
+    // Open advanced filters drawer and confirm no Min DH / Budget minimum input exists
+    fireEvent.click(screen.getByTestId('leads-filters-drawer-btn'));
+    const drawer = screen.getByTestId('leads-filters-drawer');
+    expect(drawer.textContent).not.toMatch(/Budget minimum|Min DH/i);
+    expect(drawer.querySelector('input[type="number"]')).toBeNull();
+  });
+});
+
+describe('ProviderCard honest SLA discipline', () => {
+  it('omits response-time SLA when responseMinutes is unmeasured even if isAvailableNow is true', () => {
+    const unmeasuredProvider = makeProvider({
+      id: 'prov-no-sla',
+      isAvailableNow: true,
+      responseMinutes: undefined,
+    });
+
+    const { container } = render(
+      <ProviderCard
+        provider={unmeasuredProvider}
+        lang="fr"
+        t={TRANSLATIONS.fr}
+        onViewDetails={vi.fn()}
+        onBookProvider={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByTestId('provider-response-time')).toBeNull();
+    expect(container.textContent).not.toContain('25 min');
+  });
+
+  it('displays measured response time only when real responseMinutes data exists', () => {
+    const measuredProvider = makeProvider({
+      id: 'prov-measured',
+      isAvailableNow: true,
+      responseMinutes: 18,
+    });
+
+    render(
+      <ProviderCard
+        provider={measuredProvider}
+        lang="fr"
+        t={TRANSLATIONS.fr}
+        onViewDetails={vi.fn()}
+        onBookProvider={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('provider-response-time').textContent).toContain('~18 min');
   });
 });

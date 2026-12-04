@@ -1865,8 +1865,6 @@ export interface JobPostFilterOptions {
   city: MoroccanCity | 'ALL';
   quartier?: string;
   urgency: JobUrgency | 'ALL';
-  minBudgetMad?: number;
-  maxBudgetMad?: number;
   searchQuery: string;
 }
 
@@ -1882,15 +1880,12 @@ export function filterJobPosts(
 ): JobPostRecord[] {
   const q = filters.searchQuery.trim().toLowerCase();
   const quartierQ = (filters.quartier ?? '').trim().toLowerCase();
-  const minBudget = filters.minBudgetMad ?? 0;
-  const maxBudget = filters.maxBudgetMad ?? 1000000;
 
   return jobs
     .filter((job) => {
       if (filters.category !== 'ALL' && job.category !== filters.category) return false;
       if (filters.city !== 'ALL' && job.city !== filters.city) return false;
       if (filters.urgency !== 'ALL' && job.urgency !== filters.urgency) return false;
-      if (job.budgetMad < minBudget || job.budgetMad > maxBudget) return false;
       if (quartierQ && !job.neighborhood.toLowerCase().includes(quartierQ)) return false;
 
       if (!q) return true;

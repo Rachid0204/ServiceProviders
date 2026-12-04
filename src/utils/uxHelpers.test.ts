@@ -6,6 +6,9 @@ import {
   countAdvancedDiscoveryFilters,
   countAdvancedProviderLeadFilters,
   createDefaultProviderLeadFilters,
+  CREDIBLE_LIVE_SOS_COUNT_THRESHOLD,
+  CREDIBLE_RESPONSE_SLA_MIN_SAMPLES,
+  formatHeroSosAvailabilityLabel,
   formatProviderCalloutSignal,
   getCompactBookingStepState,
   getHomepageTrustMetrics,
@@ -231,22 +234,75 @@ test('resolveActiveWorkspaceMode enforces single active-role navigation rules', 
   );
 });
 
-test('getHomepageTrustMetrics uses evergreen value props under 100 verified pros and live count above 100', () => {
+test('getHomepageTrustMetrics avoids unbacked < 25 min SLA and hides raw supply counts under threshold', () => {
   const coldStartFr = getHomepageTrustMetrics({ verifiedProviderCount: 2, lang: 'fr' });
   assert.equal(coldStartFr.length, 4);
   assert.equal(coldStartFr[0].value, '100% CIN Vérifiée');
   assert.equal(coldStartFr[1].value, '12 Métiers');
   assert.equal(coldStartFr[2].value, 'Devis Gratuit en MAD');
-  assert.equal(coldStartFr[3].value, 'Réponse < 25 min');
+  assert.equal(coldStartFr[3].value, 'Paiement après travaux');
+  assert.equal(coldStartFr[3].value.includes('25 min'), false);
 
-  const boundaryFr = getHomepageTrustMetrics({ verifiedProviderCount: 100, lang: 'fr' });
-  assert.equal(boundaryFr[1].value, '12 Métiers');
+  const coldStartAr = getHomepageTrustMetrics({ verifiedProviderCount: 2, lang: 'ar' });
+  assert.equal(coldStartAr[3].value, 'الدفع بعد الإنجاز');
+  assert.equal(coldStartAr[3].value.includes('25'), false);
 
-  const scaledFr = getHomepageTrustMetrics({ verifiedProviderCount: 145, lang: 'fr' });
-  assert.equal(scaledFr[1].value, '145+ Maâlems');
+  // Below credible sample threshold, do NOT promise a response time
+  const smallSampleFr = getHomepageTrustMetrics({
+    verifiedProviderCount: 100,
+    lang: 'fr',
+    measuredMedianResponseMinutes: 18,
+    measuredResponseSampleCount: CREDIBLE_RESPONSE_SLA_MIN_SAMPLES - 1,
+  });
+  assert.equal(smallSampleFr[1].value, '12 Métiers');
+  assert.equal(smallSampleFr[3].value, 'Paiement après travaux');
 
-  const scaledAr = getHomepageTrustMetrics({ verifiedProviderCount: 145, lang: 'ar' });
-  assert.equal(scaledAr[1].value, '+145 معلم');
+  // Once backed by >= 25 real measured confirmations, show measured median
+  const measuredFr = getHomepageTrustMetrics({
+    verifiedProviderCount: 145,
+    lang: 'fr',
+    measuredMedianResponseMinutes: 18,
+    measuredResponseSampleCount: CREDIBLE_RESPONSE_SLA_MIN_SAMPLES,
+  });
+  assert.equal(measuredFr[1].value, '145+ Maâlems');
+  assert.equal(measuredFr[3].value, 'Réponse ~18 min');
+  assert.equal(measuredFr[3].tone, 'amber');
+
+  const measuredAr = getHomepageTrustMetrics({
+    verifiedProviderCount: 145,
+    lang: 'ar',
+    measuredMedianResponseMinutes: 18,
+    measuredResponseSampleCount: CREDIBLE_RESPONSE_SLA_MIN_SAMPLES,
+  });
+  assert.equal(measuredAr[1].value, '+145 معلم');
+  assert.equal(measuredAr[3].value, 'استجابة ~18 د');
+});
+
+test('formatHeroSosAvailabilityLabel hides small raw provider counts until credible threshold', () => {
+  assert.equal(formatHeroSosAvailabilityLabel(0, 'fr'), null);
+  assert.equal(formatHeroSosAvailabilityLabel(0, 'ar'), null);
+
+  // Below threshold (1..9): qualitative label with no raw digit leak
+  const lowFr = formatHeroSosAvailabilityLabel(2, 'fr');
+  assert.equal(lowFr, 'Maâlems disponibles maintenant');
+  assert.equal(lowFr?.includes('2'), false);
+
+  const edgeLowFr = formatHeroSosAvailabilityLabel(CREDIBLE_LIVE_SOS_COUNT_THRESHOLD - 1, 'fr');
+  assert.equal(edgeLowFr, 'Maâlems disponibles maintenant');
+
+  const lowAr = formatHeroSosAvailabilityLabel(2, 'ar');
+  assert.equal(lowAr, 'معلمون متاحون الآن');
+  assert.equal(lowAr?.includes('2'), false);
+
+  // At or above threshold (>= 10): exact live count
+  assert.equal(
+    formatHeroSosAvailabilityLabel(CREDIBLE_LIVE_SOS_COUNT_THRESHOLD, 'fr'),
+    `${CREDIBLE_LIVE_SOS_COUNT_THRESHOLD} dispo maintenant`
+  );
+  assert.equal(
+    formatHeroSosAvailabilityLabel(14, 'ar'),
+    '14 متاح الآن'
+  );
 });
 
 test('computeUnifiedProviderOnboarding provides a single source of truth from 0% to 100%', () => {
@@ -346,7 +402,7 @@ test('createDefaultProviderLeadFilters and countAdvancedProviderLeadFilters supp
     0
   );
 
-  // Selecting keyword, quartier, min budget, another trade, another city, or non-urgent urgency counts in drawer badge
+  // Selecting keyword, quartier, another trade, another city, or non-urgent urgency counts in drawer badge
   assert.equal(
     countAdvancedProviderLeadFilters(
       {
@@ -355,11 +411,10 @@ test('createDefaultProviderLeadFilters and countAdvancedProviderLeadFilters supp
         city: 'Casablanca',
         quartier: 'Maarif',
         urgency: 'this_week',
-        minBudgetMad: 400,
       },
       provider
     ),
-    6
+    5
   );
 });
 

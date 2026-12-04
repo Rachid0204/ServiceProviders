@@ -41,6 +41,7 @@ import {
   signUpWithEmail,
   requestPasswordReset,
 } from '../firebase';
+import { resolveProfileSaveRole } from '../utils/profileLogic';
 
 interface OnboardingFormProps {
   lang: LanguageCode;
@@ -48,7 +49,7 @@ interface OnboardingFormProps {
   firebaseUser: User | null;
   currentProfile: UserProfileRecord | null;
   isMaalem?: boolean;
-  onBecomeMaalem?: () => void;
+  onBecomeMaalem?: () => void | Promise<void>;
   onOpenProviderWorkspace?: () => void;
   onGoogleSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
@@ -87,7 +88,7 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
   const initial = getInitialOnboardingFormState(currentProfile, firebaseUser, lang);
   // Every account is a Client by default; existing provider/both roles are preserved silently.
-  const preservedRole: UserRole = currentProfile?.role ?? 'client';
+  const preservedRole: UserRole = resolveProfileSaveRole(currentProfile?.role, isMaalem);
   const [fullName, setFullName] = useState<string>(initial.fullName);
   const [phone, setPhone] = useState<string>(initial.phone);
   const [city, setCity] = useState<MoroccanCity>(initial.city);
@@ -96,6 +97,7 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
+  const [isActivatingMaalem, setIsActivatingMaalem] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authInfoNotice, setAuthInfoNotice] = useState<string | null>(null);
@@ -267,6 +269,19 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
       setAuthError(mapFirebaseAuthError(err, lang));
     } finally {
       setIsDeletingAccount(false);
+    }
+  };
+
+  const handleActivateMaalemClick = async () => {
+    if (!onBecomeMaalem || isActivatingMaalem) return;
+    setAuthError(null);
+    setIsActivatingMaalem(true);
+    try {
+      await onBecomeMaalem();
+    } catch (err) {
+      setAuthError(mapProfileSaveError(err, lang));
+    } finally {
+      setIsActivatingMaalem(false);
     }
   };
 
@@ -702,7 +717,7 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
         </section>
       )}
 
-      {/* Single "Devenir Maâlem" Onboarding CTA (or quick link to active Maâlem Workspace) */}
+      {/* Single "Activer mon espace Maâlem" path (or quick link to active Maâlem Workspace) */}
       {firebaseUser && !isMaalem && onBecomeMaalem && (
         <section
           data-testid="become-maalem-cta-card"
@@ -714,18 +729,25 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
               <h3 className="text-sm font-bold text-slate-900">
                 {uiText(lang).ux.becomeMaalemCardTitle}
               </h3>
-              <p className="text-xs text-slate-700 mt-0.5">
+              <p className="text-xs text-slate-700 mt-0.5 leading-relaxed">
                 {uiText(lang).ux.becomeMaalemCardDesc}
               </p>
             </div>
           </div>
           <button
             type="button"
+            disabled={isActivatingMaalem}
             data-testid="become-maalem-btn"
-            onClick={onBecomeMaalem}
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            onClick={() => {
+              void handleActivateMaalemClick();
+            }}
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span>{uiText(lang).ux.becomeMaalemBtn}</span>
+            <span>
+              {isActivatingMaalem
+                ? uiText(lang).ux.activatingMaalemBtn
+                : uiText(lang).ux.becomeMaalemBtn}
+            </span>
             <ArrowIcon className="w-3.5 h-3.5" />
           </button>
         </section>
@@ -763,7 +785,7 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
       {firebaseUser && onDeleteAccount && (
         <section
           data-testid="account-danger-zone"
-          className="border border-rose-200/80 rounded-xl bg-white overflow-hidden"
+          className="mt-5 border border-rose-200/80 rounded-xl bg-white overflow-hidden"
         >
           <button
             type="button"

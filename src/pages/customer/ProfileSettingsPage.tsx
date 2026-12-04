@@ -3,7 +3,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { UserProfile } from '../../components/profile/UserProfile';
 import { useMarketplace } from '../../app/providers/MarketplaceContext';
 import { ROUTE_PATHS, buildMessageThreadPath } from '../../app/routePaths';
-import type { UserProfileTabId } from '../../utils/profileLogic';
+import {
+  buildMaalemActivationSaveInput,
+  canActivateMaalemSpace,
+  type UserProfileTabId,
+} from '../../utils/profileLogic';
 
 export const ProfileSettingsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -17,6 +21,7 @@ export const ProfileSettingsPage: React.FC = () => {
     allProviders,
     bookings,
     isPureProvider,
+    setSignupRoleIntent,
     signInWithGoogle,
     signOutUser,
     deleteAccount,
@@ -39,6 +44,23 @@ export const ProfileSettingsPage: React.FC = () => {
       nextParams.set('tab', nextTab);
     }
     setSearchParams(nextParams, { replace: true });
+  };
+
+  /**
+   * Single "Activer mon espace Maâlem" path:
+   * - If the Client already has a saved profile, atomically upgrades role to 'both'
+   *   (preserving full Client access) and opens the Maâlem Card Studio (/provider/card).
+   * - If the user has not saved a profile yet, records 'both' activation intent so
+   *   Maâlem Card Studio opens cleanly and creates both records atomically on publish.
+   */
+  const handleActivateMaalemSpace = async () => {
+    if (canActivateMaalemSpace(userProfile?.role, Boolean(ownProvider))) {
+      setSignupRoleIntent('both');
+      if (userProfile) {
+        await handleSaveProfile(buildMaalemActivationSaveInput(userProfile, lang));
+      }
+    }
+    navigate(ROUTE_PATHS.PROVIDER_CARD);
   };
 
   return (
@@ -73,7 +95,7 @@ export const ProfileSettingsPage: React.FC = () => {
             : ROUTE_PATHS.HOME
         )
       }
-      onBecomeMaalem={() => navigate(ROUTE_PATHS.PROVIDER_CARD)}
+      onBecomeMaalem={handleActivateMaalemSpace}
       onGoToProviderWorkspace={() => navigate(ROUTE_PATHS.PROVIDER_DASHBOARD)}
       onGoToClientWorkspace={() => navigate(ROUTE_PATHS.CUSTOMER_DASHBOARD)}
       onExploreServices={() => navigate(ROUTE_PATHS.SERVICES)}
@@ -87,4 +109,5 @@ export const ProfileSettingsPage: React.FC = () => {
     />
   );
 };
+
 
