@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Wallet,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
@@ -317,13 +318,14 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
         </div>
 
         {ownProvider && (
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-col items-start sm:items-end gap-1">
             <div className="flex items-center gap-2.5 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-1.5">
               <span className="text-xs font-medium text-slate-700">
                 {t.providerAvailabilityLabel}:
               </span>
               <button
                 type="button"
+                data-testid="provider-header-availability-toggle"
                 onClick={() => onToggleProviderAvailability(ownProvider)}
                 aria-pressed={ownProvider.isAvailableNow}
                 className={`min-h-[36px] px-3 py-1 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
@@ -335,6 +337,13 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
                 {ownProvider.isAvailableNow ? t.availableNowText : t.busyScheduledText}
               </button>
             </div>
+            <p
+              data-testid="provider-availability-sos-hint"
+              className="text-[11px] text-slate-500 flex items-center gap-1"
+            >
+              <Zap className="w-3 h-3 text-amber-600 shrink-0" />
+              <span>{uiText(isAr).sosExpress.providerToggleSosHint}</span>
+            </p>
           </div>
         )}
       </div>
@@ -516,6 +525,7 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
               onFlagLeadUnreachable={flagLeadUnreachable}
               onGoToWallet={() => setActiveTab('earnings')}
               onGoToVerification={() => setActiveTab('verification')}
+              onToggleProviderAvailability={onToggleProviderAvailability}
               onToggleWhatsappAlerts={onToggleWhatsappAlerts}
               onTestWhatsappAlert={onTestWhatsappAlert}
               onMarkLeadAlertOpened={onMarkLeadAlertOpened}

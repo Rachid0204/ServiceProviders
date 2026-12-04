@@ -13,7 +13,9 @@ import {
   MapPin,
   MessageCircle,
   Phone,
+  ShieldCheck,
   Sparkles,
+  Star,
   Trash2,
   X,
   Zap,
@@ -33,7 +35,9 @@ import {
   type ServiceCategory,
   type TimeSlot,
   type UserProfileRecord,
+  type VettedProvider,
 } from '../utils/marketplace';
+import { findSosAvailableProviders } from '../utils/sosExpressLane';
 import { TRADE_META, getTradeShortLabel } from '../utils/tradeMeta';
 import {
   validatePostJobStep,
@@ -55,6 +59,11 @@ interface PostJobModalProps {
   t: Translations;
   firebaseUser: User | null;
   userProfile: UserProfileRecord | null;
+  providers?: VettedProvider[];
+  initialCategory?: ServiceCategory;
+  initialCity?: MoroccanCity;
+  initialUrgency?: JobUrgency;
+  onBookSosProviderDirectly?: (provider: VettedProvider) => void;
   onCreateJobPost: (payload: CreateJobPostPayload) => Promise<string>;
   lastLeadAlertDispatch?: LeadAlertDispatchSummary | null;
   onClearLastLeadAlertDispatch?: () => void;
@@ -66,6 +75,11 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
   t,
   firebaseUser,
   userProfile,
+  providers,
+  initialCategory,
+  initialCity,
+  initialUrgency,
+  onBookSosProviderDirectly,
   onCreateJobPost,
   lastLeadAlertDispatch,
   onClearLastLeadAlertDispatch,
@@ -74,6 +88,7 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
   const isAr = lang === 'ar';
   const copy = uiText(isAr);
   const ux = copy.ux;
+  const sosCopy = copy.sosExpress;
   const todayIso = useMemo(() => getTodayIsoDate(), []);
   const preGeneratedIds = useMemo(() => generateJobPostIds(), []);
 
@@ -83,11 +98,11 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
   );
   const [clientPhone, setClientPhone] = useState(userProfile?.phone ?? '+2126');
   const [title, setTitle] = useState('');
-  const [category, setCategory] = useState<ServiceCategory>('Plomberie');
-  const [city, setCity] = useState<MoroccanCity>(userProfile?.city ?? 'Casablanca');
+  const [category, setCategory] = useState<ServiceCategory>(initialCategory ?? 'Plomberie');
+  const [city, setCity] = useState<MoroccanCity>(initialCity ?? userProfile?.city ?? 'Casablanca');
   const [neighborhood, setNeighborhood] = useState(userProfile?.neighborhood ?? '');
   const [budgetMad, setBudgetMad] = useState<number>(300);
-  const [urgency, setUrgency] = useState<JobUrgency>('urgent');
+  const [urgency, setUrgency] = useState<JobUrgency>(initialUrgency ?? 'urgent');
   const [preferredDate, setPreferredDate] = useState(todayIso);
   const [preferredTimeSlot, setPreferredTimeSlot] = useState<TimeSlot>('09:00 - 12:00');
   const [description, setDescription] = useState('');
@@ -98,6 +113,19 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdJobRef, setCreatedJobRef] = useState<string | null>(null);
+
+  const sosMatch = useMemo(
+    () =>
+      findSosAvailableProviders({
+        providers: providers ?? [],
+        city,
+        category,
+        neighborhood,
+        excludeUid: firebaseUser?.uid ?? null,
+        maxPreview: 3,
+      }),
+    [providers, city, category, neighborhood, firebaseUser?.uid]
+  );
 
   const photosRef = useRef<string[]>([]);
   photosRef.current = problemPhotoUrls;
@@ -362,6 +390,20 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
                             v0: activeAlertSummary.totalMatched,
                           })}
                         </p>
+                        {activeAlertSummary.expressLaneActive &&
+                          (activeAlertSummary.availableNowMatches ?? 0) > 0 && (
+                            <p
+                              data-testid="post-job-confirm-sos-express"
+                              className="text-[11px] font-semibold text-amber-800 flex items-center gap-1"
+                            >
+                              <Zap className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                {interpolateCopy(sosCopy.confirmExpressCount, {
+                                  v0: activeAlertSummary.availableNowMatches ?? 0,
+                                })}
+                              </span>
+                            </p>
+                          )}
                         {activeAlertSummary.neighborhoodMatches > 0 && (
                           <p className="text-[11px] font-semibold text-emerald-800">
                             {interpolateCopy(ux.whatsappAlertsClientNeighborhoodCount, {
@@ -387,17 +429,31 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
                             <div className="text-xs font-bold text-slate-900 truncate">
                               {recipient.providerName}
                             </div>
-                            <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px]">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[11px]">
+                              {recipient.expressLane && (
+                                <span className="inline-flex items-center gap-1 font-semibold text-amber-800">
+                                  <Zap className="w-3 h-3 shrink-0" />
+                                  <span>{sosCopy.confirmRecipientExpressTag}</span>
+                                </span>
+                              )}
+                              {recipient.expressLane && (
+                                <span aria-hidden="true" className="text-slate-300">
+                                  ·
+                                </span>
+                              )}
                               <span
-                                className={`px-2 py-0.5 rounded-full font-semibold border ${
+                                className={`font-semibold ${
                                   recipient.matchScope === 'neighborhood'
-                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                                    ? 'text-emerald-800'
+                                    : 'text-slate-700'
                                 }`}
                               >
                                 {recipient.matchScope === 'neighborhood'
                                   ? ux.whatsappAlertsMatchNeighborhood
                                   : ux.whatsappAlertsMatchCity}
+                              </span>
+                              <span aria-hidden="true" className="text-slate-300">
+                                ·
                               </span>
                               <span className="text-slate-500">
                                 {recipient.deliveryStatus === 'sent'
@@ -629,6 +685,162 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
                     })}
                   </div>
                 </div>
+
+                {/* Live SOS Dépannage Express Lane: pairs Urgent 24h directly with "Disponible maintenant" artisans in selected city */}
+                {urgency === 'urgent' && providers !== undefined && (
+                  <div
+                    data-testid="post-job-sos-express-panel"
+                    className={`rounded-xl border p-3.5 space-y-3 ${
+                      sosMatch.availableInCityTrade.length > 0
+                        ? 'bg-amber-50/70 border-amber-200'
+                        : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <Zap
+                          className={`w-4 h-4 shrink-0 mt-0.5 ${
+                            sosMatch.availableInCityTrade.length > 0
+                              ? 'text-amber-700'
+                              : 'text-slate-500'
+                          }`}
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900">
+                            {interpolateCopy(sosCopy.panelTitle, { v0: t.cities[city] })}
+                          </p>
+                          {sosMatch.availableInCityTrade.length > 0 ? (
+                            <p
+                              data-testid="post-job-sos-online-count"
+                              className="text-[11px] font-semibold text-amber-900 tabular-nums mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5"
+                            >
+                              <span>
+                                {interpolateCopy(sosCopy.onlineCountLabel, {
+                                  v0: sosMatch.availableInCityTrade.length,
+                                })}
+                              </span>
+                              {sosMatch.fastestResponseMinutes !== null && (
+                                <>
+                                  <span aria-hidden="true" className="text-amber-400">
+                                    ·
+                                  </span>
+                                  <span>
+                                    {interpolateCopy(sosCopy.fastestResponseLabel, {
+                                      v0: sosMatch.fastestResponseMinutes,
+                                    })}
+                                  </span>
+                                </>
+                              )}
+                              {sosMatch.availableInNeighborhoodCount > 0 && (
+                                <>
+                                  <span aria-hidden="true" className="text-amber-400">
+                                    ·
+                                  </span>
+                                  <span className="text-emerald-800">
+                                    {interpolateCopy(sosCopy.neighborhoodMatchNote, {
+                                      v0: sosMatch.availableInNeighborhoodCount,
+                                    })}
+                                  </span>
+                                </>
+                              )}
+                            </p>
+                          ) : (
+                            <p
+                              data-testid="post-job-sos-empty-notice"
+                              className="text-[11px] font-medium text-slate-700 mt-0.5"
+                            >
+                              {interpolateCopy(sosCopy.emptyTitle, {
+                                v0: getTradeShortLabel(category, lang),
+                                v1: t.cities[city],
+                              })}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {sosMatch.previewProviders.length > 0 ? (
+                      <>
+                        <ul
+                          data-testid="post-job-sos-providers-list"
+                          className="divide-y divide-amber-200/70 border-t border-amber-200/70"
+                        >
+                          {sosMatch.previewProviders.map((provider) => {
+                            const displayName = isAr
+                              ? provider.fullNameAr || provider.fullNameFr
+                              : provider.fullNameFr;
+                            return (
+                              <li
+                                key={provider.id}
+                                data-testid={`post-job-sos-provider-${provider.id}`}
+                                className="py-2 flex flex-wrap items-center justify-between gap-2"
+                              >
+                                <div className="min-w-0">
+                                  <div className="text-xs font-bold text-slate-900 truncate">
+                                    {displayName}
+                                  </div>
+                                  <div className="text-[11px] text-slate-600 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 tabular-nums">
+                                    <span>{provider.location.quartier}</span>
+                                    <span aria-hidden="true" className="text-slate-300">
+                                      ·
+                                    </span>
+                                    <span className="font-medium text-emerald-800">
+                                      ~{provider.responseMinutes} min
+                                    </span>
+                                    <span aria-hidden="true" className="text-slate-300">
+                                      ·
+                                    </span>
+                                    <span className="inline-flex items-center gap-0.5 text-slate-700">
+                                      <Star className="w-3 h-3 text-amber-500 fill-amber-500" />
+                                      {provider.ratingAvg.toFixed(1)}
+                                    </span>
+                                    {provider.verifiedBadge && (
+                                      <>
+                                        <span aria-hidden="true" className="text-slate-300">
+                                          ·
+                                        </span>
+                                        <span className="inline-flex items-center gap-0.5 text-emerald-800 font-medium">
+                                          <ShieldCheck className="w-3 h-3" />
+                                          {sosCopy.verifiedLabel}
+                                        </span>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {onBookSosProviderDirectly && (
+                                  <button
+                                    type="button"
+                                    data-testid={`post-job-sos-direct-book-${provider.id}`}
+                                    onClick={() => onBookSosProviderDirectly(provider)}
+                                    className="px-2.5 min-h-[34px] text-[11px] font-semibold text-amber-950 bg-white border border-amber-300 hover:bg-amber-100 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                  >
+                                    {sosCopy.directBookBtn}
+                                  </button>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                        <p className="text-[11px] text-slate-700 leading-relaxed">
+                          {sosCopy.dispatchPriorityHint}
+                        </p>
+                      </>
+                    ) : (
+                      <div className="space-y-1 text-[11px] text-slate-600 leading-relaxed">
+                        <p>{interpolateCopy(sosCopy.emptyBody, { v0: t.cities[city] })}</p>
+                        {sosMatch.availableInCityAnyTradeCount > 0 && (
+                          <p className="font-medium text-slate-700 tabular-nums">
+                            {interpolateCopy(sosCopy.emptyOtherTradesHint, {
+                              v0: sosMatch.availableInCityAnyTradeCount,
+                              v1: t.cities[city],
+                            })}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
@@ -919,6 +1131,24 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
                       </>
                     )}
                   </div>
+                  {urgency === 'urgent' && providers !== undefined && (
+                    <div
+                      data-testid="post-job-summary-sos-lane"
+                      className="pt-2 border-t border-slate-200 flex items-center gap-1.5 text-[11px] font-semibold text-amber-900"
+                    >
+                      <Zap className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                      <span>
+                        {sosMatch.availableInCityTrade.length > 0
+                          ? interpolateCopy(sosCopy.summaryExpressActive, {
+                              v0: sosMatch.availableInCityTrade.length,
+                              v1: t.cities[city],
+                            })
+                          : interpolateCopy(sosCopy.summaryExpressFallback, {
+                              v0: t.cities[city],
+                            })}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

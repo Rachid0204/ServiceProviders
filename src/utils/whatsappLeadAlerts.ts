@@ -32,6 +32,7 @@ export interface MatchedProviderForAlert {
   zoneMatchReason?: ServiceZoneMatchReason;
   distanceKm?: number | null;
   isAvailableNow: boolean;
+  expressLane?: boolean;
   verifiedBadge: boolean;
   ratingAvg: number;
 }
@@ -67,6 +68,8 @@ export interface LeadAlertRecipientInput {
   phone: string;
   matchScope: LeadAlertMatchScope;
   languagePref?: LanguageCode;
+  isAvailableNow?: boolean;
+  expressLane?: boolean;
 }
 
 export interface LeadAlertDispatchPayload {
@@ -90,6 +93,8 @@ export interface LeadAlertRecipientResult {
   providerName: string;
   phoneMasked: string;
   matchScope: LeadAlertMatchScope;
+  isAvailableNow?: boolean;
+  expressLane?: boolean;
   channel: LeadAlertChannel;
   deliveryStatus: 'sent' | 'queued' | 'failed';
   quotePath: string;
@@ -107,6 +112,8 @@ export interface LeadAlertDispatchSummary {
   gatewayProvider: 'whatsapp_cloud' | 'twilio_whatsapp' | null;
   totalMatched: number;
   neighborhoodMatches: number;
+  availableNowMatches?: number;
+  expressLaneActive?: boolean;
   sentCount: number;
   queuedCount: number;
   results: LeadAlertRecipientResult[];
@@ -204,11 +211,13 @@ export function matchProvidersForJobAlert(params: {
     category: ServiceCategory;
     city: MoroccanCity;
     neighborhood: string;
+    urgency?: JobUrgency;
   };
   providers: VettedProvider[];
   maxRecipients?: number;
 }): MatchedProviderForAlert[] {
   const { job, providers, maxRecipients = 10 } = params;
+  const isUrgentSos = job.urgency === 'urgent';
   const boundedMax = Math.max(1, Math.min(10, Math.round(maxRecipients)));
   const seenProviderIds = new Set<string>();
   const matched: MatchedProviderForAlert[] = [];
@@ -232,15 +241,20 @@ export function matchProvidersForJobAlert(params: {
       continue;
     }
 
+    const isAvailableNow = Boolean(provider.isAvailableNow);
     const zoneCheck = evaluateProviderServiceZoneMatch(provider, job.city, job.neighborhood);
-    if (!zoneCheck.matches) {
+    const eligibleViaSosCityExpress = isUrgentSos && isAvailableNow;
+    if (!zoneCheck.matches && !eligibleViaSosCityExpress) {
       continue;
     }
 
     seenProviderIds.add(providerUid);
     const quartier = String(provider.location?.quartier || '').trim();
+    const effectiveReason: ServiceZoneMatchReason = zoneCheck.matches
+      ? zoneCheck.reason
+      : 'city_fallback';
     const matchScope: LeadAlertMatchScope =
-      zoneCheck.reason === 'city_fallback' ? 'city' : 'neighborhood';
+      effectiveReason === 'city_fallback' ? 'city' : 'neighborhood';
 
     matched.push({
       providerId: providerUid,
@@ -250,9 +264,10 @@ export function matchProvidersForJobAlert(params: {
       city: provider.location.city,
       quartier,
       matchScope,
-      zoneMatchReason: zoneCheck.reason,
-      distanceKm: zoneCheck.distanceKm,
-      isAvailableNow: Boolean(provider.isAvailableNow),
+      zoneMatchReason: effectiveReason,
+      distanceKm: zoneCheck.matches ? zoneCheck.distanceKm : null,
+      isAvailableNow,
+      expressLane: isUrgentSos && isAvailableNow,
       verifiedBadge: Boolean(provider.verifiedBadge),
       ratingAvg: Number(provider.ratingAvg || 0),
     });
@@ -271,6 +286,10 @@ export function matchProvidersForJobAlert(params: {
   };
 
   matched.sort((a, b) => {
+    // SOS Dépannage Express Lane: for Urgent 24h jobs, artisans with "Disponible maintenant" ON go strictly first
+    if (isUrgentSos && a.isAvailableNow !== b.isAvailableNow) {
+      return a.isAvailableNow ? -1 : 1;
+    }
     const rankDiff = reasonRank(a.zoneMatchReason) - reasonRank(b.zoneMatchReason);
     if (rankDiff !== 0) return rankDiff;
     if (a.zoneMatchReason === 'within_radius' && b.zoneMatchReason === 'within_radius') {
@@ -329,6 +348,7 @@ export function buildWhatsAppLeadAlertMessage(params: {
   quoteUrl: string;
   matchScope: LeadAlertMatchScope;
   lang: LanguageCode;
+  expressLane?: boolean;
 }): string {
   const {
     providerName,
@@ -345,17 +365,20 @@ export function buildWhatsAppLeadAlertMessage(params: {
     quoteUrl,
     matchScope,
     lang,
+    expressLane,
   } = params;
 
+  const isSosExpress = urgency === 'urgent' && expressLane !== false;
   const greetingName = providerName?.trim() ? ` ${providerName.trim()}` : '';
 
   if (lang === 'ar') {
-    const urgencyLabel =
-      urgency === 'urgent'
-        ? '🔴 مستعجل اليوم'
-        : urgency === 'this_week'
-        ? '🟡 هذا الأسبوع'
-        : '🟢 موعد مرن';
+    const urgencyLabel = isSosExpress
+      ? '⚡ تدخل استعجالي (24 ساعة) · أولوية المتاحين الآن'
+      : urgency === 'urgent'
+      ? '🔴 مستعجل اليوم'
+      : urgency === 'this_week'
+      ? '🟡 هذا الأسبوع'
+      : '🟢 موعد مرن';
     const scopeLine =
       matchScope === 'neighborhood'
         ? `📍 طلب جديد في حيك: ${AR_CITY_NAMES[city]} – ${neighborhood}`
@@ -373,12 +396,13 @@ export function buildWhatsAppLeadAlertMessage(params: {
     ].join('\n');
   }
 
-  const urgencyLabel =
-    urgency === 'urgent'
-      ? '🔴 URGENT aujourd’hui'
-      : urgency === 'this_week'
-      ? '🟡 Cette semaine'
-      : '🟢 Planifié';
+  const urgencyLabel = isSosExpress
+    ? '⚡ SOS Dépannage (24h) · Priorité Disponible maintenant'
+    : urgency === 'urgent'
+    ? '🔴 URGENT aujourd’hui'
+    : urgency === 'this_week'
+    ? '🟡 Cette semaine'
+    : '🟢 Planifié';
   const scopeLine =
     matchScope === 'neighborhood'
       ? `📍 Nouveau besoin dans votre quartier : ${city} – ${neighborhood}`
@@ -495,6 +519,8 @@ export function validateLeadAlertDispatchPayload(
     const matchScope: LeadAlertMatchScope =
       r.matchScope === 'neighborhood' ? 'neighborhood' : 'city';
     const languagePref: LanguageCode = r.languagePref === 'ar' ? 'ar' : lang;
+    const isAvailableNow = typeof r.isAvailableNow === 'boolean' ? r.isAvailableNow : undefined;
+    const expressLane = typeof r.expressLane === 'boolean' ? r.expressLane : undefined;
 
     seen.add(providerId);
     recipients.push({
@@ -503,6 +529,8 @@ export function validateLeadAlertDispatchPayload(
       phone: normalizedPhone,
       matchScope,
       languagePref,
+      ...(isAvailableNow !== undefined ? { isAvailableNow } : {}),
+      ...(expressLane !== undefined ? { expressLane } : {}),
     });
   }
 

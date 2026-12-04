@@ -447,6 +447,9 @@ export function createApp() {
 
     const results: LeadAlertRecipientResult[] = await Promise.all(
       filteredRecipients.map(async (recipient) => {
+        const expressLane =
+          recipient.expressLane ??
+          (payload.urgency === 'urgent' && recipient.isAvailableNow === true);
         const messageText = buildWhatsAppLeadAlertMessage({
           providerName: recipient.providerName,
           jobRef: payload.jobRef,
@@ -462,6 +465,7 @@ export function createApp() {
           quoteUrl,
           matchScope: recipient.matchScope,
           lang: recipient.languagePref || payload.lang || 'fr',
+          expressLane,
         });
 
         const dispatchRes = await dispatchSingleWhatsAppMessage({
@@ -475,6 +479,10 @@ export function createApp() {
           providerName: recipient.providerName,
           phoneMasked: maskMoroccanPhone(recipient.phone),
           matchScope: recipient.matchScope,
+          ...(recipient.isAvailableNow !== undefined
+            ? { isAvailableNow: recipient.isAvailableNow }
+            : {}),
+          ...(expressLane ? { expressLane: true } : {}),
           channel: dispatchRes.channel,
           deliveryStatus: dispatchRes.deliveryStatus,
           quotePath,
@@ -489,6 +497,7 @@ export function createApp() {
       })
     );
 
+    const availableNowMatches = results.filter((r) => r.isAvailableNow === true).length;
     const summary: LeadAlertDispatchSummary = {
       jobId: payload.jobId,
       jobRef: payload.jobRef,
@@ -496,6 +505,8 @@ export function createApp() {
       gatewayProvider: gateway,
       totalMatched: results.length,
       neighborhoodMatches: results.filter((r) => r.matchScope === 'neighborhood').length,
+      availableNowMatches,
+      expressLaneActive: payload.urgency === 'urgent' && availableNowMatches > 0,
       sentCount: results.filter((r) => r.deliveryStatus === 'sent').length,
       queuedCount: results.filter((r) => r.deliveryStatus === 'queued').length,
       results,

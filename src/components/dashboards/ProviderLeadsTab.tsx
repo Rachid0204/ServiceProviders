@@ -40,6 +40,10 @@ import {
   sanitizeServiceRadiusKm,
 } from '../../utils/serviceZones';
 import {
+  isSosExpressJobForProvider,
+  prioritizeSosLeadsForProvider,
+} from '../../utils/sosExpressLane';
+import {
   countAdvancedProviderLeadFilters,
   createDefaultProviderLeadFilters,
 } from '../../utils/uxHelpers';
@@ -65,6 +69,7 @@ interface ProviderLeadsTabProps {
   onFlagLeadUnreachable?: (leadId: string) => Promise<unknown>;
   onGoToWallet?: () => void;
   onGoToVerification?: () => void;
+  onToggleProviderAvailability?: (provider: VettedProvider) => void;
   onToggleWhatsappAlerts?: (provider: VettedProvider) => Promise<void> | void;
   onTestWhatsappAlert?: (provider: VettedProvider) => Promise<TestWhatsAppAlertResult>;
   onMarkLeadAlertOpened?: (jobId: string) => void;
@@ -89,6 +94,7 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
   onFlagLeadUnreachable,
   onGoToWallet,
   onGoToVerification,
+  onToggleProviderAvailability,
   onToggleWhatsappAlerts,
   onTestWhatsappAlert,
   onMarkLeadAlertOpened,
@@ -98,6 +104,7 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
   const isAr = lang === 'ar';
   const uxCopy = uiText(isAr).ux;
   const walletCopy = uiText(isAr).wallet;
+  const sosCopy = uiText(isAr).sosExpress;
 
   // Smart Default Filtering: automatically pre-filter by artisan's registered trade, city, and service zones
   const hasZonesConfigured = useMemo(
@@ -182,6 +189,11 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
     [allOtherOpenJobs]
   );
 
+  const sosCitySummary = useMemo(
+    () => prioritizeSosLeadsForProvider(allOtherOpenJobs, ownProvider),
+    [allOtherOpenJobs, ownProvider]
+  );
+
   const availableClientJobs = useMemo(() => {
     const baseFiltered = filterJobPosts(allOtherOpenJobs, {
       category: jobCategoryFilter,
@@ -199,10 +211,12 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
           )
         : baseFiltered;
 
-    if (!activeHighlightedJobId) return filtered;
+    const prioritized = prioritizeSosLeadsForProvider(filtered, ownProvider).sortedJobs;
+
+    if (!activeHighlightedJobId) return prioritized;
     const pinnedJob = allOtherOpenJobs.find((j) => j.id === activeHighlightedJobId);
-    if (!pinnedJob) return filtered;
-    return [pinnedJob, ...filtered.filter((j) => j.id !== pinnedJob.id)];
+    if (!pinnedJob) return prioritized;
+    return [pinnedJob, ...prioritized.filter((j) => j.id !== pinnedJob.id)];
   }, [
     allOtherOpenJobs,
     activeHighlightedJobId,
@@ -396,6 +410,89 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
         onTestWhatsappAlert={onTestWhatsappAlert}
         onJumpToLead={handleJumpToLeadFromAlert}
       />
+
+      {/* SOS Dépannage Express Lane Status Bar: connects Disponible maintenant toggle directly to Urgent 24h leads */}
+      <div
+        data-testid="provider-sos-express-bar"
+        className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          ownProvider.isAvailableNow
+            ? 'bg-amber-50/70 border-amber-200'
+            : 'bg-slate-50 border-slate-200'
+        }`}
+      >
+        <div className="flex items-start gap-2.5 min-w-0">
+          <Zap
+            className={`w-4 h-4 shrink-0 mt-0.5 ${
+              ownProvider.isAvailableNow ? 'text-amber-700' : 'text-slate-500'
+            }`}
+          />
+          <div className="min-w-0 space-y-0.5">
+            <p className="text-xs font-bold text-slate-900">
+              {interpolateCopy(
+                ownProvider.isAvailableNow
+                  ? sosCopy.providerBarActiveTitle
+                  : sosCopy.providerBarPausedTitle,
+                { v0: t.cities[ownProvider.location.city] }
+              )}
+            </p>
+            <p className="text-[11px] text-slate-600 leading-relaxed">
+              {ownProvider.isAvailableNow
+                ? sosCopy.providerBarActiveBody
+                : sosCopy.providerBarPausedBody}
+            </p>
+            {sosCitySummary.urgentInCityCount > 0 && (
+              <p
+                data-testid="provider-sos-urgent-count"
+                className={`text-[11px] font-semibold tabular-nums ${
+                  ownProvider.isAvailableNow ? 'text-amber-900' : 'text-rose-700'
+                }`}
+              >
+                {interpolateCopy(
+                  ownProvider.isAvailableNow
+                    ? sosCopy.providerBarActiveCount
+                    : sosCopy.providerBarPausedUrgentAlert,
+                  {
+                    v0: sosCitySummary.urgentInCityCount,
+                    v1: t.cities[ownProvider.location.city],
+                  }
+                )}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {ownProvider.isAvailableNow ? (
+            sosCitySummary.urgentInCityCount > 0 && (
+              <button
+                type="button"
+                data-testid="provider-sos-filter-urgent-btn"
+                onClick={() => {
+                  setJobCityFilter(ownProvider.location.city);
+                  setJobUrgencyFilter('urgent');
+                }}
+                className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-amber-950 bg-white border border-amber-300 hover:bg-amber-100 rounded-lg transition-colors whitespace-nowrap cursor-pointer tabular-nums"
+              >
+                {interpolateCopy(sosCopy.providerBarFilterUrgentBtn, {
+                  v0: sosCitySummary.urgentInCityCount,
+                })}
+              </button>
+            )
+          ) : (
+            onToggleProviderAvailability && (
+              <button
+                type="button"
+                data-testid="provider-sos-activate-btn"
+                onClick={() => onToggleProviderAvailability(ownProvider)}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Zap className="w-3.5 h-3.5 shrink-0" />
+                <span>{sosCopy.providerBarActivateBtn}</span>
+              </button>
+            )
+          )}
+        </div>
+      </div>
 
       {/* Compact Smart Default Filter Bar: 3 Quick-Toggle Chips + Single Filtres Drawer Button */}
       <div
@@ -629,6 +726,7 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
                 unlockedContact={unlockedContactsByLeadId[job.id]}
                 existingProposal={existingProposal}
                 isDeepLinked={isDeepLinked}
+                isSosExpress={isSosExpressJobForProvider(job, ownProvider)}
                 hasZonesConfigured={hasZonesConfigured}
                 zoneEval={zoneEval}
                 walletBalance={walletBalance}

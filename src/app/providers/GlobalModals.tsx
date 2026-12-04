@@ -60,6 +60,7 @@ export const GlobalModals: React.FC = () => {
     authModalIntent,
     setAuthModalIntent,
     isPostJobModalOpen,
+    postJobModalDefaults,
     setIsPostJobModalOpen,
     bookingProvider,
     bookingServiceItem,
@@ -119,6 +120,14 @@ export const GlobalModals: React.FC = () => {
           t={t}
           firebaseUser={firebaseUser}
           userProfile={userProfile}
+          providers={allProviders}
+          initialCategory={postJobModalDefaults?.category}
+          initialCity={postJobModalDefaults?.city}
+          initialUrgency={postJobModalDefaults?.urgency}
+          onBookSosProviderDirectly={(provider) => {
+            setIsPostJobModalOpen(false);
+            openBookingModal(provider, null);
+          }}
           onCreateJobPost={createJobPost}
           lastLeadAlertDispatch={lastLeadAlertDispatch ?? null}
           onClearLastLeadAlertDispatch={clearLastLeadAlertDispatch}

@@ -188,6 +188,7 @@ export function useLeadAlerts(params: {
           category: jobInput.category,
           city: jobInput.city,
           neighborhood: jobInput.neighborhood,
+          urgency: jobInput.urgency,
         },
         providers: allProviders,
         maxRecipients: 10,
@@ -201,6 +202,8 @@ export function useLeadAlerts(params: {
           gatewayProvider: null,
           totalMatched: 0,
           neighborhoodMatches: 0,
+          availableNowMatches: 0,
+          expressLaneActive: false,
           sentCount: 0,
           queuedCount: 0,
           results: [],
@@ -233,6 +236,8 @@ export function useLeadAlerts(params: {
                 phone: m.phone,
                 matchScope: m.matchScope,
                 languagePref: lang,
+                isAvailableNow: m.isAvailableNow,
+                expressLane: Boolean(m.expressLane),
               })),
             }),
           });
@@ -261,12 +266,15 @@ export function useLeadAlerts(params: {
             quoteUrl,
             matchScope: m.matchScope,
             lang,
+            expressLane: Boolean(m.expressLane),
           });
           return {
             providerId: m.providerId,
             providerName: m.providerName,
             phoneMasked: m.phoneMasked,
             matchScope: m.matchScope,
+            isAvailableNow: m.isAvailableNow,
+            ...(m.expressLane ? { expressLane: true } : {}),
             channel: 'whatsapp_deeplink',
             deliveryStatus: 'queued',
             quotePath,
@@ -276,6 +284,7 @@ export function useLeadAlerts(params: {
           };
         });
 
+        const availableNowMatches = fallbackResults.filter((r) => r.isAvailableNow === true).length;
         summary = {
           jobId: jobInput.jobId,
           jobRef: jobInput.jobRef,
@@ -283,6 +292,8 @@ export function useLeadAlerts(params: {
           gatewayProvider: null,
           totalMatched: fallbackResults.length,
           neighborhoodMatches: fallbackResults.filter((r) => r.matchScope === 'neighborhood').length,
+          availableNowMatches,
+          expressLaneActive: jobInput.urgency === 'urgent' && availableNowMatches > 0,
           sentCount: 0,
           queuedCount: fallbackResults.length,
           results: fallbackResults,
@@ -327,12 +338,17 @@ export function useLeadAlerts(params: {
       for (const r of summary.results) {
         const scopeFr = r.matchScope === 'neighborhood' ? 'dans votre quartier' : 'dans votre ville';
         const scopeAr = r.matchScope === 'neighborhood' ? 'في حيك' : 'في مدينتك';
+        const isSosPriority = jobInput.urgency === 'urgent' && r.expressLane === true;
         void dispatchUserNotification({
           recipientUserId: r.providerId,
           actorUserId: firebaseUser.uid,
           type: 'lead_alert',
-          titleFr: `Nouveau besoin ${jobInput.category} ${scopeFr}`,
-          titleAr: `طلب خدمة جديد ${scopeAr} (${jobInput.jobRef})`,
+          titleFr: isSosPriority
+            ? `⚡ SOS Dépannage · ${jobInput.category} ${scopeFr}`
+            : `Nouveau besoin ${jobInput.category} ${scopeFr}`,
+          titleAr: isSosPriority
+            ? `⚡ تدخل استعجالي (24 ساعة) ${scopeAr} (${jobInput.jobRef})`
+            : `طلب خدمة جديد ${scopeAr} (${jobInput.jobRef})`,
           bodyFr: `${jobInput.title} · ${jobInput.city} (${jobInput.neighborhood}) · Budget ${Math.round(jobInput.budgetMad)} DH. Cliquez pour envoyer votre devis.`,
           bodyAr: `${jobInput.title} · ${jobInput.neighborhood} · الميزانية ${Math.round(jobInput.budgetMad)} د.م. اضغط لإرسال عرض الثمن مباشرة.`,
           linkPath: r.quotePath,

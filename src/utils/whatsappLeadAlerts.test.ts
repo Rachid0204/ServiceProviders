@@ -261,3 +261,61 @@ test('validateLeadAlertDispatchPayload enforces strict schema, recipient cap, an
   });
   assert.equal(badJobId.valid, false);
 });
+
+test('matchProvidersForJobAlert with urgency=urgent prioritizes Disponible maintenant pros across city and tags SOS Express Lane', () => {
+  const providers: VettedProvider[] = [
+    makeProvider({
+      uid: 'prov-maarif-offline',
+      fullNameFr: 'Maâlem Offline Maârif',
+      isAvailableNow: false,
+      location: { city: 'Casablanca', quartier: 'Maârif', lat: 33.5883, lng: -7.6325 },
+      serviceNeighborhoods: ['Maârif'],
+    }),
+    makeProvider({
+      uid: 'prov-anfa-online',
+      fullNameFr: 'Maâlem Online Anfa',
+      isAvailableNow: true,
+      location: { city: 'Casablanca', quartier: 'Anfa', lat: 33.595, lng: -7.66 },
+      serviceNeighborhoods: ['Anfa'],
+    }),
+  ];
+
+  const matched = matchProvidersForJobAlert({
+    job: {
+      clientId: 'client-sos',
+      category: 'Plomberie',
+      city: 'Casablanca',
+      neighborhood: 'Maârif',
+      urgency: 'urgent',
+    },
+    providers,
+  });
+
+  assert.equal(matched.length, 2);
+  // Available-now artisan in same city goes strictly first in SOS Express Lane
+  assert.equal(matched[0].providerId, 'prov-anfa-online');
+  assert.equal(matched[0].isAvailableNow, true);
+  assert.equal(matched[0].expressLane, true);
+  assert.equal(matched[1].providerId, 'prov-maarif-offline');
+  assert.equal(matched[1].expressLane, false);
+
+  const sosFr = buildWhatsAppLeadAlertMessage({
+    providerName: 'Anfa',
+    jobRef: 'JOB-SOS-1',
+    title: 'Fuite eau urgente',
+    category: 'Plomberie',
+    city: 'Casablanca',
+    neighborhood: 'Maârif',
+    budgetMad: 300,
+    urgency: 'urgent',
+    preferredDate: '2026-12-04',
+    preferredTimeSlot: '09:00 - 12:00',
+    photoCount: 0,
+    quoteUrl: 'https://app.moul-lkhedma.ma/provider/jobs?jobId=job-sos&quote=1',
+    matchScope: 'city',
+    lang: 'fr',
+    expressLane: true,
+  });
+  assert.ok(sosFr.includes('SOS Dépannage (24h) · Priorité Disponible maintenant'));
+});
+

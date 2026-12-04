@@ -38,7 +38,11 @@ import { ROUTE_PATHS } from '../routePaths';
 import type { SystemSettingsRecord } from '../../utils/systemSettings';
 import { LocaleProvider, useLocale } from './LocaleContext';
 import { AuthSessionProvider, useAuthSession } from './AuthSessionContext';
-import { ModalsStateProvider, useModalsState } from './ModalsStateContext';
+import {
+  ModalsStateProvider,
+  useModalsState,
+  type PostJobModalDefaults,
+} from './ModalsStateContext';
 
 export { useLocale } from './LocaleContext';
 export { useAuthSession } from './AuthSessionContext';
@@ -157,7 +161,9 @@ export interface MarketplaceContextValue {
   authModalIntent: UserRole | null;
   setAuthModalIntent: (intent: UserRole | null) => void;
   isPostJobModalOpen: boolean;
+  postJobModalDefaults?: PostJobModalDefaults | null;
   setIsPostJobModalOpen: (open: boolean) => void;
+  openPostJobModal?: (defaults?: PostJobModalDefaults | null) => void;
   bookingProvider: VettedProvider | null;
   bookingServiceItem: ProviderServiceItem | null;
   setBookingProvider: (p: VettedProvider | null) => void;

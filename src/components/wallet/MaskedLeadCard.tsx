@@ -42,6 +42,7 @@ interface MaskedLeadCardProps {
   unlockedContact?: LeadPrivateContact;
   existingProposal?: JobProposalRecord;
   isDeepLinked: boolean;
+  isSosExpress?: boolean;
   hasZonesConfigured: boolean;
   zoneEval: ServiceZoneMatchResult;
   walletBalance: number;
@@ -65,6 +66,7 @@ export const MaskedLeadCard: React.FC<MaskedLeadCardProps> = ({
   unlockedContact,
   existingProposal,
   isDeepLinked,
+  isSosExpress = false,
   hasZonesConfigured,
   zoneEval,
   walletBalance,
@@ -82,6 +84,7 @@ export const MaskedLeadCard: React.FC<MaskedLeadCardProps> = ({
   const copy = uiText(isAr).wallet;
   const uxCopy = uiText(isAr).ux;
   const providerCopy = uiText(isAr).provider;
+  const sosCopy = uiText(isAr).sosExpress;
   const common = uiText(isAr).common;
 
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -174,6 +177,16 @@ export const MaskedLeadCard: React.FC<MaskedLeadCardProps> = ({
           >
             <BellRing className="w-4 h-4 text-emerald-700 shrink-0" />
             <span>{uxCopy.whatsappAlertsDeepLinkBanner}</span>
+          </div>
+        )}
+
+        {isSosExpress && !isDeepLinked && (
+          <div
+            data-testid={`lead-sos-express-${job.id}`}
+            className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-800"
+          >
+            <Zap className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span>{sosCopy.providerLeadSosExpressLabel}</span>
           </div>
         )}
 

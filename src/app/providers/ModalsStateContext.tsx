@@ -1,16 +1,27 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import type {
   BookingRecord,
+  JobUrgency,
+  MoroccanCity,
   ProviderServiceItem,
+  ServiceCategory,
   UserRole,
   VettedProvider,
 } from '../../utils/marketplace';
+
+export interface PostJobModalDefaults {
+  category?: ServiceCategory;
+  city?: MoroccanCity;
+  urgency?: JobUrgency;
+}
 
 export interface ModalsStateContextValue {
   authModalIntent: UserRole | null;
   setAuthModalIntent: (intent: UserRole | null) => void;
   isPostJobModalOpen: boolean;
+  postJobModalDefaults: PostJobModalDefaults | null;
   setIsPostJobModalOpen: (open: boolean) => void;
+  openPostJobModal: (defaults?: PostJobModalDefaults | null) => void;
   bookingProvider: VettedProvider | null;
   bookingServiceItem: ProviderServiceItem | null;
   setBookingProvider: (p: VettedProvider | null) => void;
@@ -40,13 +51,28 @@ export const ModalsStateProvider: React.FC<{
   children: React.ReactNode;
 }> = ({ activeUserUid, children }) => {
   const [authModalIntent, setAuthModalIntent] = useState<UserRole | null>(null);
-  const [isPostJobModalOpen, setIsPostJobModalOpen] = useState(false);
+  const [isPostJobModalOpen, setIsPostJobModalOpenState] = useState(false);
+  const [postJobModalDefaults, setPostJobModalDefaults] = useState<PostJobModalDefaults | null>(
+    null
+  );
   const [bookingProvider, setBookingProviderState] = useState<VettedProvider | null>(null);
   const [bookingServiceItem, setBookingServiceItem] = useState<ProviderServiceItem | null>(null);
   const [detailBooking, setDetailBooking] = useState<BookingRecord | null>(null);
   const [cancellingBooking, setCancellingBooking] = useState<BookingRecord | null>(null);
   const [reschedulingBooking, setReschedulingBooking] = useState<BookingRecord | null>(null);
   const [reviewingBooking, setReviewingBooking] = useState<BookingRecord | null>(null);
+
+  const setIsPostJobModalOpen = useCallback((open: boolean) => {
+    setIsPostJobModalOpenState(open);
+    if (!open) {
+      setPostJobModalDefaults(null);
+    }
+  }, []);
+
+  const openPostJobModal = useCallback((defaults: PostJobModalDefaults | null = null) => {
+    setPostJobModalDefaults(defaults);
+    setIsPostJobModalOpenState(true);
+  }, []);
 
   const setBookingProvider = useCallback((p: VettedProvider | null) => {
     setBookingProviderState(p);
@@ -65,7 +91,8 @@ export const ModalsStateProvider: React.FC<{
 
   // Wipe user-scoped modals on sign-out or account switch to prevent stale PII display
   useEffect(() => {
-    setIsPostJobModalOpen(false);
+    setIsPostJobModalOpenState(false);
+    setPostJobModalDefaults(null);
     setBookingProviderState(null);
     setBookingServiceItem(null);
     setDetailBooking(null);
@@ -79,7 +106,9 @@ export const ModalsStateProvider: React.FC<{
       authModalIntent,
       setAuthModalIntent,
       isPostJobModalOpen,
+      postJobModalDefaults,
       setIsPostJobModalOpen,
+      openPostJobModal,
       bookingProvider,
       bookingServiceItem,
       setBookingProvider,
@@ -96,6 +125,9 @@ export const ModalsStateProvider: React.FC<{
     [
       authModalIntent,
       isPostJobModalOpen,
+      postJobModalDefaults,
+      setIsPostJobModalOpen,
+      openPostJobModal,
       bookingProvider,
       bookingServiceItem,
       setBookingProvider,

@@ -468,7 +468,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
     if (availableNowOnly) {
       chips.push({
         key: 'available',
-        label: t.filterAvailableNow,
+        label: uiText(isAr).sosExpress.discoverySosFilterLabel,
         onClear: () => {
           setAvailableNowOnly(false);
           setCurrentPage(1);
@@ -826,7 +826,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
                   }}
                   className="w-4 h-4 rounded border-slate-300 accent-emerald-700"
                 />
-                <span>{t.filterAvailableNow}</span>
+                <span>{uiText(isAr).sosExpress.discoverySosFilterLabel}</span>
               </label>
 
               <label className="inline-flex items-center gap-2 min-h-[40px] text-xs font-medium text-slate-700 cursor-pointer select-none">
@@ -1218,7 +1218,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
                 </label>
 
                 <label className="flex items-center justify-between min-h-[44px] py-2 text-sm font-medium text-slate-800 cursor-pointer">
-                  <span>{t.filterAvailableNow}</span>
+                  <span>{uiText(isAr).sosExpress.discoverySosFilterLabel}</span>
                   <input
                     type="checkbox"
                     checked={availableNowOnly}

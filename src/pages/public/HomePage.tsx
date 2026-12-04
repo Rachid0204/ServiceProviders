@@ -1,5 +1,5 @@
-import { uiText } from '../../i18n/uiCopy';
-import React, { useState } from 'react';
+import { interpolateCopy, uiText } from '../../i18n/uiCopy';
+import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -11,6 +11,7 @@ import {
   Plus,
   Search,
   MapPin,
+  Zap,
 } from 'lucide-react';
 import {
   CITY_COORDINATES,
@@ -19,6 +20,7 @@ import {
   type MoroccanCity,
   type ServiceCategory,
 } from '../../utils/marketplace';
+import { countSosAvailableProviders } from '../../utils/sosExpressLane';
 import { getTradeShortLabel } from '../../utils/tradeMeta';
 import { getHomepageTrustMetrics } from '../../utils/uxHelpers';
 import { useMarketplace } from '../../app/providers/MarketplaceContext';
@@ -36,6 +38,7 @@ export const HomePage: React.FC = () => {
     allProviders,
     setAuthModalIntent,
     setIsPostJobModalOpen,
+    openPostJobModal,
   } = useMarketplace();
 
   const [nearMeActive, setNearMeActive] = useState(false);
@@ -48,6 +51,11 @@ export const HomePage: React.FC = () => {
   const [heroTrade, setHeroTrade] = useState<ServiceCategory | 'ALL'>('ALL');
   const [heroCity, setHeroCity] = useState<MoroccanCity | 'ALL'>('ALL');
 
+  const sosOnlineCount = useMemo(
+    () => countSosAvailableProviders(allProviders, heroCity, heroTrade),
+    [allProviders, heroCity, heroTrade]
+  );
+
   const handleHeroSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const basePath =
@@ -58,6 +66,29 @@ export const HomePage: React.FC = () => {
     }
     const qs = params.toString();
     navigate(qs ? `${basePath}?${qs}` : basePath);
+  };
+
+  const handleOpenSosExpress = () => {
+    if (firebaseUser) {
+      if (openPostJobModal) {
+        openPostJobModal({
+          urgency: 'urgent',
+          category: heroTrade !== 'ALL' ? heroTrade : undefined,
+          city: heroCity !== 'ALL' ? heroCity : undefined,
+        });
+      } else {
+        setIsPostJobModalOpen(true);
+      }
+      return;
+    }
+    const basePath =
+      heroTrade === 'ALL' ? ROUTE_PATHS.SERVICES : buildServiceCategoryPath(heroTrade);
+    const params = new URLSearchParams();
+    params.set('available', '1');
+    if (heroCity !== 'ALL') {
+      params.set('city', heroCity);
+    }
+    navigate(`${basePath}?${params.toString()}`);
   };
 
   const handleToggleNearMe = () => {
@@ -177,6 +208,26 @@ export const HomePage: React.FC = () => {
 
               {/* Calm Secondary Actions below Hero Search */}
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                <button
+                  type="button"
+                  data-testid="hero-sos-express-btn"
+                  onClick={handleOpenSosExpress}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] text-sm font-semibold text-amber-900 hover:text-amber-700 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Zap className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>{uiText(isAr).sosExpress.heroSosCta}</span>
+                  {sosOnlineCount > 0 && (
+                    <span className="text-xs font-medium text-slate-500 tabular-nums">
+                      ·{' '}
+                      {interpolateCopy(uiText(isAr).sosExpress.heroSosCountSuffix, {
+                        v0: sosOnlineCount,
+                      })}
+                    </span>
+                  )}
+                </button>
+                <span aria-hidden="true" className="text-slate-300 hidden sm:inline">
+                  ·
+                </span>
                 <button
                   type="button"
                   onClick={() => {
