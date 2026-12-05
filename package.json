@@ -19,8 +19,6 @@
   },
   "dependencies": {
     "@types/express": "^5.0.6",
-    "@types/google.maps": "^3.67.0",
-    "@vis.gl/react-google-maps": "^1.10.2",
     "express": "^5.3.0",
     "firebase": "^13.4.0",
     "leaflet": "^1.9.4",

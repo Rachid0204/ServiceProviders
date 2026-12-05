@@ -1,14 +1,11 @@
 import { uiText } from '../i18n/uiCopy';
-import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search,
   MapPin,
   Wrench,
   Navigation,
-  Map as MapIcon,
-  LayoutGrid,
-  Columns,
   ArrowUpDown,
   LayoutList,
   ArrowRight,
@@ -42,10 +39,6 @@ import {
   buildServiceCategoryPath,
 } from '../app/routePaths';
 import { ProviderCard } from './ProviderCard';
-
-const ProviderMap = lazy(() =>
-  import('./ProviderMap').then((m) => ({ default: m.ProviderMap }))
-);
 
 const PAGE_SIZE = 9;
 const VALID_SORT_OPTIONS: ProviderSortOption[] = [
@@ -173,13 +166,6 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
   const [currentPage, setCurrentPage] = useState<number>(() => {
     const parsed = Number(searchParams.get('page') || 1);
     return Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : 1;
-  });
-  const [viewMode, setViewMode] = useState<'grid' | 'split' | 'map'>(() => {
-    const viewParam = searchParams.get('view');
-    if (viewParam === 'grid' || viewParam === 'split' || viewParam === 'map') {
-      return viewParam;
-    }
-    return 'split';
   });
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
 
@@ -720,8 +706,8 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
               </select>
             </div>
 
-            {/* Mobile/Tablet Compact Trigger Row: Filters Drawer + Sort + Map Toggle */}
-            <div className="lg:hidden sm:col-span-2 grid grid-cols-3 gap-2">
+            {/* Mobile/Tablet Compact Trigger Row: Filters Drawer + Sort */}
+            <div className="lg:hidden sm:col-span-2 grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 data-testid="open-filters-drawer-btn"
@@ -763,21 +749,6 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
                   {userCoords && <option value="distance_asc">{t.sortDistanceAsc}</option>}
                 </select>
               </div>
-
-              <button
-                type="button"
-                onClick={() => setViewMode((prev) => (prev === 'map' ? 'split' : 'map'))}
-                className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2.5 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
-                  viewMode === 'map'
-                    ? 'bg-emerald-700 text-white border-emerald-700'
-                    : 'bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50'
-                }`}
-              >
-                <MapIcon className="w-4 h-4 shrink-0" />
-                <span className="truncate">
-                  {viewMode === 'map' ? t.viewModeSplit : t.viewModeMap}
-                </span>
-              </button>
             </div>
 
             {/* Desktop Inline Quartier & Max Price */}
@@ -911,49 +882,6 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
                   {userCoords && <option value="distance_asc">{t.sortDistanceAsc}</option>}
                 </select>
               </div>
-
-              <div
-                role="group"
-                aria-label={uxCopy.viewModeLabel}
-                className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg"
-              >
-                <button
-                  type="button"
-                  onClick={() => setViewMode('grid')}
-                  className={`inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                    viewMode === 'grid'
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                  <span>{t.viewModeGrid}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('split')}
-                  className={`inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                    viewMode === 'split'
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Columns className="w-3.5 h-3.5" />
-                  <span>{t.viewModeSplit}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('map')}
-                  className={`inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                    viewMode === 'map'
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <MapIcon className="w-3.5 h-3.5" />
-                  <span>{t.viewModeMap}</span>
-                </button>
-              </div>
             </div>
           </div>
         </div>
@@ -1028,66 +956,25 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
           </div>
         ) : (
           <div className="space-y-6">
-            <div
-              className={
-                viewMode === 'split' ? 'grid grid-cols-1 lg:grid-cols-12 gap-6 items-start' : 'block'
-              }
-            >
-              {viewMode !== 'map' && (
-                <div
-                  className={
-                    viewMode === 'split'
-                      ? 'lg:col-span-7 grid grid-cols-1 md:grid-cols-2 gap-5'
-                      : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'
-                  }
-                >
-                  {paginatedProviders.map((provider) => (
-                    <ProviderCard
-                      key={provider.id}
-                      provider={provider}
-                      lang={lang}
-                      t={t}
-                      cmiEscrowEnabled={systemSettings.cmiEscrowEnabled}
-                      isFavorite={favoriteProviderIds.includes(provider.id)}
-                      onToggleFavorite={(pid) => {
-                        void toggleFavoriteProvider(pid);
-                      }}
-                      onViewDetails={handleViewProviderDetails}
-                      onBookProvider={setBookingProvider}
-                    />
-                  ))}
-                </div>
-              )}
-
-              {viewMode !== 'grid' && (
-                <div
-                  className={
-                    viewMode === 'split'
-                      ? 'lg:col-span-5 lg:sticky lg:top-20 h-[480px] lg:h-[calc(100vh-6rem)] min-h-[460px] max-h-[680px]'
-                      : 'w-full h-[580px]'
-                  }
-                >
-                  <Suspense
-                    fallback={
-                      <div className="w-full h-full rounded-xl border border-slate-200 bg-slate-100 animate-pulse flex items-center justify-center text-xs text-slate-500">
-                        {uiText(isAr).publicUi.chargementDeLaCarte}
-                      </div>
-                    }
-                  >
-                    <ProviderMap
-                      providers={filteredProviders}
-                      lang={lang}
-                      t={t}
-                      userCoords={userCoords}
-                      onSelectProvider={handleViewProviderDetails}
-                      onBookProvider={setBookingProvider}
-                    />
-                  </Suspense>
-                </div>
-              )}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {paginatedProviders.map((provider) => (
+                <ProviderCard
+                  key={provider.id}
+                  provider={provider}
+                  lang={lang}
+                  t={t}
+                  cmiEscrowEnabled={systemSettings.cmiEscrowEnabled}
+                  isFavorite={favoriteProviderIds.includes(provider.id)}
+                  onToggleFavorite={(pid) => {
+                    void toggleFavoriteProvider(pid);
+                  }}
+                  onViewDetails={handleViewProviderDetails}
+                  onBookProvider={setBookingProvider}
+                />
+              ))}
             </div>
 
-            {viewMode !== 'map' && totalPages > 1 && (
+            {totalPages > 1 && (
               <nav
                 aria-label="Pagination"
                 className="flex items-center justify-center gap-3 pt-2"
@@ -1285,55 +1172,6 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
                 <Navigation className="w-4 h-4 shrink-0" />
                 <span>{isLocating ? t.nearMeLocating : t.nearMeToggle}</span>
               </button>
-
-              {/* View Mode */}
-              <div className="space-y-1.5">
-                <span className="block text-xs font-semibold text-slate-700">
-                  {uxCopy.viewModeLabel}
-                </span>
-                <div
-                  role="group"
-                  aria-label={uxCopy.viewModeLabel}
-                  className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('grid')}
-                    className={`flex flex-col items-center justify-center gap-1 min-h-[48px] px-1.5 py-2 text-[11px] leading-tight text-center font-medium rounded-md transition-colors cursor-pointer ${
-                      viewMode === 'grid'
-                        ? 'bg-white text-slate-900 shadow-2xs font-semibold'
-                        : 'text-slate-600'
-                    }`}
-                  >
-                    <LayoutGrid className="w-4 h-4 shrink-0" />
-                    <span>{t.viewModeGrid}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('split')}
-                    className={`flex flex-col items-center justify-center gap-1 min-h-[48px] px-1.5 py-2 text-[11px] leading-tight text-center font-medium rounded-md transition-colors cursor-pointer ${
-                      viewMode === 'split'
-                        ? 'bg-white text-slate-900 shadow-2xs font-semibold'
-                        : 'text-slate-600'
-                    }`}
-                  >
-                    <Columns className="w-4 h-4 shrink-0" />
-                    <span>{t.viewModeSplit}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('map')}
-                    className={`flex flex-col items-center justify-center gap-1 min-h-[48px] px-1.5 py-2 text-[11px] leading-tight text-center font-medium rounded-md transition-colors cursor-pointer ${
-                      viewMode === 'map'
-                        ? 'bg-white text-slate-900 shadow-2xs font-semibold'
-                        : 'text-slate-600'
-                    }`}
-                  >
-                    <MapIcon className="w-4 h-4 shrink-0" />
-                    <span>{t.viewModeMap}</span>
-                  </button>
-                </div>
-              </div>
             </div>
 
             <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center gap-2.5">
