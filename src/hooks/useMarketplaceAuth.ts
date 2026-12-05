@@ -2,11 +2,13 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { doc, getDoc, updateDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
 import {
+  app,
   auth,
   db,
   signInWithGoogle,
   resolvePendingAuthRedirect,
   reloadCurrentUser,
+  reauthenticateCurrentUser,
   deleteCurrentAuthUser,
   signOutUser,
   handleFirestoreError,
@@ -17,6 +19,7 @@ import {
   CITY_COORDINATES,
   DEFAULT_CATEGORY_IMAGE,
   isSafeImageUrl,
+  maskMoroccanPhone,
   type LanguageCode,
   type MoroccanCity,
   type ServiceCategory,
@@ -113,6 +116,8 @@ export function useMarketplaceAuth(onLanguageSync: (lang: LanguageCode) => void)
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [authRedirectError, setAuthRedirectError] = useState<unknown | null>(null);
   const authSeqRef = useRef<number>(0);
+  const onLanguageSyncRef = useRef(onLanguageSync);
+  onLanguageSyncRef.current = onLanguageSync;
   const [userProfile, setUserProfile] = useState<UserProfileRecord | null>(null);
   const [profileLoaded, setProfileLoaded] = useState<boolean>(false);
   const [verifiedOverride, setVerifiedOverride] = useState<boolean>(false);
@@ -181,7 +186,7 @@ export function useMarketplaceAuth(onLanguageSync: (lang: LanguageCode) => void)
             // ignore quota errors
           }
           if (data.languagePref === 'ar' || data.languagePref === 'fr') {
-            onLanguageSync(data.languagePref);
+            onLanguageSyncRef.current(data.languagePref);
           }
         } else {
           // New Firebase account without a Firestore profile yet: clear any stale cached user
@@ -201,7 +206,7 @@ export function useMarketplaceAuth(onLanguageSync: (lang: LanguageCode) => void)
       active = false;
       unsubscribe();
     };
-  }, [onLanguageSync]);
+  }, []);
 
   /**
    * Reloads Firebase Auth user & refreshes ID token so email verification is detected reactively
@@ -268,10 +273,12 @@ export function useMarketplaceAuth(onLanguageSync: (lang: LanguageCode) => void)
     const userPath = `users/${firebaseUser.uid}`;
     const userRef = doc(db, 'users', firebaseUser.uid);
     const providerRef = doc(db, 'providers', firebaseUser.uid);
+    const providerPrivateRef = doc(db, 'providers', firebaseUser.uid, 'private', 'profile');
     try {
-      const [existingSnap, providerSnap] = await Promise.all([
+      const [existingSnap, providerSnap, existingPrivateSnap] = await Promise.all([
         getDoc(userRef),
         getDoc(providerRef),
+        getDoc(providerPrivateRef).catch(() => null),
       ]);
       const existingData = existingSnap.exists() ? existingSnap.data() : null;
       if (existingData?.accountStatus === 'suspended') {
@@ -375,7 +382,7 @@ export function useMarketplaceAuth(onLanguageSync: (lang: LanguageCode) => void)
           verifiedBadge: existingProvider
             ? Boolean(existingProvider.verifiedBadge)
             : verifiedBadgeVal,
-          phone: profileInput.phone,
+          phoneMasked: maskMoroccanPhone(profileInput.phone),
           location: {
             lat:
               existingProvider?.location?.city === profileInput.city &&
@@ -407,6 +414,18 @@ export function useMarketplaceAuth(onLanguageSync: (lang: LanguageCode) => void)
         );
 
         batch.set(providerRef, providerPayload, { merge: false });
+        if (existingPrivateSnap && existingPrivateSnap.exists()) {
+          batch.update(providerPrivateRef, {
+            phone: profileInput.phone,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          batch.set(providerPrivateRef, {
+            uid: firebaseUser.uid,
+            phone: profileInput.phone,
+            updatedAt: serverTimestamp(),
+          });
+        }
       } else if (existingProvider && existingProvider.isAvailableNow) {
         // User switched role back to 'client': atomically mark public provider listing unavailable
         batch.update(providerRef, {
@@ -447,12 +466,14 @@ export function useMarketplaceAuth(onLanguageSync: (lang: LanguageCode) => void)
     const uid = firebaseUser.uid;
     const userRef = doc(db, 'users', uid);
     const providerRef = doc(db, 'providers', uid);
+    const providerPrivateRef = doc(db, 'providers', uid, 'private', 'profile');
     const userPath = `providers/${uid}`;
 
     try {
-      const [existingUserSnap, existingProviderSnap] = await Promise.all([
+      const [existingUserSnap, existingProviderSnap, existingPrivateSnap] = await Promise.all([
         getDoc(userRef),
         getDoc(providerRef),
+        getDoc(providerPrivateRef).catch(() => null),
       ]);
       const existingUser = existingUserSnap.exists() ? existingUserSnap.data() : null;
       const existingProvider = existingProviderSnap.exists() ? existingProviderSnap.data() : null;
@@ -560,7 +581,7 @@ export function useMarketplaceAuth(onLanguageSync: (lang: LanguageCode) => void)
         reviewCount: existingProvider ? Math.round(Number(existingProvider.reviewCount ?? 0)) : 0,
         isAvailableNow: Boolean(input.isAvailableNow),
         verifiedBadge: verifiedBadgeVal,
-        phone: input.phone,
+        phoneMasked: maskMoroccanPhone(input.phone),
         whatsappAlertsOptIn: Boolean(
           input.whatsappAlertsOptIn ?? existingProvider?.whatsappAlertsOptIn ?? true
         ),
@@ -632,6 +653,18 @@ export function useMarketplaceAuth(onLanguageSync: (lang: LanguageCode) => void)
       const batch = writeBatch(db);
       batch.set(userRef, userDocPayload, { merge: false });
       batch.set(providerRef, providerPayload, { merge: false });
+      if (existingPrivateSnap && existingPrivateSnap.exists()) {
+        batch.update(providerPrivateRef, {
+          phone: input.phone,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(providerPrivateRef, {
+          uid,
+          phone: input.phone,
+          updatedAt: serverTimestamp(),
+        });
+      }
       await batch.commit();
 
       setUserProfile(userRecord);
@@ -731,21 +764,128 @@ export function useMarketplaceAuth(onLanguageSync: (lang: LanguageCode) => void)
     }
   };
 
-  const handleDeleteAccount = async () => {
+  const handleDeleteAccount = async (password?: string) => {
     if (!firebaseUser) return;
-    const providerRef = doc(db, 'providers', firebaseUser.uid);
+    const uid = firebaseUser.uid;
+    const trimmedPassword = typeof password === 'string' ? password : '';
+
+    // If caller supplied a password for re-authentication, refresh credentials first so auth_time is recent
+    if (trimmedPassword) {
+      await reauthenticateCurrentUser(trimmedPassword);
+    }
+
+    // Collect any Storage KYC/document URLs prior to Firestore document deletion (best-effort Law 09-08 cleanup)
+    const storageUrlsToDelete: string[] = [];
     try {
-      const providerSnap = await getDoc(providerRef);
-      if (providerSnap.exists() && providerSnap.data()?.isAvailableNow) {
-        await updateDoc(providerRef, {
-          isAvailableNow: false,
-          updatedAt: serverTimestamp(),
-        });
+      const kycSnap = await getDoc(doc(db, 'providerDocuments', uid));
+      if (kycSnap.exists()) {
+        const kycData = kycSnap.data();
+        for (const field of ['cinRectoUrl', 'cinVersoUrl', 'selfieUrl', 'diplomaUrl']) {
+          const val = kycData?.[field];
+          if (typeof val === 'string' && val.startsWith('https://')) {
+            storageUrlsToDelete.push(val);
+          }
+        }
       }
     } catch {
-      // Proceed with account deletion even if provider doc is absent or already inactive
+      // Non-blocking if providerDocuments does not exist
     }
-    await deleteCurrentAuthUser();
+
+    const invokeServerDelete = async (forceRefresh = true): Promise<Response | null> => {
+      if (typeof fetch !== 'function' || typeof firebaseUser.getIdToken !== 'function') {
+        return null;
+      }
+      const idToken = await firebaseUser.getIdToken(forceRefresh);
+      if (!idToken) return null;
+      return fetch('/api/account/delete', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+      });
+    };
+
+    let serverHandled = false;
+    let authAlreadyDeleted = false;
+
+    try {
+      let res = await invokeServerDelete(true);
+      if (res && res.status === 401) {
+        const errBody = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+        if (errBody.code === 'auth/requires-recent-login') {
+          const hasGoogleProvider = firebaseUser.providerData.some(
+            (p) => p.providerId === 'google.com'
+          );
+          if (!trimmedPassword && hasGoogleProvider) {
+            await reauthenticateCurrentUser();
+            res = await invokeServerDelete(true);
+          } else {
+            const reauthErr = new Error(errBody.error || 'auth/requires-recent-login') as Error & {
+              code?: string;
+            };
+            reauthErr.code = 'auth/requires-recent-login';
+            throw reauthErr;
+          }
+        }
+      }
+
+      if (res && res.ok) {
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          authDeleted?: boolean;
+        };
+        serverHandled = Boolean(data.ok);
+        authAlreadyDeleted = Boolean(data.authDeleted);
+      } else if (res && res.status >= 400 && res.status !== 404) {
+        const errBody = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+        const apiErr = new Error(errBody.error || 'Account deletion failed') as Error & {
+          code?: string;
+        };
+        if (errBody.code) apiErr.code = errBody.code;
+        throw apiErr;
+      }
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+      if (code === 'auth/requires-recent-login' || code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+        throw err;
+      }
+      // Network/offline fallback handled below
+    }
+
+    // Best-effort Storage KYC object cleanup while session or token is still valid (or before fallback delete)
+    if (storageUrlsToDelete.length > 0) {
+      const { getStorage, ref: storageRef, deleteObject } = await import('firebase/storage');
+      const storageInstance = getStorage(app);
+      for (const url of storageUrlsToDelete) {
+        try {
+          await deleteObject(storageRef(storageInstance, url));
+        } catch {
+          // Ignore already-deleted or permission-expired storage objects
+        }
+      }
+    }
+
+    if (!serverHandled) {
+      const providerRef = doc(db, 'providers', uid);
+      try {
+        const providerSnap = await getDoc(providerRef);
+        if (providerSnap.exists() && providerSnap.data()?.isAvailableNow) {
+          await updateDoc(providerRef, {
+            isAvailableNow: false,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch {
+        // Proceed with Auth account deletion
+      }
+    }
+
+    if (!authAlreadyDeleted) {
+      await deleteCurrentAuthUser(trimmedPassword || undefined);
+    }
+
     setUserProfile(null);
     setVerifiedOverride(false);
     setSignupRoleIntent(null);

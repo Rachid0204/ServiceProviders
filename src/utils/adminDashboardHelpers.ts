@@ -101,15 +101,26 @@ export function normalizeAdminRole(value: unknown): AdminRole | null {
   return null;
 }
 
-export function canAccessAdminModule(role: AdminRole, moduleId: AdminModuleId): boolean {
+export function canAccessAdminModule(
+  role: AdminRole | null | undefined,
+  moduleId: AdminModuleId
+): boolean {
+  if (!role) return false;
   return MODULE_ACCESS_BY_ROLE[role].includes(moduleId);
 }
 
-export function canPerformAdminAction(role: AdminRole, action: AdminPermissionAction): boolean {
+export function canPerformAdminAction(
+  role: AdminRole | null | undefined,
+  action: AdminPermissionAction
+): boolean {
+  if (!role) return false;
   return ACTION_ACCESS_BY_ROLE[role].includes(action);
 }
 
-export function getAllowedAdminModules(role: AdminRole): readonly AdminModuleId[] {
+export function getAllowedAdminModules(
+  role: AdminRole | null | undefined
+): readonly AdminModuleId[] {
+  if (!role) return [];
   return MODULE_ACCESS_BY_ROLE[role];
 }
 
@@ -397,8 +408,9 @@ export function runAdminGlobalQuickSearch(params: {
   walletsByUid: Map<string, ProviderWallet>;
   leads: LeadRecord[];
   topups: TopupRequest[];
-  role: AdminRole;
+  role: AdminRole | null;
 }): AdminQuickSearchResult[] {
+  if (!params.role) return [];
   const q = params.query.trim().toLowerCase();
   if (q.length < 2) return [];
   const results: AdminQuickSearchResult[] = [];

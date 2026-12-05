@@ -1,38 +1,45 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ClientDashboard } from '../../components/dashboards/ClientDashboard';
-import { useMarketplace } from '../../app/providers/MarketplaceContext';
+import {
+  useAuthSession,
+  useBookingsDomain,
+  useJobsDomain,
+  useLocale,
+  useModalsState,
+  useProvidersDomain,
+} from '../../app/providers/MarketplaceContext';
 import { ROUTE_PATHS, buildMessageThreadPath } from '../../app/routePaths';
 
 export const CustomerDashboardPage: React.FC = () => {
   const navigate = useNavigate();
+  const { lang, t } = useLocale();
+  const { firebaseUser, userProfile, handleSaveProfile } = useAuthSession();
+  const { systemSettings, allProviders } = useProvidersDomain();
   const {
-    lang,
-    t,
-    firebaseUser,
-    userProfile,
-    systemSettings,
-    allProviders,
     bookingActionError,
     clearBookingActionError,
     bookings,
+    clientConfirmAndReleaseEscrow,
+    updateBookingStatus,
+  } = useBookingsDomain();
+  const {
     myClientJobPosts,
     jobActionError,
     clearJobActionError,
-    setIsPostJobModalOpen,
     cancelJobPost,
     rejectJobProposal,
     acceptProposalAndCreateBooking,
-    handleSaveProfile,
+  } = useJobsDomain();
+  const {
+    setIsPostJobModalOpen,
     setAuthModalIntent,
     setDetailBooking,
     setReschedulingBooking,
     setCancellingBooking,
-    clientConfirmAndReleaseEscrow,
-    updateBookingStatus,
     setReviewingBooking,
     openBookingModal,
-  } = useMarketplace();
+  } = useModalsState();
 
   return (
     <ClientDashboard

@@ -18,6 +18,8 @@ import type {
 import type { LanguageCode, VettedProvider } from '../../utils/marketplace';
 import { generateArtisanRefCode } from '../../config/pricing';
 import { formatWalletLedgerCsv, parseIsoMs } from '../../utils/adminDashboardHelpers';
+import { adminText } from '../../i18n/adminCopy';
+import { interpolateCopy } from '../../i18n/uiCopy';
 
 interface FinanceCreditsModuleProps {
   lang: LanguageCode;
@@ -34,23 +36,10 @@ interface FinanceCreditsModuleProps {
 
 type FinanceSubTab = 'pending_topups' | 'ledger' | 'manual_adjust';
 
-const PACK_LABELS: Record<string, string> = {
-  depart: 'Départ 100 DH',
-  artisan: 'Artisan 250 DH',
-  equipe: 'Équipe 500 DH',
-};
-
-const METHOD_LABELS: Record<string, string> = {
-  virement: 'Virement',
-  cashplus: 'CashPlus',
-  wafacash: 'Wafacash',
-};
-
 export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
   lang,
   topups,
   ledger,
-  wallets,
   walletsByUid,
   providers,
   isBusy,
@@ -58,11 +47,23 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
   onRejectTopup,
   onAdjustWallet,
 }) => {
-  const isAr = lang === 'ar';
+  const copy = adminText(lang).finance;
   const [subTab, setSubTab] = useState<FinanceSubTab>('pending_topups');
   const [receiptPreview, setReceiptPreview] = useState<TopupRequest | null>(null);
   const [rejectingReq, setRejectingReq] = useState<TopupRequest | null>(null);
-  const [rejectReason, setRejectReason] = useState<string>('Reçu bancaire non trouvé ou montant inexact');
+  const [rejectReason, setRejectReason] = useState<string>(copy.defaultRejectReason);
+
+  const packLabels: Record<string, string> = {
+    depart: copy.packDepart,
+    artisan: copy.packArtisan,
+    equipe: copy.packEquipe,
+  };
+
+  const methodLabels: Record<string, string> = {
+    virement: copy.methodVirement,
+    cashplus: copy.methodCashplus,
+    wafacash: copy.methodWafacash,
+  };
 
   // Ledger Filters
   const [ledgerTypeFilter, setLedgerTypeFilter] = useState<string>('all');
@@ -179,16 +180,16 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
     e.preventDefault();
     setAdjustError(null);
     if (!selectedAdjustTarget) {
-      setAdjustError('Sélectionnez un Maâlem.');
+      setAdjustError(copy.adjustErrSelect);
       return;
     }
     const delta = Math.round(Number(adjustDelta));
     if (!Number.isFinite(delta) || delta === 0 || Math.abs(delta) > 1000) {
-      setAdjustError('Le montant doit être un entier non nul entre -1000 et +1000.');
+      setAdjustError(copy.adjustErrDelta);
       return;
     }
     if (adjustReason.trim().length < 4) {
-      setAdjustError('Une justification détaillée (min 4 caractères) est obligatoire pour l’audit.');
+      setAdjustError(copy.adjustErrReason);
       return;
     }
     try {
@@ -196,7 +197,7 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
       setAdjustReason('');
       setAdjustDelta('5');
     } catch (err) {
-      setAdjustError(err instanceof Error ? err.message : 'Échec de l’ajustement.');
+      setAdjustError(err instanceof Error ? err.message : copy.adjustErrGeneric);
     }
   };
 
@@ -205,20 +206,16 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
       {/* Header & Sub-Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            {isAr ? 'المالية وأرصدة المعلمين' : 'Finances & Crédits Maâlem'}
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Validation des recharges Virement / CashPlus / Wafacash, grand livre immuable et ajustements.
-          </p>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">{copy.title}</h1>
+          <p className="text-xs text-slate-500 mt-0.5">{copy.subtitle}</p>
         </div>
 
         <div className="inline-flex items-center bg-white border border-slate-200 rounded-lg p-0.5 self-start sm:self-auto">
           {(
             [
-              { id: 'pending_topups', label: `Recharges (${pendingCount})` },
-              { id: 'ledger', label: `Grand Livre (${ledger.length})` },
-              { id: 'manual_adjust', label: 'Ajustement Manuel' },
+              { id: 'pending_topups', label: interpolateCopy(copy.tabTopups, { v0: pendingCount }) },
+              { id: 'ledger', label: interpolateCopy(copy.tabLedger, { v0: ledger.length }) },
+              { id: 'manual_adjust', label: copy.tabAdjust },
             ] as const
           ).map((tab) => (
             <button
@@ -244,19 +241,19 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
             <table className="w-full text-xs">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-500">
-                  <th className="px-4 py-3 text-start font-semibold">Maâlem & Code</th>
-                  <th className="px-4 py-3 text-start font-semibold">Pack & Crédits</th>
-                  <th className="px-4 py-3 text-start font-semibold">Canal</th>
-                  <th className="px-4 py-3 text-start font-semibold">Date / Délai</th>
-                  <th className="px-4 py-3 text-start font-semibold">Reçu</th>
-                  <th className="px-4 py-3 text-end font-semibold">Action</th>
+                  <th className="px-4 py-3 text-start font-semibold">{copy.colMaalemCode}</th>
+                  <th className="px-4 py-3 text-start font-semibold">{copy.colPackCredits}</th>
+                  <th className="px-4 py-3 text-start font-semibold">{copy.colChannel}</th>
+                  <th className="px-4 py-3 text-start font-semibold">{copy.colDateDelay}</th>
+                  <th className="px-4 py-3 text-start font-semibold">{copy.colReceipt}</th>
+                  <th className="px-4 py-3 text-end font-semibold">{copy.colAction}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {topups.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
-                      Aucune demande de recharge enregistrée.
+                      {copy.emptyTopups}
                     </td>
                   </tr>
                 ) : (
@@ -279,14 +276,14 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
                         </td>
                         <td className="px-4 py-3 tabular-nums">
                           <div className="font-semibold text-slate-900">
-                            {PACK_LABELS[req.packId] || `${req.amountMAD} DH`}
+                            {packLabels[req.packId] || `${req.amountMAD} DH`}
                           </div>
                           <div className="text-emerald-700 font-medium">
-                            +{req.creditsToGrant} crédits
+                            {interpolateCopy(copy.creditsGrantLabel, { v0: req.creditsToGrant })}
                           </div>
                         </td>
                         <td className="px-4 py-3 text-slate-700 font-medium">
-                          {METHOD_LABELS[req.method] || req.method}
+                          {methodLabels[req.method] || req.method}
                         </td>
                         <td className="px-4 py-3 tabular-nums">
                           <div className="text-slate-700">
@@ -298,7 +295,7 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
                                 slaBreach ? 'text-rose-700 font-semibold' : 'text-slate-500'
                               }`}
                             >
-                              {ageMin} min {slaBreach ? '(> 15 min SLA)' : ''}
+                              {ageMin} {copy.minUnit} {slaBreach ? copy.slaBreachTag : ''}
                             </div>
                           )}
                         </td>
@@ -310,10 +307,10 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
                               className="inline-flex items-center gap-1 text-emerald-700 hover:underline font-medium cursor-pointer"
                             >
                               <Eye className="w-3.5 h-3.5" />
-                              <span>Voir reçu</span>
+                              <span>{copy.viewReceipt}</span>
                             </button>
                           ) : (
-                            <span className="text-slate-400">WhatsApp</span>
+                            <span className="text-slate-400">{copy.whatsappFallback}</span>
                           )}
                         </td>
                         <td className="px-4 py-3 text-end">
@@ -327,19 +324,19 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>+ Créditer le compte</span>
+                                <span>{copy.creditAccountBtn}</span>
                               </button>
                               <button
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => {
                                   setRejectingReq(req);
-                                  setRejectReason('Reçu bancaire non trouvé ou montant inexact');
+                                  setRejectReason(copy.defaultRejectReason);
                                 }}
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold border border-rose-200 text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer disabled:opacity-50"
                               >
                                 <XCircle className="w-3.5 h-3.5" />
-                                <span>Rejeter</span>
+                                <span>{copy.rejectBtn}</span>
                               </button>
                             </div>
                           ) : (
@@ -348,7 +345,7 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
                                 req.status === 'approved' ? 'text-emerald-700' : 'text-rose-700'
                               }`}
                             >
-                              {req.status === 'approved' ? 'Crédité' : 'Rejeté'}
+                              {req.status === 'approved' ? copy.statusCredited : copy.statusRejected}
                             </span>
                           )}
                         </td>
@@ -372,7 +369,7 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
                 type="text"
                 value={ledgerSearch}
                 onChange={(e) => setLedgerSearch(e.target.value)}
-                placeholder="Rechercher MK-XXXX, Maâlem, référence..."
+                placeholder={copy.ledgerSearchPlaceholder}
                 className="w-full ps-8 pe-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-500"
               />
             </div>
@@ -382,26 +379,26 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
               onChange={(e) => setLedgerTypeFilter(e.target.value)}
               className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-700"
             >
-              <option value="all">Tous les types</option>
-              <option value="welcome_bonus">Bonus Bienvenue</option>
-              <option value="topup_all">Toutes les Recharges</option>
-              <option value="lead_unlock">Déblocage Lead</option>
-              <option value="refund">Remboursement</option>
-              <option value="admin_adjustment">Ajustement Admin</option>
+              <option value="all">{copy.ledgerTypeAll}</option>
+              <option value="welcome_bonus">{copy.ledgerTypeWelcome}</option>
+              <option value="topup_all">{copy.ledgerTypeTopupAll}</option>
+              <option value="lead_unlock">{copy.ledgerTypeUnlock}</option>
+              <option value="refund">{copy.ledgerTypeRefund}</option>
+              <option value="admin_adjustment">{copy.ledgerTypeAdmin}</option>
             </select>
 
             <input
               type="date"
               value={ledgerDateFrom}
               onChange={(e) => setLedgerDateFrom(e.target.value)}
-              aria-label="Date début"
+              aria-label={copy.dateFromAria}
               className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-700"
             />
             <input
               type="date"
               value={ledgerDateTo}
               onChange={(e) => setLedgerDateTo(e.target.value)}
-              aria-label="Date fin"
+              aria-label={copy.dateToAria}
               className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-700"
             />
 
@@ -412,7 +409,7 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer"
             >
               <Download className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Export CSV</span>
+              <span>{copy.exportCsv}</span>
             </button>
           </div>
 
@@ -421,18 +418,18 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
               <table className="w-full text-xs">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-500">
-                    <th className="px-4 py-2.5 text-start font-semibold">Date</th>
-                    <th className="px-4 py-2.5 text-start font-semibold">Maâlem</th>
-                    <th className="px-4 py-2.5 text-start font-semibold">Type</th>
-                    <th className="px-4 py-2.5 text-end font-semibold">Crédits</th>
-                    <th className="px-4 py-2.5 text-start font-semibold">Note / Référence</th>
+                    <th className="px-4 py-2.5 text-start font-semibold">{copy.colDate}</th>
+                    <th className="px-4 py-2.5 text-start font-semibold">{copy.colMaalem}</th>
+                    <th className="px-4 py-2.5 text-start font-semibold">{copy.colType}</th>
+                    <th className="px-4 py-2.5 text-end font-semibold">{copy.colCredits}</th>
+                    <th className="px-4 py-2.5 text-start font-semibold">{copy.colNoteRef}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredLedger.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
-                        Aucune écriture dans le grand livre pour ces filtres.
+                        {copy.emptyLedger}
                       </td>
                     </tr>
                   ) : (
@@ -474,23 +471,21 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
       {subTab === 'manual_adjust' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-4 space-y-3">
-            <h2 className="text-sm font-semibold text-slate-900">
-              1. Rechercher un Maâlem (`MK-XXXX` ou `+212`)
-            </h2>
+            <h2 className="text-sm font-semibold text-slate-900">{copy.adjustStep1}</h2>
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={adjustQuery}
                 onChange={(e) => setAdjustQuery(e.target.value)}
-                placeholder="Ex : MK-4821, +2126..., ou nom du Maâlem"
+                placeholder={copy.adjustSearchPlaceholder}
                 className="w-full ps-8 pe-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-500"
               />
             </div>
 
             <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
               {matchingProvidersForAdjust.length === 0 ? (
-                <div className="p-4 text-center text-xs text-slate-500">Aucun Maâlem trouvé.</div>
+                <div className="p-4 text-center text-xs text-slate-500">{copy.noProviderFound}</div>
               ) : (
                 matchingProvidersForAdjust.map(({ provider, wallet, refCode }) => {
                   const active = selectedAdjustUid === provider.uid;
@@ -504,13 +499,15 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
                       }`}
                     >
                       <div>
-                        <div className="font-semibold text-slate-900">{provider.fullNameFr}</div>
+                        <div className="font-semibold text-slate-900">
+                          {lang === 'ar' ? provider.fullNameAr : provider.fullNameFr}
+                        </div>
                         <div className="text-xs text-slate-500">
                           {refCode} · {provider.phone || '—'} · {provider.location.city}
                         </div>
                       </div>
                       <span className="font-bold text-slate-900 tabular-nums">
-                        {wallet?.balance ?? 0} cr
+                        {wallet?.balance ?? 0} {copy.crUnit}
                       </span>
                     </button>
                   );
@@ -524,9 +521,7 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
             className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-4 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">
-                2. Crédit promotionnel ou correction manuelle
-              </h2>
+              <h2 className="text-sm font-semibold text-slate-900">{copy.adjustStep2}</h2>
               <Coins className="w-4 h-4 text-emerald-600" />
             </div>
 
@@ -537,21 +532,21 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
                   <div className="text-slate-500 font-mono">{selectedAdjustTarget.refCode}</div>
                 </div>
                 <div className="text-end tabular-nums">
-                  <div className="text-slate-500">Solde actuel</div>
+                  <div className="text-slate-500">{copy.currentBalance}</div>
                   <div className="text-base font-bold text-emerald-700">
-                    {selectedAdjustTarget.balance} cr
+                    {selectedAdjustTarget.balance} {copy.crUnit}
                   </div>
                 </div>
               </div>
             ) : (
               <div className="p-3 rounded-lg bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-500">
-                Sélectionnez un Maâlem dans la liste de gauche.
+                {copy.selectProviderPrompt}
               </div>
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="block text-xs font-medium text-slate-700">
-                Variation de crédits (+/-)
+                {copy.deltaLabel}
                 <input
                   type="number"
                   value={adjustDelta}
@@ -575,12 +570,12 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
             </div>
 
             <label className="block text-xs font-medium text-slate-700">
-              Motif obligatoire (journal d’audit)
+              {copy.reasonLabel}
               <textarea
                 rows={3}
                 value={adjustReason}
                 onChange={(e) => setAdjustReason(e.target.value)}
-                placeholder="Ex : Geste commercial suite à double appel client / Correction erreur de recharge..."
+                placeholder={copy.reasonPlaceholder}
                 className="mt-1 w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
                 required
               />
@@ -599,7 +594,7 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
               className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50"
             >
               <PlusCircle className="w-4 h-4" />
-              <span>Exécuter l’ajustement atomique</span>
+              <span>{copy.submitAdjustBtn}</span>
             </button>
           </form>
         </div>
@@ -617,8 +612,11 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
           >
             <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
               <div className="text-xs font-semibold text-slate-900">
-                Reçu {receiptPreview.artisanRefCode} — {receiptPreview.amountMAD} DH (+
-                {receiptPreview.creditsToGrant} cr)
+                {interpolateCopy(copy.receiptModalTitle, {
+                  v0: receiptPreview.artisanRefCode,
+                  v1: receiptPreview.amountMAD,
+                  v2: receiptPreview.creditsToGrant,
+                })}
               </div>
               <button
                 type="button"
@@ -632,11 +630,11 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
               {receiptPreview.receiptUrl ? (
                 <img
                   src={receiptPreview.receiptUrl}
-                  alt="Reçu de paiement"
+                  alt={copy.receiptAlt}
                   className="max-h-[60vh] object-contain rounded"
                 />
               ) : (
-                <p className="text-xs text-slate-300">Aucun fichier reçu attaché.</p>
+                <p className="text-xs text-slate-300">{copy.noReceiptFile}</p>
               )}
             </div>
           </div>
@@ -654,7 +652,10 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
             className="bg-white rounded-xl max-w-md w-full p-5 space-y-3 border border-slate-200"
           >
             <h3 className="text-sm font-bold text-slate-900">
-              Rejeter la recharge {rejectingReq.artisanRefCode} ({rejectingReq.amountMAD} DH)
+              {interpolateCopy(copy.rejectModalTitle, {
+                v0: rejectingReq.artisanRefCode,
+                v1: rejectingReq.amountMAD,
+              })}
             </h3>
             <textarea
               rows={3}
@@ -668,7 +669,7 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
                 onClick={() => setRejectingReq(null)}
                 className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
               >
-                Annuler
+                {copy.cancel}
               </button>
               <button
                 type="button"
@@ -679,7 +680,7 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
                 }}
                 className="px-3 py-1.5 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-lg cursor-pointer"
               >
-                Confirmer le rejet
+                {copy.confirmReject}
               </button>
             </div>
           </div>

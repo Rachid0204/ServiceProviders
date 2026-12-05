@@ -1,5 +1,12 @@
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { storage } from '../firebase';
+import { app } from '../firebase';
+
+async function loadStorageModule() {
+  const mod = await import('firebase/storage');
+  return {
+    ...mod,
+    storage: mod.getStorage(app),
+  };
+}
 
 export const MAX_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB (matches storage.rules)
 
@@ -73,6 +80,7 @@ export async function uploadMarketplacePhoto(params: {
       ? `topupReceipts/${params.userId}/${safeName}`
       : `${params.scope}/${params.entityId}/${params.userId}/${safeName}`;
 
+  const { storage, ref, uploadBytes, getDownloadURL } = await loadStorageModule();
   const fileRef = ref(storage, storagePath);
   const snapshot = await uploadBytes(fileRef, params.file, {
     contentType: params.file.type,
@@ -157,6 +165,7 @@ export async function uploadPrivateKycDocument(params: {
 
   const safeName = `${Date.now()}_${sanitizeFileName(params.file.name)}`;
   const storagePath = `providerDocuments/${params.userId}/${params.docType}/${safeName}`;
+  const { storage, ref, uploadBytes, getDownloadURL } = await loadStorageModule();
   const fileRef = ref(storage, storagePath);
   const snapshot = await uploadBytes(fileRef, params.file, {
     contentType: params.file.type,

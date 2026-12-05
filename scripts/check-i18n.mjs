@@ -43,9 +43,11 @@ if (missingInAr.length > 0 || missingInFr.length > 0) {
   process.exit(1);
 }
 
-// 2. Validate src/i18n/uiCopy.ts recursive namespace parity & non-empty values
-const uiCopyPath = path.resolve(ROOT, 'src/i18n/uiCopy.ts');
-const uiCopySrc = fs.readFileSync(uiCopyPath, 'utf8');
+// 2. Validate split src/i18n/uiCopy.fr.ts & src/i18n/uiCopy.ar.ts recursive namespace parity & non-empty values
+const uiCopyFrPath = path.resolve(ROOT, 'src/i18n/uiCopy.fr.ts');
+const uiCopyArPath = path.resolve(ROOT, 'src/i18n/uiCopy.ar.ts');
+const uiCopyFrSrc = fs.readFileSync(uiCopyFrPath, 'utf8');
+const uiCopyArSrc = fs.readFileSync(uiCopyArPath, 'utf8');
 
 function extractNamespaceMap(block) {
   const nsMap = {};
@@ -73,23 +75,25 @@ function extractNamespaceMap(block) {
   return nsMap;
 }
 
-const uiFrStart = uiCopySrc.indexOf('export const UI_COPY_FR = {');
-const uiFrEnd = uiCopySrc.indexOf('} as const;');
-const uiArStart = uiCopySrc.indexOf('export const UI_COPY_AR: UiCopyDictionary = {');
-const uiArEnd = uiCopySrc.indexOf('export function uiText');
+const uiFrStart = uiCopyFrSrc.indexOf('export const UI_COPY_FR = {');
+const uiFrEnd = uiCopyFrSrc.indexOf('} as const;');
+const uiArStart = uiCopyArSrc.indexOf('export const UI_COPY_AR: UiCopyDictionary = {');
 
-if (uiFrStart === -1 || uiFrEnd === -1 || uiArStart === -1 || uiArEnd === -1) {
-  console.error('ERROR: Could not locate UI_COPY_FR / UI_COPY_AR blocks in src/i18n/uiCopy.ts');
+if (uiFrStart === -1 || uiFrEnd === -1 || uiArStart === -1) {
+  console.error('ERROR: Could not locate UI_COPY_FR / UI_COPY_AR blocks in uiCopy.fr.ts / uiCopy.ar.ts');
   process.exit(1);
 }
 
-const uiFrMap = extractNamespaceMap(uiCopySrc.slice(uiFrStart, uiFrEnd));
-const uiArMap = extractNamespaceMap(uiCopySrc.slice(uiArStart, uiArEnd));
+const uiFrMap = extractNamespaceMap(uiCopyFrSrc.slice(uiFrStart, uiFrEnd));
+const uiArMap = extractNamespaceMap(uiCopyArSrc.slice(uiArStart));
 const uiFrNamespaces = Object.keys(uiFrMap).sort();
 const uiArNamespaces = Object.keys(uiArMap).sort();
 
 if (JSON.stringify(uiFrNamespaces) !== JSON.stringify(uiArNamespaces)) {
-  console.error('i18n namespace mismatch in uiCopy.ts:', { uiFrNamespaces, uiArNamespaces });
+  console.error('i18n namespace mismatch between uiCopy.fr.ts and uiCopy.ar.ts:', {
+    uiFrNamespaces,
+    uiArNamespaces,
+  });
   process.exit(1);
 }
 
@@ -98,7 +102,7 @@ for (const ns of uiFrNamespaces) {
   const fKeys = Object.keys(uiFrMap[ns]).sort();
   const aKeys = Object.keys(uiArMap[ns]).sort();
   if (JSON.stringify(fKeys) !== JSON.stringify(aKeys)) {
-    console.error(`i18n key mismatch in uiCopy.ts namespace "${ns}"`, {
+    console.error(`i18n key mismatch in uiCopy namespace "${ns}"`, {
       missingInAr: fKeys.filter((k) => !aKeys.includes(k)),
       missingInFr: aKeys.filter((k) => !fKeys.includes(k)),
     });
@@ -106,7 +110,7 @@ for (const ns of uiFrNamespaces) {
   }
   for (const k of fKeys) {
     if (!uiFrMap[ns][k].trim() || !uiArMap[ns][k].trim()) {
-      console.error(`Empty translation string in uiCopy.ts: ${ns}.${k}`);
+      console.error(`Empty translation string in uiCopy: ${ns}.${k}`);
       process.exit(1);
     }
     uiKeyCount++;
@@ -121,6 +125,8 @@ const IGNORED_TECHNICAL_PAIRS = new Set([
   'fr|ar',
   'ar-MA|fr-MA',
   'fr-MA|ar-MA',
+  '-translate-x-4.5|translate-x-4.5',
+  '-translate-x-0.5|translate-x-0.5',
 ]);
 
 function walkTsx(dir, out = []) {

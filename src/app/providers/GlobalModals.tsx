@@ -1,6 +1,14 @@
 import React, { useMemo, lazy, Suspense } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useMarketplace } from './MarketplaceContext';
+import {
+  useAuthSession,
+  useBookingsDomain,
+  useJobsDomain,
+  useLocale,
+  useModalsState,
+  useProvidersDomain,
+  useWorkspaceNav,
+} from './MarketplaceContext';
 import { buildMessageThreadPath, ROUTE_PATHS } from '../routePaths';
 
 const PostJobModal = lazy(() =>
@@ -34,21 +42,18 @@ import { resolveBookingActorRole } from '../../utils/bookingLogic';
 export const GlobalModals: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { lang, t } = useLocale();
   const {
-    lang,
-    t,
     firebaseUser,
     isVerified,
     userProfile,
-    systemSettings,
-    allProviders,
-    bookings,
     setSignupRoleIntent,
     signInWithGoogle,
-    handleAuthSuccess,
-    createJobPost,
-    lastLeadAlertDispatch,
-    clearLastLeadAlertDispatch,
+  } = useAuthSession();
+  const { handleAuthSuccess } = useWorkspaceNav();
+  const { systemSettings, allProviders } = useProvidersDomain();
+  const {
+    bookings,
     submitBooking,
     updateBookingStatus,
     submitRevisedQuote,
@@ -57,6 +62,13 @@ export const GlobalModals: React.FC = () => {
     cancelBookingWithReason,
     rescheduleBooking,
     submitClientReview,
+  } = useBookingsDomain();
+  const {
+    createJobPost,
+    lastLeadAlertDispatch,
+    clearLastLeadAlertDispatch,
+  } = useJobsDomain();
+  const {
     authModalIntent,
     setAuthModalIntent,
     isPostJobModalOpen,
@@ -74,7 +86,7 @@ export const GlobalModals: React.FC = () => {
     setReschedulingBooking,
     reviewingBooking,
     setReviewingBooking,
-  } = useMarketplace();
+  } = useModalsState();
 
   const syncedDetailBooking = useMemo(
     () => (detailBooking ? bookings.find((b) => b.id === detailBooking.id) || detailBooking : null),

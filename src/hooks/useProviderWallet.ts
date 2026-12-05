@@ -1,10 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   collection,
   doc,
   getDoc,
   limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -165,9 +166,50 @@ export function useProviderWallet(params: {
     Record<string, LeadPrivateContact>
   >({});
   const [isLoadingWallet, setIsLoadingWallet] = useState(false);
+  const walletInitUidRef = useRef<string | null>(null);
+  const hydratedContactLeadIdsRef = useRef<Set<string>>(new Set());
+  const inFlightContactLeadIdsRef = useRef<Set<string>>(new Set());
+
+  // One-time wallet bootstrap on auth load (never writes inside an onSnapshot listener)
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !isVerified || !enabled) {
+      walletInitUidRef.current = null;
+      return;
+    }
+
+    const uid = firebaseUser.uid;
+    if (walletInitUidRef.current === uid) return;
+    walletInitUidRef.current = uid;
+
+    let cancelled = false;
+    const walletRef = doc(db, 'provider_wallets', uid);
+    void getDoc(walletRef)
+      .then((snap) => {
+        if (cancelled || snap.exists()) return;
+        const fallbackCode = generateArtisanRefCode(uid);
+        return setDoc(walletRef, {
+          balance: 0,
+          artisanRefCode: fallbackCode,
+          welcomeBonusClaimed: false,
+          totalPurchasedMAD: 0,
+          proPassExpiresAt: null,
+          updatedAt: serverTimestamp(),
+        });
+      })
+      .catch(() => {
+        // If offline or restricted, deterministic local fallback remains active
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, firebaseUser?.uid, isVerified, enabled]);
 
   // Subscribe to wallet, ledger, top-up requests, and verified leads
   useEffect(() => {
+    hydratedContactLeadIdsRef.current.clear();
+    inFlightContactLeadIdsRef.current.clear();
+
     if (!authReady || !firebaseUser || !isVerified || !enabled) {
       setWallet(null);
       setLedger([]);
@@ -178,6 +220,7 @@ export function useProviderWallet(params: {
       return;
     }
 
+    let active = true;
     const uid = firebaseUser.uid;
     setIsLoadingWallet(true);
 
@@ -187,31 +230,18 @@ export function useProviderWallet(params: {
       (snap) => {
         if (snap.exists()) {
           setWallet(mapWalletDoc(uid, snap.data()));
-          setIsLoadingWallet(false);
         } else {
-          const fallbackCode = generateArtisanRefCode(uid);
-          // Bootstrap empty 0-credit wallet document so MK-XXXX code is persisted and ready
-          void setDoc(walletRef, {
-            balance: 0,
-            artisanRefCode: fallbackCode,
-            welcomeBonusClaimed: false,
-            totalPurchasedMAD: 0,
-            proPassExpiresAt: null,
-            updatedAt: serverTimestamp(),
-          }).catch(() => {
-            // If offline or restricted, keep deterministic local fallback until next sync
-          });
           setWallet({
             uid,
             balance: 0,
-            artisanRefCode: fallbackCode,
+            artisanRefCode: generateArtisanRefCode(uid),
             welcomeBonusClaimed: false,
             totalPurchasedMAD: 0,
             proPassExpiresAtIso: null,
             updatedAtIso: new Date().toISOString(),
           });
-          setIsLoadingWallet(false);
         }
+        setIsLoadingWallet(false);
       },
       (err) => {
         reportFirestoreError(err, OperationType.GET, `provider_wallets/${uid}`);
@@ -220,7 +250,12 @@ export function useProviderWallet(params: {
     );
 
     const unsubLedger = onSnapshot(
-      query(collection(db, 'wallet_ledger'), where('uid', '==', uid), limit(60)),
+      query(
+        collection(db, 'wallet_ledger'),
+        where('uid', '==', uid),
+        orderBy('createdAt', 'desc'),
+        limit(60)
+      ),
       (snap) => {
         const list = snap.docs
           .map((d) => mapLedgerDoc(d.id, d.data()))
@@ -231,7 +266,12 @@ export function useProviderWallet(params: {
     );
 
     const unsubTopups = onSnapshot(
-      query(collection(db, 'topup_requests'), where('uid', '==', uid), limit(30)),
+      query(
+        collection(db, 'topup_requests'),
+        where('uid', '==', uid),
+        orderBy('createdAt', 'desc'),
+        limit(30)
+      ),
       (snap) => {
         const list = snap.docs
           .map((d) => mapTopupDoc(d.id, d.data()))
@@ -242,27 +282,40 @@ export function useProviderWallet(params: {
     );
 
     const unsubLeads = onSnapshot(
-      query(collection(db, 'leads'), where('clientPhoneVerified', '==', true), limit(100)),
+      query(
+        collection(db, 'leads'),
+        where('clientPhoneVerified', '==', true),
+        orderBy('createdAt', 'desc'),
+        limit(100)
+      ),
       (snap) => {
         const nextMap: Record<string, LeadRecord> = {};
-        const unlockedIds: string[] = [];
+        const uncachedUnlockedIds: string[] = [];
         for (const d of snap.docs) {
           const mapped = mapLeadDoc(d.id, d.data());
           nextMap[d.id] = mapped;
-          if (mapped.unlockedBy.includes(uid)) {
-            unlockedIds.push(d.id);
+          if (
+            mapped.unlockedBy.includes(uid) &&
+            !hydratedContactLeadIdsRef.current.has(d.id) &&
+            !inFlightContactLeadIdsRef.current.has(d.id)
+          ) {
+            uncachedUnlockedIds.push(d.id);
           }
         }
         setLeadsById(nextMap);
 
-        // Hydrate private contacts for already-unlocked leads
-        if (unlockedIds.length > 0) {
+        // Hydrate private contacts ONLY for newly-unlocked leads not yet cached in hydratedContactLeadIdsRef
+        if (uncachedUnlockedIds.length > 0) {
+          for (const leadId of uncachedUnlockedIds) {
+            inFlightContactLeadIdsRef.current.add(leadId);
+          }
           void Promise.all(
-            unlockedIds.map(async (leadId) => {
+            uncachedUnlockedIds.map(async (leadId) => {
               try {
                 const cSnap = await getDoc(doc(db, 'leads', leadId, 'private', 'contact'));
                 if (!cSnap.exists()) return null;
                 const cd = cSnap.data();
+                hydratedContactLeadIdsRef.current.add(leadId);
                 return [
                   leadId,
                   {
@@ -276,9 +329,12 @@ export function useProviderWallet(params: {
                 ] as const;
               } catch {
                 return null;
+              } finally {
+                inFlightContactLeadIdsRef.current.delete(leadId);
               }
             })
           ).then((pairs) => {
+            if (!active) return;
             const updates: Record<string, LeadPrivateContact> = {};
             for (const pair of pairs) {
               if (pair) updates[pair[0]] = pair[1];
@@ -293,6 +349,7 @@ export function useProviderWallet(params: {
     );
 
     return () => {
+      active = false;
       unsubWallet();
       unsubLedger();
       unsubTopups();
@@ -320,6 +377,7 @@ export function useProviderWallet(params: {
         throw err;
       }
       if (data.contact) {
+        hydratedContactLeadIdsRef.current.add(leadId);
         setUnlockedContactsByLeadId((prev) => ({
           ...prev,
           [leadId]: data.contact,

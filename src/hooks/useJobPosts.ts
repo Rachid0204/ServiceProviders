@@ -29,6 +29,7 @@ import {
   isProviderSlotAvailable,
   isQuotationExpired,
   isSafeImageUrl,
+  maskMoroccanPhone,
   parseProviderAvailabilitySnapshot,
   selectCompetingPendingProposals,
   type JobPostRecord,
@@ -66,7 +67,11 @@ function mapFirestoreJobPost(id: string, data: DocumentData): JobPostRecord {
     jobRef: String(data.jobRef || id.slice(0, 8).toUpperCase()),
     clientId: String(data.clientId || ''),
     clientName: String(data.clientName || ''),
-    clientPhone: String(data.clientPhone || ''),
+    clientPhone: '',
+    clientPhoneMasked:
+      typeof data.clientPhoneMasked === 'string' && data.clientPhoneMasked
+        ? data.clientPhoneMasked
+        : maskMoroccanPhone(String(data.clientPhone || '')),
     title: String(data.title || ''),
     category: (data.category as ServiceCategory) || 'Plomberie',
     city: (data.city as MoroccanCity) || 'Casablanca',
@@ -209,37 +214,22 @@ export function useJobPosts(params: {
   >({});
   const [jobActionError, setJobActionError] = useState<string | null>(null);
 
-  // Listen to open jobs for Maâlems / Double Accounts AND own posted jobs for Clients
+  const isProvider =
+    Boolean(ownProvider) || userProfile?.role === 'provider' || userProfile?.role === 'both';
+
+  // Listen to own posted jobs for any verified user
   useEffect(() => {
     if (!authReady || !firebaseUser || !isVerified) {
-      setOpenJobPosts([]);
       setMyClientJobPosts([]);
       setMyProposalsByJobId({});
       return;
     }
 
-    const openQuery = query(
-      collection(db, 'jobPosts'),
-      where('status', '==', 'open'),
-      limit(100)
-    );
     const mineQuery = query(
       collection(db, 'jobPosts'),
       where('clientId', '==', firebaseUser.uid),
+      orderBy('createdAt', 'desc'),
       limit(50)
-    );
-
-    const unsubOpen = onSnapshot(
-      openQuery,
-      (snap) => {
-        const list = snap.docs
-          .map((d) => mapFirestoreJobPost(d.id, d.data()))
-          .sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
-        setOpenJobPosts(list);
-      },
-      (err) => {
-        reportFirestoreError(err, OperationType.LIST, 'jobPosts');
-      }
     );
 
     const unsubMine = onSnapshot(
@@ -256,10 +246,41 @@ export function useJobPosts(params: {
     );
 
     return () => {
-      unsubOpen();
       unsubMine();
     };
   }, [authReady, firebaseUser, isVerified]);
+
+  // Subscribe to open client job board ONLY for providers (Maâlems / Double Accounts)
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !isVerified || !isProvider) {
+      setOpenJobPosts([]);
+      return;
+    }
+
+    const openQuery = query(
+      collection(db, 'jobPosts'),
+      where('status', '==', 'open'),
+      orderBy('createdAt', 'desc'),
+      limit(100)
+    );
+
+    const unsubOpen = onSnapshot(
+      openQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => mapFirestoreJobPost(d.id, d.data()))
+          .sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
+        setOpenJobPosts(list);
+      },
+      (err) => {
+        reportFirestoreError(err, OperationType.LIST, 'jobPosts');
+      }
+    );
+
+    return () => {
+      unsubOpen();
+    };
+  }, [authReady, firebaseUser, isVerified, isProvider]);
 
   // For signed-in Maâlems, batch-load all of their own submitted proposals in a single collection-group query (AUD-019)
   useEffect(() => {
@@ -331,11 +352,13 @@ export function useJobPosts(params: {
       const boundedPhotos = safePhotoUrls.slice(0, 3);
       const primaryPhotoUrl = boundedPhotos[0];
 
+      const maskedClientPhone =
+        maskMoroccanPhone(payload.clientPhone) || '+212 6•• ••• •••';
       const jobDocData = {
         jobRef,
         clientId: firebaseUser.uid,
         clientName: payload.clientName.trim().slice(0, 80),
-        clientPhone: payload.clientPhone,
+        clientPhoneMasked: maskedClientPhone,
         title: payload.title.trim().slice(0, 120),
         category: payload.category,
         city: payload.city,
@@ -376,7 +399,7 @@ export function useJobPosts(params: {
         maxUnlocks: MAX_LEAD_UNLOCKS,
         unlockedBy: [] as string[],
         status: 'open',
-        clientPhoneVerified: true,
+        clientPhoneVerified: Boolean(firebaseUser.phoneNumber),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
@@ -384,8 +407,8 @@ export function useJobPosts(params: {
       const leadContactDocData = {
         clientId: firebaseUser.uid,
         clientName: jobDocData.clientName,
-        clientPhone: jobDocData.clientPhone,
-        clientWhatsapp: jobDocData.clientPhone,
+        clientPhone: payload.clientPhone,
+        clientWhatsapp: payload.clientPhone,
         updatedAt: serverTimestamp(),
       };
 
@@ -456,19 +479,21 @@ export function useJobPosts(params: {
       if (!firebaseUser || !isVerified) return;
       const path = `jobPosts/${jobId}`;
       try {
-        await updateDoc(doc(db, 'jobPosts', jobId), {
+        const jobRef = doc(db, 'jobPosts', jobId);
+        const leadRef = doc(db, 'leads', jobId);
+        const leadSnap = await getDoc(leadRef);
+        const batch = writeBatch(db);
+        batch.update(jobRef, {
           status: 'cancelled',
           updatedAt: serverTimestamp(),
         });
-        // Mirror cancellation on leads/{jobId} so credit refund protection is immediately visible
-        const leadRef = doc(db, 'leads', jobId);
-        const leadSnap = await getDoc(leadRef);
         if (leadSnap.exists()) {
-          await updateDoc(leadRef, {
+          batch.update(leadRef, {
             status: 'cancelled',
             updatedAt: serverTimestamp(),
           });
         }
+        await batch.commit();
       } catch (err) {
         reportFirestoreError(err, OperationType.UPDATE, path);
         setJobActionError(
@@ -620,6 +645,7 @@ export function useJobPosts(params: {
           recipientUserId: job.clientId,
           actorUserId: firebaseUser.uid,
           type: 'quote_received',
+          jobId: job.id,
           titleFr: `Nouveau devis reçu (${finalPriceMad} DH)`,
           titleAr: `عرض ثمن جديد (${finalPriceMad} د.م.)`,
           bodyFr: `${providerName} a envoyé un devis pour « ${job.title} ».`,
@@ -674,6 +700,7 @@ export function useJobPosts(params: {
           recipientUserId: providerId,
           actorUserId: firebaseUser.uid,
           type: 'quote_rejected',
+          jobId,
           titleFr: 'Devis non retenu',
           titleAr: 'لم يتم اختيار عرضك',
           bodyFr: 'Le client a décliné votre devis. Consultez d’autres demandes ouvertes dans votre ville.',
@@ -719,6 +746,8 @@ export function useJobPosts(params: {
 
       const { bookingId, bookingRef } = generateBookingIds();
       const jobDocRef = doc(db, 'jobPosts', job.id);
+      const leadDocRef = doc(db, 'leads', job.id);
+      const leadContactDocRef = doc(db, 'leads', job.id, 'private', 'contact');
       const proposalRef = doc(db, 'jobPosts', job.id, 'proposals', proposal.providerId);
       const bookingDocRef = doc(db, 'bookings', bookingId);
       const availRef = doc(db, 'providerAvailability', proposal.providerId);
@@ -728,12 +757,15 @@ export function useJobPosts(params: {
       try {
         let bootstrappedProfile: UserProfileRecord | null = null;
         await runTransaction(db, async (tx) => {
-          const [liveJobSnap, livePropSnap, liveAvailSnap, liveUserSnap] = await Promise.all([
-            tx.get(jobDocRef),
-            tx.get(proposalRef),
-            tx.get(availRef),
-            tx.get(userDocRef),
-          ]);
+          const [liveJobSnap, livePropSnap, liveAvailSnap, liveUserSnap, liveLeadSnap, liveLeadContactSnap] =
+            await Promise.all([
+              tx.get(jobDocRef),
+              tx.get(proposalRef),
+              tx.get(availRef),
+              tx.get(userDocRef),
+              tx.get(leadDocRef),
+              tx.get(leadContactDocRef),
+            ]);
 
           if (!liveJobSnap.exists() || liveJobSnap.data().status !== 'open') {
             throw new Error(
@@ -765,6 +797,16 @@ export function useJobPosts(params: {
             );
           }
 
+          const privateClientPhone =
+            (liveLeadContactSnap.exists() &&
+              typeof liveLeadContactSnap.data().clientPhone === 'string' &&
+              liveLeadContactSnap.data().clientPhone) ||
+            (liveUserSnap.exists() &&
+              typeof liveUserSnap.data().phone === 'string' &&
+              liveUserSnap.data().phone) ||
+            userProfile?.phone ||
+            '';
+
           const normalized = buildAcceptedProposalBookingPayload({
             bookingRef,
             clientId: firebaseUser.uid,
@@ -772,6 +814,7 @@ export function useJobPosts(params: {
             proposal,
             liveJobData,
             livePropData,
+            clientPhoneOverride: privateClientPhone,
           });
 
           const liveLockId = buildScheduleLockId(
@@ -831,6 +874,15 @@ export function useJobPosts(params: {
             assignedBookingId: bookingId,
             updatedAt: serverTimestamp(),
           });
+          if (liveLeadSnap.exists()) {
+            const leadStatus = String(liveLeadSnap.data().status || '');
+            if (leadStatus === 'open' || leadStatus === 'closed_to_quotes') {
+              tx.update(leadDocRef, {
+                status: 'closed',
+                updatedAt: serverTimestamp(),
+              });
+            }
+          }
           tx.update(proposalRef, {
             status: 'accepted',
             updatedAt: serverTimestamp(),
@@ -854,6 +906,7 @@ export function useJobPosts(params: {
           recipientUserId: proposal.providerId,
           actorUserId: firebaseUser.uid,
           type: 'quote_accepted',
+          jobId: job.id,
           titleFr: `Devis accepté ! (${bookingRef})`,
           titleAr: `تم قبول عرضك! (${bookingRef})`,
           bodyFr: `${job.clientName} a accepté votre devis de ${proposal.proposedPriceMad} DH pour « ${job.title} ».`,
@@ -895,6 +948,7 @@ export function useJobPosts(params: {
                 recipientUserId: competing.providerId,
                 actorUserId: firebaseUser.uid,
                 type: 'quote_rejected',
+                jobId: job.id,
                 titleFr: 'Demande attribuée à un autre Maâlem',
                 titleAr: 'تم إسناد الطلب لمعلم آخر',
                 bodyFr: `Le client a retenu un autre devis pour « ${job.title} ». Consultez d’autres demandes ouvertes dans votre ville.`,

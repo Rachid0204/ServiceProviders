@@ -4,12 +4,17 @@ import { Link } from 'react-router-dom';
 import { ShieldCheck } from 'lucide-react';
 import { MOROCCAN_CITIES, SERVICE_CATEGORIES } from '../utils/marketplace';
 import { getTradeShortLabel } from '../utils/tradeMeta';
-import { useMarketplace } from '../app/providers/MarketplaceContext';
+import {
+  useAuthSession,
+  useLocale,
+  useProvidersDomain,
+} from '../app/providers/MarketplaceContext';
 import { ROUTE_PATHS, buildServiceCategoryPath } from '../app/routePaths';
 
 export const Footer: React.FC = () => {
-  const { lang, t, isAr, firebaseUser, isPureProvider, hasAdminAccess, supportWhatsAppUrl } =
-    useMarketplace();
+  const { lang, t, isAr } = useLocale();
+  const { firebaseUser, isPureProvider, hasAdminAccess } = useAuthSession();
+  const { supportWhatsAppUrl } = useProvidersDomain();
 
   return (
     <footer className="bg-white border-t border-slate-200 pt-10 pb-24 md:pb-10">

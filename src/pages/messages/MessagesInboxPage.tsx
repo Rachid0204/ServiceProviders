@@ -28,7 +28,12 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import { db, reportFirestoreError, OperationType } from '../../firebase';
-import { useMarketplace } from '../../app/providers/MarketplaceContext';
+import {
+  useAuthSession,
+  useBookingsDomain,
+  useInboxNotifications,
+  useLocale,
+} from '../../app/providers/MarketplaceContext';
 import { buildMessageThreadPath, ROUTE_PATHS } from '../../app/routePaths';
 import {
   buildWhatsAppUrl,
@@ -93,21 +98,16 @@ export const MessagesInboxPage: React.FC = () => {
   const { bookingId: routeBookingId } = useParams<{ bookingId?: string }>();
   const navigate = useNavigate();
 
+  const { lang, t, isAr } = useLocale();
+  const { firebaseUser, isVerified, hasAdminAccess, userProfile } = useAuthSession();
+  const { bookings } = useBookingsDomain();
   const {
-    lang,
-    t,
-    isAr,
-    firebaseUser,
-    isVerified,
-    hasAdminAccess,
-    userProfile,
-    bookings,
     conversationsByBookingId,
     markConversationRead,
     updateConversationOnMessage,
     toggleBlockConversation,
     submitChatReport,
-  } = useMarketplace();
+  } = useInboxNotifications();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [messageLimit, setMessageLimit] = useState(50);
@@ -398,6 +398,7 @@ export const MessagesInboxPage: React.FC = () => {
           recipientUserId,
           actorUserId: firebaseUser.uid,
           type: 'message_received',
+          bookingId: selectedBooking.id,
           titleFr: `Nouveau message de ${senderName}`,
           titleAr: `رسالة جديدة من ${senderName}`,
           bodyFr: finalText.slice(0, 140),
@@ -578,7 +579,7 @@ export const MessagesInboxPage: React.FC = () => {
                     aria-label={uiText(isAr).messages.retour}
                     className="md:hidden p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
                   >
-                    <ArrowLeft className="w-4 h-4" />
+                    <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
                   </button>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">

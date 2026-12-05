@@ -691,7 +691,7 @@ describe('UI/UX Upgrades & Cleanup Quick Wins', () => {
     expect(screen.getByText('Tableau électrique Agdal')).toBeInTheDocument();
   });
 
-  it('renders sticky 4-icon MobileBottomNav for Client (Accueil, Explorer, Demandes, Profil) and Maâlem (Offres, Missions, Agenda, Profil)', () => {
+  it('renders sticky MobileBottomNav for Client (Accueil, Explorer, + Besoin, Demandes, Profil) and Maâlem (Offres, Missions, Agenda, Portefeuille)', () => {
     const { rerender } = render(
       <MemoryRouter initialEntries={['/']}>
         <MarketplaceContext.Provider
@@ -707,6 +707,7 @@ describe('UI/UX Upgrades & Cleanup Quick Wins', () => {
     expect(screen.getByTestId('mobile-bottom-nav')).toHaveAttribute('data-mode', 'client');
     expect(screen.getByTestId('mobile-nav-home').textContent).toContain('Accueil');
     expect(screen.getByTestId('mobile-nav-explore').textContent).toContain('Explorer');
+    expect(screen.getByTestId('mobile-nav-post-need').textContent).toContain('Besoin');
     expect(screen.getByTestId('mobile-nav-requests').textContent).toContain('Demandes');
     expect(screen.getByTestId('mobile-nav-profile').textContent).toContain('Profil');
 
@@ -726,7 +727,7 @@ describe('UI/UX Upgrades & Cleanup Quick Wins', () => {
     expect(screen.getByTestId('mobile-nav-offers').textContent).toContain('Offres');
     expect(screen.getByTestId('mobile-nav-missions').textContent).toContain('Missions');
     expect(screen.getByTestId('mobile-nav-agenda').textContent).toContain('Agenda');
-    expect(screen.getByTestId('mobile-nav-profile').textContent).toContain('Profil');
+    expect(screen.getByTestId('mobile-nav-wallet').textContent).toContain('Portefeuille');
   });
 
   it('guides clients through the 3-step PostJobModal wizard (Trade icons -> Urgency & 1-3 Photos -> WhatsApp Phone)', async () => {

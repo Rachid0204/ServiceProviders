@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   collection,
   query,
+  orderBy,
   limit,
   onSnapshot,
   doc,
@@ -148,7 +149,7 @@ export function useAdminModeration(params: {
     }
 
     const unsubKyc = onSnapshot(
-      query(collection(db, 'providerDocuments'), limit(100)),
+      query(collection(db, 'providerDocuments'), orderBy('submittedAt', 'desc'), limit(100)),
       (snap) => {
         const list = snap.docs
           .map((d) => mapKycDoc(d.id, d.data()))
@@ -159,7 +160,7 @@ export function useAdminModeration(params: {
     );
 
     const unsubDisputes = onSnapshot(
-      query(collection(db, 'disputes'), limit(100)),
+      query(collection(db, 'disputes'), orderBy('createdAt', 'desc'), limit(100)),
       (snap) => {
         const list = snap.docs
           .map((d) => mapAdminDispute(d.id, d.data()))
@@ -170,7 +171,7 @@ export function useAdminModeration(params: {
     );
 
     const unsubReviewReports = onSnapshot(
-      query(collection(db, 'reviewReports'), limit(100)),
+      query(collection(db, 'reviewReports'), orderBy('createdAt', 'desc'), limit(100)),
       (snap) => {
         const list: AdminModerationReportItem[] = snap.docs.map((d) => {
           const data = d.data();
@@ -192,7 +193,7 @@ export function useAdminModeration(params: {
     );
 
     const unsubChatReports = onSnapshot(
-      query(collection(db, 'chatReports'), limit(100)),
+      query(collection(db, 'chatReports'), orderBy('createdAt', 'desc'), limit(100)),
       (snap) => {
         const list: AdminModerationReportItem[] = snap.docs.map((d) => {
           const data = d.data();

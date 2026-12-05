@@ -23,23 +23,22 @@ import {
 import { countSosAvailableProviders } from '../../utils/sosExpressLane';
 import { getTradeShortLabel } from '../../utils/tradeMeta';
 import { formatHeroSosAvailabilityLabel, getHomepageTrustMetrics } from '../../utils/uxHelpers';
-import { useMarketplace } from '../../app/providers/MarketplaceContext';
+import { useLocale } from '../../app/providers/LocaleContext';
+import { useAuthSession } from '../../app/providers/AuthSessionContext';
+import { useProvidersDomain } from '../../app/providers/ProvidersContext';
+import { useModalsState } from '../../app/providers/ModalsStateContext';
+import { buildHomePageMeta, usePageMeta } from '../../hooks/usePageMeta';
 import { ROUTE_PATHS, buildServiceCategoryPath } from '../../app/routePaths';
 import { ProviderDiscoverySection } from '../../components/ProviderDiscoverySection';
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
-  const {
-    lang,
-    t,
-    isAr,
-    firebaseUser,
-    userProfile,
-    allProviders,
-    setAuthModalIntent,
-    setIsPostJobModalOpen,
-    openPostJobModal,
-  } = useMarketplace();
+  const { lang, t, isAr } = useLocale();
+  const { firebaseUser, userProfile } = useAuthSession();
+  const { allProviders } = useProvidersDomain();
+  const { setAuthModalIntent, setIsPostJobModalOpen, openPostJobModal } = useModalsState();
+
+  usePageMeta(buildHomePageMeta(lang));
 
   const [nearMeActive, setNearMeActive] = useState(false);
   const [isLocating, setIsLocating] = useState(false);

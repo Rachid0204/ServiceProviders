@@ -3,12 +3,11 @@ import {
   collection,
   query,
   where,
+  orderBy,
   limit,
   onSnapshot,
   doc,
-  getDoc,
   updateDoc,
-  writeBatch,
   runTransaction,
   serverTimestamp,
   type DocumentData,
@@ -185,6 +184,7 @@ export function useBookings(params: {
   firebaseUser: User | null;
   authReady: boolean;
   userProfile: UserProfileRecord | null;
+  isProvider?: boolean;
   onBootstrapUserProfile?: (profile: UserProfileRecord) => void;
   lang: LanguageCode;
   allProviders: VettedProvider[];
@@ -203,6 +203,7 @@ export function useBookings(params: {
     firebaseUser,
     authReady,
     userProfile,
+    isProvider: isProviderProp,
     onBootstrapUserProfile,
     lang,
     allProviders,
@@ -211,17 +212,19 @@ export function useBookings(params: {
     onApplyReviewOverride,
   } = params;
 
+  const isProvider =
+    isProviderProp ?? (userProfile?.role === 'provider' || userProfile?.role === 'both');
+
   const [clientLiveBookings, setClientLiveBookings] = useState<BookingRecord[]>([]);
   const [providerLiveBookings, setProviderLiveBookings] = useState<BookingRecord[]>([]);
   const [adminOverrides, setAdminOverrides] = useState<Record<string, AdminBookingPatch>>({});
   const [bookingActionError, setBookingActionError] = useState<string | null>(null);
   const bookingCreatedAtMsRef = useRef<Record<string, number>>({});
 
-  // Dual real-time Firestore listeners: clientId == uid AND providerId == uid (strictly scoped to signed-in user)
+  // Real-time Firestore listener for client bookings (clientId == uid)
   useEffect(() => {
     if (!authReady || !firebaseUser || !isVerifiedAuthUser(firebaseUser)) {
       setClientLiveBookings([]);
-      setProviderLiveBookings([]);
       bookingCreatedAtMsRef.current = {};
       return;
     }
@@ -230,11 +233,7 @@ export function useBookings(params: {
     const clientQuery = query(
       collection(db, bookingsPath),
       where('clientId', '==', firebaseUser.uid),
-      limit(100)
-    );
-    const providerQuery = query(
-      collection(db, bookingsPath),
-      where('providerId', '==', firebaseUser.uid),
+      orderBy('createdAt', 'desc'),
       limit(100)
     );
 
@@ -262,6 +261,39 @@ export function useBookings(params: {
       }
     );
 
+    return () => {
+      unsubClient();
+    };
+  }, [authReady, firebaseUser]);
+
+  // Role-gated real-time Firestore listener for provider bookings (providerId == uid) ONLY when user is a provider
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !isVerifiedAuthUser(firebaseUser) || !isProvider) {
+      setProviderLiveBookings([]);
+      return;
+    }
+
+    const bookingsPath = 'bookings';
+    const providerQuery = query(
+      collection(db, bookingsPath),
+      where('providerId', '==', firebaseUser.uid),
+      orderBy('createdAt', 'desc'),
+      limit(100)
+    );
+
+    const recordTimestamps = (docs: Array<{ id: string; data: () => DocumentData }>) => {
+      docs.forEach((d) => {
+        const raw = d.data().createdAt;
+        if (raw && typeof raw === 'object' && 'toMillis' in raw) {
+          try {
+            bookingCreatedAtMsRef.current[d.id] = (raw as Timestamp).toMillis();
+          } catch {
+            // ignore
+          }
+        }
+      });
+    };
+
     const unsubProvider = onSnapshot(
       providerQuery,
       (snapshot) => {
@@ -274,10 +306,9 @@ export function useBookings(params: {
     );
 
     return () => {
-      unsubClient();
       unsubProvider();
     };
-  }, [authReady, firebaseUser]);
+  }, [authReady, firebaseUser, isProvider]);
 
   // Signed-out users see zero bookings; authenticated users strictly see their own live Firestore bookings
   const bookings = useMemo(() => {
@@ -341,7 +372,7 @@ export function useBookings(params: {
       clientPhone: payload.clientPhone,
       providerId: payload.provider.id,
       providerName: providerDisplayName,
-      providerPhone: payload.provider.phone,
+      providerPhone: payload.provider.phone || payload.provider.phoneMasked || '',
       category: payload.provider.category,
       serviceType: payload.serviceType,
       ...(payload.selectedServiceId ? { selectedServiceId: payload.selectedServiceId } : {}),
@@ -440,6 +471,7 @@ export function useBookings(params: {
       recipientUserId: payload.provider.id,
       actorUserId: firebaseUser.uid,
       type: 'booking_created',
+      bookingId,
       titleFr: `Nouvelle demande (${bookingRef})`,
       titleAr: `طلب حجز جديد (${bookingRef})`,
       bodyFr: `${payload.clientName} demande une intervention (${payload.serviceType}) à ${payload.neighborhood}.`,
@@ -510,6 +542,7 @@ export function useBookings(params: {
         recipientUserId,
         actorUserId: firebaseUser.uid,
         type: 'booking_status',
+        bookingId,
         titleFr: `Réservation ${target.bookingRef} ${statusFr}`,
         titleAr: `تحديث الحجز ${target.bookingRef}: ${statusAr}`,
         bodyFr: `Le statut de votre intervention (${target.serviceType}) est désormais : ${statusFr}.`,
@@ -529,28 +562,34 @@ export function useBookings(params: {
       }
 
       if (nextStatus === 'completed' && !isClientActor && target.providerId === firebaseUser.uid) {
+        const bookingRef = doc(db, 'bookings', bookingId);
         const providerRef = doc(db, 'providers', firebaseUser.uid);
-        try {
-          const providerSnap = await getDoc(providerRef);
+        await runTransaction(db, async (tx) => {
+          const [bookingSnap, providerSnap] = await Promise.all([
+            tx.get(bookingRef),
+            tx.get(providerRef),
+          ]);
+          if (!bookingSnap.exists() || bookingSnap.data().status !== 'in_progress') {
+            throw new Error(
+              lang === 'ar'
+                ? 'لا يمكن إتمام هذه المهمة لأنها ليست قيد الإنجاز.'
+                : 'Impossible de clôturer cette mission car elle n’est plus en cours.'
+            );
+          }
+          tx.update(bookingRef, updatePayload);
           if (providerSnap.exists()) {
             const pData = providerSnap.data();
             const currentJobs =
               typeof pData.completedJobs === 'number' ? Math.round(pData.completedJobs) : 0;
-            const batch = writeBatch(db);
-            batch.update(doc(db, 'bookings', bookingId), updatePayload);
-            batch.update(providerRef, {
+            tx.update(providerRef, {
               completedJobs: currentJobs + 1,
               lastCompletedBookingId: bookingId,
               updatedAt: serverTimestamp(),
             });
-            await batch.commit();
-            notifyStatusChange();
-            return true;
           }
-        } catch (batchErr) {
-          // Resilient fallback: if /providers/{uid} rejects due to legacy schema drift, still complete the booking itself
-          reportFirestoreError(batchErr, OperationType.UPDATE, `providers/${firebaseUser.uid}`);
-        }
+        });
+        notifyStatusChange();
+        return true;
       }
 
       await updateDoc(doc(db, 'bookings', bookingId), updatePayload);
@@ -574,8 +613,8 @@ export function useBookings(params: {
           void updateDoc(doc(db, 'providers', firebaseUser.uid), {
             responseMinutes: nextResponseMinutes,
             updatedAt: serverTimestamp(),
-          }).catch(() => {
-            // Non-blocking metrics update
+          }).catch((metricsErr) => {
+            reportFirestoreError(metricsErr, OperationType.UPDATE, `providers/${firebaseUser.uid}`);
           });
         }
       }
@@ -620,6 +659,7 @@ export function useBookings(params: {
       recipientUserId: target.clientId,
       actorUserId: firebaseUser.uid,
       type: 'booking_status',
+      bookingId,
       titleFr: `Devis final proposé (${quoteRecord.totalMad} DH) — #${target.bookingRef}`,
       titleAr: `تسعيرة نهائية مقترحة (${quoteRecord.totalMad} د.م.) — #${target.bookingRef}`,
       bodyFr: `${target.providerName} propose un devis après diagnostic (${quoteRecord.laborMad} DH main-d’œuvre + ${quoteRecord.materialsMad} DH fournitures).`,
@@ -677,6 +717,7 @@ export function useBookings(params: {
       recipientUserId: target.providerId,
       actorUserId: firebaseUser.uid,
       type: 'booking_status',
+      bookingId,
       titleFr:
         decision === 'approved'
           ? `Devis final approuvé (${updatedQuote.totalMad} DH) — #${target.bookingRef}`
@@ -1001,19 +1042,13 @@ export function useBookings(params: {
     try {
       committedRating = await runReviewTx(true);
     } catch (err) {
-      if (targetBooking.providerId !== firebaseUser.uid) {
-        // Resilient fallback: if /providers/{uid} rejects due to legacy schema drift, still commit booking + review atomically
-        reportFirestoreError(err, OperationType.UPDATE, `providers/${targetBooking.providerId}`);
-        try {
-          committedRating = await runReviewTx(false);
-        } catch (fallbackErr) {
-          reportFirestoreError(fallbackErr, OperationType.WRITE, reviewPath);
-          throw fallbackErr;
-        }
-      } else {
-        reportFirestoreError(err, OperationType.WRITE, reviewPath);
-        throw err;
-      }
+      reportFirestoreError(err, OperationType.WRITE, reviewPath);
+      setBookingActionError(
+        lang === 'ar'
+          ? 'تعذر حفظ تقييمك وتحديث تقييم المعلم. يرجى المحاولة مرة أخرى.'
+          : 'Impossible d’enregistrer votre avis et de mettre à jour la note du Maâlem. Veuillez réessayer.'
+      );
+      throw err;
     }
 
     if (targetProvider && committedRating) {
@@ -1028,6 +1063,7 @@ export function useBookings(params: {
       recipientUserId: targetBooking.providerId,
       actorUserId: firebaseUser.uid,
       type: 'review_received',
+      bookingId: targetBooking.id,
       titleFr: `Nouvel avis client (${safeRating}/5 ★)`,
       titleAr: `تقييم زبون جديد (${safeRating}/5 ★)`,
       bodyFr: `${targetBooking.clientName} a évalué votre intervention (${targetBooking.bookingRef}).`,

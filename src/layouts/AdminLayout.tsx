@@ -35,6 +35,8 @@ import type {
 } from '../types/admin';
 import type { LanguageCode } from '../utils/marketplace';
 import { canAccessAdminModule } from '../utils/adminDashboardHelpers';
+import { adminText } from '../i18n/adminCopy';
+import { interpolateCopy } from '../i18n/uiCopy';
 
 export interface AdminLayoutBadges {
   cin: number;
@@ -139,24 +141,17 @@ export const ADMIN_MODULE_NAV_ITEMS: readonly AdminLayoutNavItem[] = [
 ];
 
 /**
- * Default mock pending-queue counts for the global notification badge when
- * AdminLayout is rendered standalone or before live Firestore listeners hydrate.
+ * Safe zeroed pending-queue counts before live Firestore listeners hydrate.
  */
 export const MOCK_ADMIN_NOTIFICATION_BADGES: AdminLayoutBadges = {
-  cin: 3,
-  topups: 2,
-  leads: 1,
-  support: 1,
-};
-
-const ROLE_LABELS: Record<AdminRole, string> = {
-  super_admin: 'Super Admin',
-  ops: 'Opérations (Ops)',
-  finance: 'Finance',
+  cin: 0,
+  topups: 0,
+  leads: 0,
+  support: 0,
 };
 
 export interface AdminLayoutBridgeState {
-  adminRole?: AdminRole;
+  adminRole?: AdminRole | null;
   badges?: AdminLayoutBadges;
   toast?: AdminLayoutToast | null;
   searchResults?: AdminQuickSearchResult[];
@@ -183,8 +178,8 @@ export function useAdminLayoutBridge(): AdminLayoutContextValue {
 
 export interface AdminLayoutProps {
   /** Optional explicit role override (primarily for isolated tests or previews). */
-  adminRole?: AdminRole;
-  /** Optional explicit badge counts override (falls back to live bridge counts or mock defaults). */
+  adminRole?: AdminRole | null;
+  /** Optional explicit badge counts override (falls back to live bridge counts or zero defaults). */
   initialBadges?: AdminLayoutBadges;
   /** Optional children when mounting AdminLayout directly outside React Router Outlet. */
   children?: React.ReactNode;
@@ -213,9 +208,22 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
   const lang: LanguageCode = marketplace?.lang ?? localLang;
   const isAr = lang === 'ar';
-  const adminRole: AdminRole = propAdminRole ?? bridgeState.adminRole ?? 'super_admin';
+  const copy = adminText(lang).layout;
+
+  // Fail closed: remain null until explicit prop or verified bridge state resolves the role.
+  const adminRole: AdminRole | null =
+    propAdminRole !== undefined ? propAdminRole : (bridgeState.adminRole ?? null);
   const adminEmail = marketplace?.firebaseUser?.email || 'admin@moul-lkhedma.ma';
   const activeModule = getAdminModuleFromPathname(location.pathname);
+
+  const roleDisplayLabel =
+    adminRole === 'super_admin'
+      ? copy.roleSuperAdmin
+      : adminRole === 'ops'
+      ? copy.roleOps
+      : adminRole === 'finance'
+      ? copy.roleFinance
+      : copy.roleVerifying;
 
   const badges: AdminLayoutBadges =
     bridgeState.badges ?? initialBadges ?? MOCK_ADMIN_NOTIFICATION_BADGES;
@@ -311,15 +319,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   );
 
   const renderNavLinks = (compact: boolean, onLinkClick?: () => void) => (
-    <nav
-      className="flex-1 px-2.5 py-3 space-y-1 overflow-y-auto"
-      aria-label={isAr ? 'قائمة الإدارة' : 'Navigation Administration'}
-    >
+    <nav className="flex-1 px-2.5 py-3 space-y-1 overflow-y-auto" aria-label={copy.navAria}>
       {visibleNavItems.map((item) => {
         const Icon = item.icon;
         const badgeCount = item.badgeKey ? badges[item.badgeKey] : 0;
-        const isOverviewAliasActive =
-          item.id === 'overview' && activeModule === 'overview';
+        const isOverviewAliasActive = item.id === 'overview' && activeModule === 'overview';
 
         return (
           <NavLink
@@ -349,9 +353,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                       }`}
                     />
                     {!compact && (
-                      <span className="truncate">
-                        {isAr ? item.labelAr : item.labelFr}
-                      </span>
+                      <span className="truncate">{isAr ? item.labelAr : item.labelFr}</span>
                     )}
                   </span>
                   {!compact && badgeCount > 0 && (
@@ -382,6 +384,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       <div
         dir={isAr ? 'rtl' : 'ltr'}
         data-layout="admin"
+        data-admin-role={adminRole ?? 'unresolved'}
         className="min-h-screen bg-slate-50/70 text-slate-900 flex overflow-x-clip"
       >
         {/* Desktop Collapsible Left Sidebar */}
@@ -406,7 +409,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                     Moul L’Khedma
                   </div>
                   <div className="text-xs font-medium text-emerald-700 truncate">
-                    {ROLE_LABELS[adminRole]}
+                    {roleDisplayLabel}
                   </div>
                 </div>
               </Link>
@@ -414,17 +417,15 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             <button
               type="button"
               onClick={() => setSidebarCollapsed((c) => !c)}
-              aria-label={
-                sidebarCollapsed ? 'Déplier la barre latérale' : 'Réduire la barre latérale'
-              }
+              aria-label={sidebarCollapsed ? copy.expandSidebarAria : copy.collapseSidebarAria}
               aria-expanded={!sidebarCollapsed}
               data-testid="admin-sidebar-toggle"
               className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               {sidebarCollapsed ? (
-                <PanelLeftOpen className="w-4 h-4" />
+                <PanelLeftOpen className="w-4 h-4 rtl:rotate-180" />
               ) : (
-                <PanelLeftClose className="w-4 h-4" />
+                <PanelLeftClose className="w-4 h-4 rtl:rotate-180" />
               )}
             </button>
           </div>
@@ -435,24 +436,20 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             <Link
               to={ROUTE_PATHS.HOME}
               data-testid="admin-back-to-site"
-              title={isAr ? 'العودة إلى الموقع' : 'Retour au site'}
+              title={copy.backToSite}
               className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
-              <ArrowLeft className="w-4 h-4 shrink-0" />
-              {!sidebarCollapsed && (
-                <span>{isAr ? 'العودة إلى الموقع' : 'Retour au site'}</span>
-              )}
+              <ArrowLeft className="w-4 h-4 shrink-0 rtl:rotate-180" />
+              {!sidebarCollapsed && <span>{copy.backToSite}</span>}
             </Link>
             <button
               type="button"
               onClick={() => void handleSignOut()}
-              title={isAr ? 'تسجيل الخروج' : 'Déconnexion'}
+              title={copy.signOut}
               className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm font-medium text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
             >
               <LogOut className="w-4 h-4 shrink-0" />
-              {!sidebarCollapsed && (
-                <span>{isAr ? 'تسجيل الخروج' : 'Déconnexion'}</span>
-              )}
+              {!sidebarCollapsed && <span>{copy.signOut}</span>}
             </button>
           </div>
         </aside>
@@ -469,12 +466,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             >
               <div className="h-14 px-4 border-b border-slate-200 flex items-center justify-between">
                 <div className="text-xs font-bold text-slate-900">
-                  Admin · {ROLE_LABELS[adminRole]}
+                  {copy.adminPrefix} · {roleDisplayLabel}
                 </div>
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  aria-label="Fermer le menu"
+                  aria-label={copy.closeMenuAria}
                   className="p-1.5 text-slate-500 hover:text-slate-900 cursor-pointer rounded-lg"
                 >
                   <X className="w-4 h-4" />
@@ -487,8 +484,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                   onClick={() => setMobileMenuOpen(false)}
                   className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-lg"
                 >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>{isAr ? 'العودة إلى الموقع' : 'Retour au site'}</span>
+                  <ArrowLeft className="w-4 h-4 shrink-0 rtl:rotate-180" />
+                  <span>{copy.backToSite}</span>
                 </Link>
               </div>
             </aside>
@@ -506,7 +503,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                aria-label="Ouvrir le menu d'administration"
+                aria-label={copy.openMenuAria}
                 className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
                 <Menu className="w-5 h-5" />
@@ -521,12 +518,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                   onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   data-testid="admin-global-search"
-                  aria-label="Recherche rapide administration"
-                  placeholder={
-                    isAr
-                      ? 'بحث سريع: MK-XXXX، +212، البريد أو رقم الطلب...'
-                      : 'Recherche rapide : MK-XXXX, +212, email ou Lead ID...'
-                  }
+                  aria-label={copy.searchAria}
+                  placeholder={copy.searchPlaceholder}
                   className="w-full ps-10 pe-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-emerald-500"
                 />
 
@@ -537,9 +530,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                   >
                     {searchResults.length === 0 ? (
                       <div className="px-4 py-3 text-sm text-slate-600">
-                        {isAr
-                          ? `لا توجد نتائج لـ « ${searchQuery} ».`
-                          : `Aucun résultat pour « ${searchQuery} ».`}
+                        {interpolateCopy(copy.searchEmpty, { v0: searchQuery })}
                       </div>
                     ) : (
                       <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
@@ -581,11 +572,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                   type="button"
                   onClick={() => setNotificationsOpen((prev) => !prev)}
                   aria-expanded={notificationsOpen}
-                  aria-label={
-                    isAr
-                      ? `إشعارات الإدارة (${totalPendingNotifications})`
-                      : `Notifications en attente (${totalPendingNotifications})`
-                  }
+                  aria-label={interpolateCopy(copy.notifAria, { v0: totalPendingNotifications })}
                   data-testid="admin-global-notification-btn"
                   className="relative inline-flex items-center justify-center w-10 h-10 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
@@ -603,23 +590,22 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                 {notificationsOpen && (
                   <div
                     data-testid="admin-global-notification-popover"
-                    className="absolute end-0 top-full mt-2 w-88 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden z-40"
+                    className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:end-0 sm:top-full sm:mt-2 sm:w-96 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden z-40"
                   >
                     <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
                       <div>
-                        <div className="text-sm font-bold text-slate-900">
-                          {isAr ? 'الملفات قيد الانتظار' : 'Files en attente'}
-                        </div>
+                        <div className="text-sm font-bold text-slate-900">{copy.notifHeader}</div>
                         <div className="text-xs text-slate-600 tabular-nums">
-                          {totalPendingNotifications}{' '}
-                          {isAr ? 'إجراء مطلوب' : 'action(s) prioritaire(s)'}
-                          {isMockNotificationState ? ' · Aperçu' : ''}
+                          {interpolateCopy(copy.notifPriorityCount, {
+                            v0: totalPendingNotifications,
+                          })}
+                          {isMockNotificationState ? copy.notifPreviewSuffix : ''}
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => setNotificationsOpen(false)}
-                        aria-label="Fermer les notifications"
+                        aria-label={copy.notifCloseAria}
                         className="p-1.5 text-slate-500 hover:text-slate-800 rounded cursor-pointer"
                       >
                         <X className="w-4 h-4" />

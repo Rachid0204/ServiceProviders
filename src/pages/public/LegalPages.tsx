@@ -2,12 +2,14 @@ import { uiText } from '../../i18n/uiCopy';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, FileText, ArrowLeft, ArrowRight } from 'lucide-react';
-import { useMarketplace } from '../../app/providers/MarketplaceContext';
+import { useLocale } from '../../app/providers/LocaleContext';
+import { buildLegalPageMeta, usePageMeta } from '../../hooks/usePageMeta';
 import { ROUTE_PATHS } from '../../app/routePaths';
 
 export const TermsPage: React.FC = () => {
-  const { t, isAr } = useMarketplace();
+  const { lang, t, isAr } = useLocale();
   const BackIcon = isAr ? ArrowRight : ArrowLeft;
+  usePageMeta(buildLegalPageMeta('terms', lang));
 
   return (
     <article className="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-6">
@@ -59,8 +61,9 @@ export const TermsPage: React.FC = () => {
 };
 
 export const PrivacyPage: React.FC = () => {
-  const { t, isAr } = useMarketplace();
+  const { lang, t, isAr } = useLocale();
   const BackIcon = isAr ? ArrowRight : ArrowLeft;
+  usePageMeta(buildLegalPageMeta('privacy', lang));
 
   return (
     <article className="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-6">

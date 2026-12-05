@@ -32,7 +32,12 @@ import {
   formatProviderResultsLabel,
   shouldShowRawProviderCount,
 } from '../utils/tradeMeta';
-import { useMarketplace } from '../app/providers/MarketplaceContext';
+import {
+  useAuthSession,
+  useLocale,
+  useModalsState,
+  useProvidersDomain,
+} from '../app/providers/MarketplaceContext';
 import {
   ROUTE_PATHS,
   buildProviderDetailPath,
@@ -108,22 +113,20 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
   onToggleNearMe: externalToggleNearMe,
   onUpdateUserCoords: externalUpdateCoords,
 }) => {
+  const { lang, t, isAr } = useLocale();
+  const { userProfile } = useAuthSession();
   const {
-    lang,
-    t,
-    isAr,
     allProviders,
     isLoadingProviders,
     hasMoreProviders,
     isLoadingMoreProviders,
     loadMoreProviders,
     queryProvidersByFilters,
-    userProfile,
     systemSettings,
     favoriteProviderIds,
     toggleFavoriteProvider,
-    setBookingProvider,
-  } = useMarketplace();
+  } = useProvidersDomain();
+  const { setBookingProvider } = useModalsState();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { showToast } = useToast();

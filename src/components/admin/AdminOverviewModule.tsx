@@ -33,6 +33,8 @@ import {
   computeAdminOverviewKpis,
   computeAdminSlaAlerts,
 } from '../../utils/adminDashboardHelpers';
+import { adminText } from '../../i18n/adminCopy';
+import { interpolateCopy } from '../../i18n/uiCopy';
 
 interface AdminOverviewModuleProps {
   lang: LanguageCode;
@@ -45,13 +47,6 @@ interface AdminOverviewModuleProps {
   onNavigateModule: (moduleId: AdminModuleId) => void;
 }
 
-const RANGE_OPTIONS: Array<{ id: AdminTimeRange; fr: string; ar: string }> = [
-  { id: 'today', fr: "Aujourd'hui", ar: 'اليوم' },
-  { id: '7d', fr: '7 jours', ar: '7 أيام' },
-  { id: '30d', fr: '30 jours', ar: '30 يوماً' },
-  { id: 'all', fr: 'Tout', ar: 'الكل' },
-];
-
 export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
   lang,
   topups,
@@ -62,8 +57,15 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
   kycDocs,
   onNavigateModule,
 }) => {
-  const isAr = lang === 'ar';
+  const copy = adminText(lang).overview;
   const [range, setRange] = useState<AdminTimeRange>('30d');
+
+  const rangeOptions: Array<{ id: AdminTimeRange; label: string }> = [
+    { id: 'today', label: copy.rangeToday },
+    { id: '7d', label: copy.range7d },
+    { id: '30d', label: copy.range30d },
+    { id: 'all', label: copy.rangeAll },
+  ];
 
   const kpis = useMemo(
     () =>
@@ -103,22 +105,16 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
       {/* Header + Time Range Filter */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            {isAr ? 'النظرة العامة التنفيذية' : "Vue d'ensemble"}
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {isAr
-              ? 'مؤشرات الأداء المالية، أرصدة المعلمين، والطلبات الفورية.'
-              : 'Revenus crédits, taux de déblocage et files d’actions prioritaires.'}
-          </p>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">{copy.title}</h1>
+          <p className="text-xs text-slate-500 mt-0.5">{copy.subtitle}</p>
         </div>
 
         <div
           role="tablist"
-          aria-label="Période KPI"
+          aria-label={copy.kpiPeriodAria}
           className="inline-flex items-center bg-white border border-slate-200 rounded-lg p-0.5 self-start sm:self-auto"
         >
-          {RANGE_OPTIONS.map((opt) => {
+          {rangeOptions.map((opt) => {
             const active = range === opt.id;
             return (
               <button
@@ -133,7 +129,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 }`}
               >
-                {isAr ? opt.ar : opt.fr}
+                {opt.label}
               </button>
             );
           })}
@@ -144,7 +140,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>{isAr ? 'المداخيل المحصلة (درهم)' : 'Revenus Encaissés (MAD)'}</span>
+            <span>{copy.kpiRevenueTitle}</span>
             <Banknote className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="mt-2 flex items-baseline gap-1.5">
@@ -157,13 +153,16 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
             <span className="text-xs font-medium text-slate-500">DH</span>
           </div>
           <p className="mt-2 text-xs text-slate-500 tabular-nums">
-            {kpis.approvedTopupsCount} recharges · {kpis.proPassActiveCount} Pro Pass
+            {interpolateCopy(copy.kpiRevenueSub, {
+              v0: kpis.approvedTopupsCount,
+              v1: kpis.proPassActiveCount,
+            })}
           </p>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>{isAr ? 'الرصيد المستهلك مقابل المسترجع' : 'Crédits Consommés vs. Remboursés'}</span>
+            <span>{copy.kpiCreditsTitle}</span>
             <Coins className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
@@ -173,16 +172,20 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
             >
               {kpis.netCreditBurn}
             </span>
-            <span className="text-xs font-medium text-slate-500">cr nets</span>
+            <span className="text-xs font-medium text-slate-500">{copy.kpiCreditsUnit}</span>
           </div>
           <p className="mt-2 text-xs text-slate-500 tabular-nums">
-            {kpis.creditsConsumed} brûlés · {kpis.creditsRefunded} remboursés ({kpis.refundRatePct}%)
+            {interpolateCopy(copy.kpiCreditsSub, {
+              v0: kpis.creditsConsumed,
+              v1: kpis.creditsRefunded,
+              v2: kpis.refundRatePct,
+            })}
           </p>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>{isAr ? 'الطلبات ونسبة الفتح' : 'Nouvelles Demandes & Déblocage'}</span>
+            <span>{copy.kpiLeadsTitle}</span>
             <TrendingUp className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
@@ -193,17 +196,21 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
               {kpis.leadsPublished}
             </span>
             <span className="text-xs font-semibold text-emerald-700 tabular-nums">
-              {kpis.unlockRatePct}% débloqués
+              {interpolateCopy(copy.kpiLeadsUnlockedPct, { v0: kpis.unlockRatePct })}
             </span>
           </div>
           <p className="mt-2 text-xs text-slate-500 tabular-nums">
-            {kpis.leadsUnlockedAtLeastOnce} ≥1 Maâlem · {kpis.leadsReachedFullCap} à 3/3 ({kpis.fullCapRatePct}%)
+            {interpolateCopy(copy.kpiLeadsSub, {
+              v0: kpis.leadsUnlockedAtLeastOnce,
+              v1: kpis.leadsReachedFullCap,
+              v2: kpis.fullCapRatePct,
+            })}
           </p>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>{isAr ? 'المعلمون الموثقون / المتاحون' : 'Maâlems Vérifiés / Actifs'}</span>
+            <span>{copy.kpiProvidersTitle}</span>
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
@@ -213,10 +220,10 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
             >
               {kpis.verifiedProvidersCount}
             </span>
-            <span className="text-xs font-medium text-slate-500">CIN vérifiés</span>
+            <span className="text-xs font-medium text-slate-500">{copy.kpiProvidersUnit}</span>
           </div>
           <p className="mt-2 text-xs text-emerald-700 font-medium tabular-nums">
-            {kpis.availableNowProvidersCount} « Disponible maintenant »
+            {interpolateCopy(copy.kpiProvidersSub, { v0: kpis.availableNowProvidersCount })}
           </p>
         </div>
       </div>
@@ -225,7 +232,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
       <div>
         <div className="flex items-center justify-between mb-2.5">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-            {isAr ? 'إجراءات عاجلة مطلوبة (SLA)' : 'Actions Prioritaires (SLA)'}
+            {copy.slaSectionTitle}
           </h2>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
@@ -241,9 +248,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-800">
-                Recharges en attente
-              </span>
+              <span className="text-xs font-semibold text-slate-800">{copy.slaTopupsTitle}</span>
               <Clock
                 className={`w-4 h-4 ${
                   sla.pendingTopupsOver15m > 0 ? 'text-rose-600' : 'text-slate-400'
@@ -259,7 +264,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
                 {sla.pendingTopupsTotal}
               </span>
               <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 group-hover:underline">
-                Traiter <ArrowRight className="w-3.5 h-3.5" />
+                {copy.slaTopupsCta} <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
               </span>
             </div>
             <p
@@ -268,8 +273,8 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
               }`}
             >
               {sla.pendingTopupsOver15m > 0
-                ? `${sla.pendingTopupsOver15m} en retard (> 15 min) — impact revenus`
-                : 'Aucune recharge > 15 min'}
+                ? interpolateCopy(copy.slaTopupsLate, { v0: sla.pendingTopupsOver15m })
+                : copy.slaTopupsOk}
             </p>
           </button>
 
@@ -285,9 +290,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-800">
-                Dossiers CIN à vérifier
-              </span>
+              <span className="text-xs font-semibold text-slate-800">{copy.slaCinTitle}</span>
               <FileCheck2
                 className={`w-4 h-4 ${
                   sla.pendingCinOver24h > 0 ? 'text-amber-600' : 'text-slate-400'
@@ -303,7 +306,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
                 {sla.pendingCinTotal}
               </span>
               <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 group-hover:underline">
-                Ouvrir <ArrowRight className="w-3.5 h-3.5" />
+                {copy.slaCinCta} <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
               </span>
             </div>
             <p
@@ -312,8 +315,8 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
               }`}
             >
               {sla.pendingCinOver24h > 0
-                ? `${sla.pendingCinOver24h} en attente > 24h`
-                : 'Tous les dossiers < 24h'}
+                ? interpolateCopy(copy.slaCinLate, { v0: sla.pendingCinOver24h })
+                : copy.slaCinOk}
             </p>
           </button>
 
@@ -329,9 +332,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-800">
-                SOS Urgent 24h (0/3)
-              </span>
+              <span className="text-xs font-semibold text-slate-800">{copy.slaSosTitle}</span>
               <Zap
                 className={`w-4 h-4 ${
                   sla.urgentZeroUnlockOver20m > 0 ? 'text-rose-600' : 'text-slate-400'
@@ -347,12 +348,10 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
                 {sla.urgentZeroUnlockOver20m}
               </span>
               <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 group-hover:underline">
-                Dispatcher <ArrowRight className="w-3.5 h-3.5" />
+                {copy.slaSosCta} <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
               </span>
             </div>
-            <p className="mt-1.5 text-xs text-slate-500">
-              Demandes urgentes &gt; 20 min sans déblocage
-            </p>
+            <p className="mt-1.5 text-xs text-slate-500">{copy.slaSosDesc}</p>
           </button>
 
           {/* Unreachable Phone Flags */}
@@ -368,7 +367,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
           >
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-800">
-                Numéros injoignables
+                {copy.slaUnreachableTitle}
               </span>
               <PhoneOff
                 className={`w-4 h-4 ${
@@ -385,12 +384,10 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
                 {sla.unreachableFlaggedLeads}
               </span>
               <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 group-hover:underline">
-                Rembourser <ArrowRight className="w-3.5 h-3.5" />
+                {copy.slaUnreachableCta} <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
               </span>
             </div>
-            <p className="mt-1.5 text-xs text-slate-500">
-              Signalements en attente de protection crédits
-            </p>
+            <p className="mt-1.5 text-xs text-slate-500">{copy.slaUnreachableDesc}</p>
           </button>
         </div>
       </div>
@@ -401,21 +398,17 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
         <section className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">
-                Demandes publiées vs. Déblocages (14 jours)
-              </h2>
-              <p className="text-xs text-slate-500">
-                Volume quotidien de leads clients et d’achats de contacts Maâlem.
-              </p>
+              <h2 className="text-sm font-semibold text-slate-900">{copy.trendTitle}</h2>
+              <p className="text-xs text-slate-500">{copy.trendSubtitle}</p>
             </div>
             <div className="flex items-center gap-4 text-xs text-slate-600">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-xs bg-slate-300" />
-                Demandes
+                {copy.legendLeads}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600" />
-                Déblocages
+                {copy.legendUnlocks}
               </span>
             </div>
           </div>
@@ -428,7 +421,11 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
                 <div
                   key={pt.dateIso}
                   className="flex-1 flex flex-col items-center justify-end h-full group"
-                  title={`${pt.dateIso} — ${pt.leadsPosted} demandes · ${pt.leadUnlocks} déblocages`}
+                  title={interpolateCopy(copy.trendTooltip, {
+                    v0: pt.dateIso,
+                    v1: pt.leadsPosted,
+                    v2: pt.leadUnlocks,
+                  })}
                 >
                   <div className="w-full flex items-end justify-center gap-0.5 h-40">
                     <div
@@ -453,12 +450,8 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
         <section className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 flex flex-col">
           <div className="flex items-center justify-between mb-3">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">
-                Offre vs. Demande (Ville × Métier)
-              </h2>
-              <p className="text-xs text-slate-500">
-                Identifie les zones où recruter des Maâlems vérifiés.
-              </p>
+              <h2 className="text-sm font-semibold text-slate-900">{copy.supplyDemandTitle}</h2>
+              <p className="text-xs text-slate-500">{copy.supplyDemandSubtitle}</p>
             </div>
             <Radio className="w-4 h-4 text-emerald-600 shrink-0" />
           </div>
@@ -466,50 +459,61 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
           <div className="overflow-x-auto flex-1">
             {supplyDemand.length === 0 ? (
               <div className="py-10 text-center text-xs text-slate-500">
-                Aucune donnée ville/métier enregistrée pour l’instant.
+                {copy.supplyDemandEmpty}
               </div>
             ) : (
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-500 text-start">
-                    <th className="py-2 text-start font-medium">Zone & Métier</th>
-                    <th className="py-2 text-end font-medium">Leads</th>
-                    <th className="py-2 text-end font-medium">Maâlems</th>
-                    <th className="py-2 text-end font-medium">Statut</th>
+                    <th className="py-2 text-start font-medium">{copy.colZoneTrade}</th>
+                    <th className="py-2 text-end font-medium">{copy.colLeads}</th>
+                    <th className="py-2 text-end font-medium">{copy.colMaalems}</th>
+                    <th className="py-2 text-end font-medium">{copy.colStatus}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {supplyDemand.map((row) => (
-                    <tr key={`${row.city}-${row.trade}`} className="hover:bg-slate-50/70">
-                      <td className="py-2.5 pe-2">
-                        <div className="font-medium text-slate-900">{row.city}</div>
-                        <div className="text-xs text-slate-500">{row.trade}</div>
-                      </td>
-                      <td className="py-2.5 text-end font-semibold text-slate-900 tabular-nums">
-                        {row.leadsCount}
-                      </td>
-                      <td className="py-2.5 text-end text-slate-700 tabular-nums">
-                        {row.verifiedProsCount}
-                        <span className="text-slate-400"> ({row.availableNowCount} disp.)</span>
-                      </td>
-                      <td className="py-2.5 text-end">
-                        <span
-                          className={`text-xs font-semibold ${
-                            row.ratioLabel === 'Sous-doté'
-                              ? 'text-rose-700'
-                              : row.ratioLabel === 'Forte offre'
-                              ? 'text-emerald-700'
-                              : 'text-slate-600'
-                          }`}
-                        >
-                          {row.ratioLabel === 'Sous-doté' && (
-                            <AlertTriangle className="w-3 h-3 inline me-1 align-text-bottom" />
-                          )}
-                          {row.ratioLabel}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                  {supplyDemand.map((row) => {
+                    const localizedRatio =
+                      row.ratioLabel === 'Sous-doté'
+                        ? copy.ratioUnder
+                        : row.ratioLabel === 'Forte offre'
+                        ? copy.ratioStrong
+                        : copy.ratioBalanced;
+                    return (
+                      <tr key={`${row.city}-${row.trade}`} className="hover:bg-slate-50/70">
+                        <td className="py-2.5 pe-2">
+                          <div className="font-medium text-slate-900">{row.city}</div>
+                          <div className="text-xs text-slate-500">{row.trade}</div>
+                        </td>
+                        <td className="py-2.5 text-end font-semibold text-slate-900 tabular-nums">
+                          {row.leadsCount}
+                        </td>
+                        <td className="py-2.5 text-end text-slate-700 tabular-nums">
+                          {row.verifiedProsCount}
+                          <span className="text-slate-400">
+                            {' '}
+                            ({row.availableNowCount} {copy.availAbbr})
+                          </span>
+                        </td>
+                        <td className="py-2.5 text-end">
+                          <span
+                            className={`text-xs font-semibold ${
+                              row.ratioLabel === 'Sous-doté'
+                                ? 'text-rose-700'
+                                : row.ratioLabel === 'Forte offre'
+                                ? 'text-emerald-700'
+                                : 'text-slate-600'
+                            }`}
+                          >
+                            {row.ratioLabel === 'Sous-doté' && (
+                              <AlertTriangle className="w-3 h-3 inline me-1 align-text-bottom" />
+                            )}
+                            {localizedRatio}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}

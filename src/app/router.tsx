@@ -1,5 +1,5 @@
 import React, { lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { ROUTE_PATHS } from './routePaths';
 import {
   PublicDirectoryGuard,
@@ -7,17 +7,26 @@ import {
   RequireAuth,
   RequireRole,
 } from './guards/RouteGuards';
-import { useMarketplace } from './providers/MarketplaceContext';
+import { useLocale } from './providers/LocaleContext';
 import { PublicLayout } from '../layouts/PublicLayout';
-import { CustomerLayout } from '../layouts/CustomerLayout';
-import { ProviderLayout } from '../layouts/ProviderLayout';
-import { AdminLayout } from '../layouts/AdminLayout';
 import { HomePage } from '../pages/public/HomePage';
-import { ServicesPage } from '../pages/public/ServicesPage';
 import { NotFoundPage } from '../pages/public/NotFoundPage';
 import { UnauthorizedPage } from '../pages/public/UnauthorizedPage';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 
-// Lazy-loaded pages keep the initial landing bundle lean on mobile connections
+// Lazy-loaded layouts & pages keep the initial landing bundle lean on mobile connections
+const CustomerLayout = lazy(() =>
+  import('../layouts/CustomerLayout').then((m) => ({ default: m.CustomerLayout }))
+);
+const ProviderLayout = lazy(() =>
+  import('../layouts/ProviderLayout').then((m) => ({ default: m.ProviderLayout }))
+);
+const AdminLayout = lazy(() =>
+  import('../layouts/AdminLayout').then((m) => ({ default: m.AdminLayout }))
+);
+const ServicesPage = lazy(() =>
+  import('../pages/public/ServicesPage').then((m) => ({ default: m.ServicesPage }))
+);
 const ProviderPublicProfilePage = lazy(() =>
   import('../pages/public/ProviderPublicProfilePage').then((m) => ({
     default: m.ProviderPublicProfilePage,
@@ -75,7 +84,7 @@ const DisputesPage = lazy(() =>
 );
 
 const LazyPageFallback: React.FC = () => {
-  const { t } = useMarketplace();
+  const { t } = useLocale();
   return (
     <div
       role="status"
@@ -83,6 +92,22 @@ const LazyPageFallback: React.FC = () => {
     >
       {t.routeLoadingLabel}
     </div>
+  );
+};
+
+/**
+ * Route-group ErrorBoundary + Suspense wrapper (AUD-P2-05).
+ * Isolates failures in lazy-loaded workspaces (Customer, Provider, Admin, Public)
+ * so the surrounding layout and navigation remain functional and auto-reset on navigation.
+ */
+const RouteGroupBoundary: React.FC = () => {
+  const location = useLocation();
+  return (
+    <ErrorBoundary variant="section" resetKey={location.pathname}>
+      <Suspense fallback={<LazyPageFallback />}>
+        <Outlet />
+      </Suspense>
+    </ErrorBoundary>
   );
 };
 
@@ -97,72 +122,82 @@ export const AppRouter: React.FC = () => {
       <Routes>
         {/* 1. Public Marketplace, Directory, Auth & Error Routes */}
         <Route element={<PublicLayout />}>
-          <Route element={<PublicDirectoryGuard />}>
-            <Route path={ROUTE_PATHS.HOME} element={<HomePage />} />
-            <Route path={ROUTE_PATHS.SERVICES} element={<ServicesPage />} />
-            <Route path={ROUTE_PATHS.SERVICE_CATEGORY} element={<ServicesPage />} />
-            <Route path={ROUTE_PATHS.PROVIDER_DETAIL} element={<ProviderPublicProfilePage />} />
-          </Route>
+          <Route element={<RouteGroupBoundary />}>
+            <Route element={<PublicDirectoryGuard />}>
+              <Route path={ROUTE_PATHS.HOME} element={<HomePage />} />
+              <Route path={ROUTE_PATHS.SERVICES} element={<ServicesPage />} />
+              <Route path={ROUTE_PATHS.SERVICE_CATEGORY} element={<ServicesPage />} />
+              <Route path={ROUTE_PATHS.PROVIDER_DETAIL} element={<ProviderPublicProfilePage />} />
+            </Route>
 
-          <Route path={ROUTE_PATHS.TERMS} element={<TermsPage />} />
-          <Route path={ROUTE_PATHS.PRIVACY} element={<PrivacyPage />} />
-          <Route path={ROUTE_PATHS.LOGIN} element={<LoginPage />} />
-          <Route path={ROUTE_PATHS.REGISTER} element={<RegisterPage />} />
-          <Route path={ROUTE_PATHS.VERIFY_EMAIL} element={<VerifyEmailPage />} />
-          <Route path={ROUTE_PATHS.UNAUTHORIZED} element={<UnauthorizedPage />} />
-          <Route path={ROUTE_PATHS.NOT_FOUND} element={<NotFoundPage />} />
+            <Route path={ROUTE_PATHS.TERMS} element={<TermsPage />} />
+            <Route path={ROUTE_PATHS.PRIVACY} element={<PrivacyPage />} />
+            <Route path={ROUTE_PATHS.LOGIN} element={<LoginPage />} />
+            <Route path={ROUTE_PATHS.REGISTER} element={<RegisterPage />} />
+            <Route path={ROUTE_PATHS.VERIFY_EMAIL} element={<VerifyEmailPage />} />
+            <Route path={ROUTE_PATHS.UNAUTHORIZED} element={<UnauthorizedPage />} />
+            <Route path={ROUTE_PATHS.NOT_FOUND} element={<NotFoundPage />} />
+          </Route>
         </Route>
 
         {/* 2. Customer Workspace Routes (Customer & Double Accounts only) */}
         <Route element={<RequireRole allowedRoles={['client', 'both']} />}>
           <Route element={<CustomerLayout />}>
-            <Route path={ROUTE_PATHS.CUSTOMER_DASHBOARD} element={<CustomerDashboardPage />} />
-            <Route path={ROUTE_PATHS.CUSTOMER_ALT_DASHBOARD} element={<CustomerDashboardPage />} />
-            <Route path={ROUTE_PATHS.CUSTOMER_REQUESTS} element={<CustomerDashboardPage />} />
-            <Route path={ROUTE_PATHS.CUSTOMER_ALT_PROFILE} element={<ProfileSettingsPage />} />
+            <Route element={<RouteGroupBoundary />}>
+              <Route path={ROUTE_PATHS.CUSTOMER_DASHBOARD} element={<CustomerDashboardPage />} />
+              <Route path={ROUTE_PATHS.CUSTOMER_ALT_DASHBOARD} element={<CustomerDashboardPage />} />
+              <Route path={ROUTE_PATHS.CUSTOMER_REQUESTS} element={<CustomerDashboardPage />} />
+              <Route path={ROUTE_PATHS.CUSTOMER_ALT_PROFILE} element={<ProfileSettingsPage />} />
+            </Route>
           </Route>
         </Route>
 
         {/* 3. Shared Authenticated Routes (All Verified Roles: Profile, Messages, Notifications, Disputes) */}
         <Route element={<RequireAuth requireVerified={true} />}>
           <Route element={<CustomerLayout />}>
-            <Route path={ROUTE_PATHS.CUSTOMER_PROFILE} element={<ProfileSettingsPage />} />
-            <Route path={ROUTE_PATHS.MESSAGES} element={<MessagesInboxPage />} />
-            <Route path={ROUTE_PATHS.MESSAGES_THREAD} element={<MessagesInboxPage />} />
-            <Route path={ROUTE_PATHS.NOTIFICATIONS} element={<NotificationsPage />} />
-            <Route path={ROUTE_PATHS.DISPUTES} element={<DisputesPage />} />
+            <Route element={<RouteGroupBoundary />}>
+              <Route path={ROUTE_PATHS.CUSTOMER_PROFILE} element={<ProfileSettingsPage />} />
+              <Route path={ROUTE_PATHS.MESSAGES} element={<MessagesInboxPage />} />
+              <Route path={ROUTE_PATHS.MESSAGES_THREAD} element={<MessagesInboxPage />} />
+              <Route path={ROUTE_PATHS.NOTIFICATIONS} element={<NotificationsPage />} />
+              <Route path={ROUTE_PATHS.DISPUTES} element={<DisputesPage />} />
+            </Route>
           </Route>
         </Route>
 
         {/* 4. Service Provider Workspace Routes (Maâlem & Double Accounts only) */}
         <Route element={<RequireRole allowedRoles={['provider', 'both']} />}>
           <Route element={<ProviderLayout />}>
-            <Route path={ROUTE_PATHS.PROVIDER_ROOT} element={<ProviderDashboardPage />} />
-            <Route path={ROUTE_PATHS.PROVIDER_DASHBOARD} element={<ProviderDashboardPage />} />
-            <Route path={ROUTE_PATHS.PROVIDER_JOBS} element={<ProviderDashboardPage />} />
-            <Route path={ROUTE_PATHS.PROVIDER_MISSIONS} element={<ProviderDashboardPage />} />
-            <Route path={ROUTE_PATHS.PROVIDER_CARD} element={<ProviderDashboardPage />} />
-            <Route path={ROUTE_PATHS.PROVIDER_SERVICES} element={<ProviderDashboardPage />} />
-            <Route path={ROUTE_PATHS.PROVIDER_CALENDAR} element={<ProviderDashboardPage />} />
-            <Route path={ROUTE_PATHS.PROVIDER_VERIFICATION} element={<ProviderDashboardPage />} />
-            <Route path={ROUTE_PATHS.PROVIDER_EARNINGS} element={<ProviderDashboardPage />} />
-            <Route path={ROUTE_PATHS.PROVIDER_WALLET} element={<ProviderDashboardPage />} />
+            <Route element={<RouteGroupBoundary />}>
+              <Route path={ROUTE_PATHS.PROVIDER_ROOT} element={<ProviderDashboardPage />} />
+              <Route path={ROUTE_PATHS.PROVIDER_DASHBOARD} element={<ProviderDashboardPage />} />
+              <Route path={ROUTE_PATHS.PROVIDER_JOBS} element={<ProviderDashboardPage />} />
+              <Route path={ROUTE_PATHS.PROVIDER_MISSIONS} element={<ProviderDashboardPage />} />
+              <Route path={ROUTE_PATHS.PROVIDER_CARD} element={<ProviderDashboardPage />} />
+              <Route path={ROUTE_PATHS.PROVIDER_SERVICES} element={<ProviderDashboardPage />} />
+              <Route path={ROUTE_PATHS.PROVIDER_CALENDAR} element={<ProviderDashboardPage />} />
+              <Route path={ROUTE_PATHS.PROVIDER_VERIFICATION} element={<ProviderDashboardPage />} />
+              <Route path={ROUTE_PATHS.PROVIDER_EARNINGS} element={<ProviderDashboardPage />} />
+              <Route path={ROUTE_PATHS.PROVIDER_WALLET} element={<ProviderDashboardPage />} />
+            </Route>
           </Route>
         </Route>
 
         {/* 5. Administration Portal Routes (Verified Admins only) */}
         <Route element={<RequireAdmin />}>
-          <Route element={<AdminLayout />}>
-            <Route path={ROUTE_PATHS.ADMIN_ROOT} element={<AdminDashboardPage />} />
-            <Route path={ROUTE_PATHS.ADMIN_VERIFICATIONS} element={<AdminDashboardPage />} />
-            <Route path={ROUTE_PATHS.ADMIN_FINANCE} element={<AdminDashboardPage />} />
-            <Route path={ROUTE_PATHS.ADMIN_LEADS} element={<AdminDashboardPage />} />
-            <Route path={ROUTE_PATHS.ADMIN_USERS} element={<AdminDashboardPage />} />
-            <Route path={ROUTE_PATHS.ADMIN_SUPPORT} element={<AdminDashboardPage />} />
-            <Route path={ROUTE_PATHS.ADMIN_SETTINGS} element={<AdminDashboardPage />} />
-            <Route path={ROUTE_PATHS.ADMIN_AUDIT_LOGS} element={<AdminDashboardPage />} />
-            <Route path={ROUTE_PATHS.ADMIN_DASHBOARD} element={<AdminDashboardPage />} />
-            <Route path={ROUTE_PATHS.ADMIN_WILDCARD} element={<AdminDashboardPage />} />
+          <Route element={<RouteGroupBoundary />}>
+            <Route element={<AdminLayout />}>
+              <Route path={ROUTE_PATHS.ADMIN_ROOT} element={<AdminDashboardPage />} />
+              <Route path={ROUTE_PATHS.ADMIN_VERIFICATIONS} element={<AdminDashboardPage />} />
+              <Route path={ROUTE_PATHS.ADMIN_FINANCE} element={<AdminDashboardPage />} />
+              <Route path={ROUTE_PATHS.ADMIN_LEADS} element={<AdminDashboardPage />} />
+              <Route path={ROUTE_PATHS.ADMIN_USERS} element={<AdminDashboardPage />} />
+              <Route path={ROUTE_PATHS.ADMIN_SUPPORT} element={<AdminDashboardPage />} />
+              <Route path={ROUTE_PATHS.ADMIN_SETTINGS} element={<AdminDashboardPage />} />
+              <Route path={ROUTE_PATHS.ADMIN_AUDIT_LOGS} element={<AdminDashboardPage />} />
+              <Route path={ROUTE_PATHS.ADMIN_DASHBOARD} element={<AdminDashboardPage />} />
+              <Route path={ROUTE_PATHS.ADMIN_WILDCARD} element={<AdminDashboardPage />} />
+            </Route>
           </Route>
         </Route>
 

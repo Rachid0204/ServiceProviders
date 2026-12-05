@@ -3,6 +3,7 @@ import {
   collection,
   query,
   where,
+  orderBy,
   limit,
   startAfter,
   getDoc,
@@ -31,6 +32,7 @@ import {
   CITY_COORDINATES,
   DEFAULT_CATEGORY_IMAGE,
   isSafeImageUrl,
+  maskMoroccanPhone,
   type MoroccanCity,
   type ServiceCategory,
   type UserProfileRecord,
@@ -142,6 +144,12 @@ export function mapFirestoreProviderDoc(id: string, data: DocumentData): VettedP
       typeof data.phone === 'string' && data.phone
         ? data.phone
         : seeded?.phone || '',
+    phoneMasked:
+      typeof data.phoneMasked === 'string' && data.phoneMasked
+        ? data.phoneMasked
+        : maskMoroccanPhone(
+            typeof data.phone === 'string' && data.phone ? data.phone : seeded?.phone || ''
+          ),
     ...(typeof data.whatsappAlertsOptIn === 'boolean'
       ? { whatsappAlertsOptIn: data.whatsappAlertsOptIn }
       : {}),
@@ -195,7 +203,11 @@ export function useProviders(
     let active = true;
     const providersPath = 'providers';
     setIsLoadingProviders(true);
-    const q = query(collection(db, providersPath), limit(PROVIDERS_PAGE_SIZE));
+    const q = query(
+      collection(db, providersPath),
+      orderBy('createdAt', 'desc'),
+      limit(PROVIDERS_PAGE_SIZE)
+    );
     void getDocs(q)
       .then((snapshot) => {
         if (!active) return;
@@ -219,7 +231,7 @@ export function useProviders(
     };
   }, []);
 
-  // Targeted single-doc hydration for the signed-in provider so ownProvider is always available beyond page 1
+  // Targeted single-doc hydration for the signed-in provider (public card + private profile phone)
   useEffect(() => {
     let active = true;
     if (!firebaseUser) {
@@ -227,10 +239,28 @@ export function useProviders(
       return;
     }
     const uid = firebaseUser.uid;
-    void getDoc(doc(db, 'providers', uid))
-      .then((snap) => {
+    void Promise.all([
+      getDoc(doc(db, 'providers', uid)),
+      getDoc(doc(db, 'providers', uid, 'private', 'profile')).catch(() => null),
+    ])
+      .then(([snap, privateSnap]) => {
         if (!active) return;
-        setOwnFirestoreProvider(snap.exists() ? mapFirestoreProviderDoc(snap.id, snap.data()) : null);
+        if (!snap.exists()) {
+          setOwnFirestoreProvider(null);
+          return;
+        }
+        const mapped = mapFirestoreProviderDoc(snap.id, snap.data());
+        const privatePhone =
+          privateSnap && privateSnap.exists() && typeof privateSnap.data().phone === 'string'
+            ? privateSnap.data().phone
+            : '';
+        if (privatePhone) {
+          mapped.phone = privatePhone;
+          if (!mapped.phoneMasked) {
+            mapped.phoneMasked = maskMoroccanPhone(privatePhone);
+          }
+        }
+        setOwnFirestoreProvider(mapped);
       })
       .catch(() => {
         if (active) setOwnFirestoreProvider(null);
@@ -247,6 +277,7 @@ export function useProviders(
     try {
       const nextQ = query(
         collection(db, providersPath),
+        orderBy('createdAt', 'desc'),
         startAfter(lastVisibleDoc),
         limit(PROVIDERS_PAGE_SIZE)
       );
@@ -359,6 +390,7 @@ export function useProviders(
         diplomaAr: 'تأهيل مهني — مول الخدمة',
         completedJobs: 0,
         phone: userProfile.phone,
+        phoneMasked: maskMoroccanPhone(userProfile.phone),
         location: {
           lat: coords.lat,
           lng: coords.lng,

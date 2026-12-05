@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   Award,
   Ban,
-  CheckCircle2,
   Crown,
   ExternalLink,
   MessageCircle,
@@ -33,10 +32,12 @@ import {
   normalizeWhatsAppDigits,
 } from '../../config/pricing';
 import { canPerformAdminAction } from '../../utils/adminDashboardHelpers';
+import { adminText } from '../../i18n/adminCopy';
+import { interpolateCopy } from '../../i18n/uiCopy';
 
 interface UsersCrmModuleProps {
   lang: LanguageCode;
-  adminRole: AdminRole;
+  adminRole: AdminRole | null;
   providers: AdminProviderExtended[];
   users: UserProfileRecord[];
   walletsByUid: Map<string, ProviderWallet>;
@@ -63,7 +64,7 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
   initialSelectedUid,
   onPatchUserStatus,
 }) => {
-  const isAr = lang === 'ar';
+  const copy = adminText(lang).users;
   const [tab, setTab] = useState<CrmTab>('maalems');
   const [search, setSearch] = useState<string>('');
   const [cityFilter, setCityFilter] = useState<string>('all');
@@ -192,20 +193,16 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
       {/* Header & Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            {isAr ? 'دليل المعلمين والزبناء' : 'Utilisateurs & Maâlems (CRM)'}
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Gestion des comptes, soldes crédits, Pro Pass, diplômes OFPPT/ISTA et suspensions.
-          </p>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">{copy.title}</h1>
+          <p className="text-xs text-slate-500 mt-0.5">{copy.subtitle}</p>
         </div>
 
         <div className="inline-flex items-center bg-white border border-slate-200 rounded-lg p-0.5 self-start sm:self-auto">
           {(
             [
-              { id: 'maalems', label: `Maâlems (${counts.maalems})` },
-              { id: 'clients', label: `Clients (${counts.clients})` },
-              { id: 'suspended', label: `Suspendus (${counts.suspended})` },
+              { id: 'maalems', label: interpolateCopy(copy.tabMaalems, { v0: counts.maalems }) },
+              { id: 'clients', label: interpolateCopy(copy.tabClients, { v0: counts.clients }) },
+              { id: 'suspended', label: interpolateCopy(copy.tabSuspended, { v0: counts.suspended }) },
             ] as const
           ).map((tItem) => (
             <button
@@ -232,7 +229,7 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Nom, +212, code MK-XXXX..."
+            placeholder={copy.searchPlaceholder}
             className="w-full ps-8 pe-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-500"
           />
         </div>
@@ -242,7 +239,7 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
           onChange={(e) => setCityFilter(e.target.value)}
           className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-700"
         >
-          <option value="all">Toutes villes</option>
+          <option value="all">{copy.allCities}</option>
           {MOROCCAN_CITIES.map((c) => (
             <option key={c} value={c}>
               {c}
@@ -257,7 +254,7 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
               onChange={(e) => setTradeFilter(e.target.value)}
               className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-700"
             >
-              <option value="all">Tous métiers</option>
+              <option value="all">{copy.allTrades}</option>
               {SERVICE_CATEGORIES.map((c) => (
                 <option key={c} value={c}>
                   {c}
@@ -270,9 +267,9 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
               onChange={(e) => setCinFilter(e.target.value)}
               className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-700"
             >
-              <option value="all">CIN (tous)</option>
-              <option value="verified">CIN Vérifiée</option>
-              <option value="pending">CIN En attente</option>
+              <option value="all">{copy.allCin}</option>
+              <option value="verified">{copy.cinVerified}</option>
+              <option value="pending">{copy.cinPending}</option>
             </select>
 
             <select
@@ -280,9 +277,9 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
               onChange={(e) => setProPassFilter(e.target.value)}
               className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-700"
             >
-              <option value="all">Pro Pass (tous)</option>
-              <option value="active">Pro Pass Actif</option>
-              <option value="inactive">Standard</option>
+              <option value="all">{copy.allProPass}</option>
+              <option value="active">{copy.proPassActive}</option>
+              <option value="inactive">{copy.proPassStandard}</option>
             </select>
 
             <select
@@ -290,8 +287,8 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
               onChange={(e) => setAvailFilter(e.target.value)}
               className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-700"
             >
-              <option value="all">Disponibilité</option>
-              <option value="now">Disponible maintenant</option>
+              <option value="all">{copy.availabilityFilter}</option>
+              <option value="now">{copy.availableNow}</option>
             </select>
 
             <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer ps-1">
@@ -301,7 +298,7 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                 onChange={(e) => setLowBalanceOnly(e.target.checked)}
                 className="rounded border-slate-300 text-emerald-600"
               />
-              <span>Solde ≤ 2 cr</span>
+              <span>{copy.lowBalanceOnly}</span>
             </label>
           </>
         )}
@@ -314,18 +311,18 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
             <table className="w-full text-xs">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-500">
-                  <th className="px-4 py-3 text-start font-semibold">Maâlem & Code</th>
-                  <th className="px-4 py-3 text-start font-semibold">Métier & Ville</th>
-                  <th className="px-4 py-3 text-start font-semibold">Statut CIN / Badges</th>
-                  <th className="px-4 py-3 text-end font-semibold">Solde</th>
-                  <th className="px-4 py-3 text-end font-semibold">Fiche</th>
+                  <th className="px-4 py-3 text-start font-semibold">{copy.colMaalemCode}</th>
+                  <th className="px-4 py-3 text-start font-semibold">{copy.colTradeCity}</th>
+                  <th className="px-4 py-3 text-start font-semibold">{copy.colCinBadges}</th>
+                  <th className="px-4 py-3 text-end font-semibold">{copy.colBalance}</th>
+                  <th className="px-4 py-3 text-end font-semibold">{copy.colProfile}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredMaalems.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
-                      Aucun Maâlem trouvé pour ces filtres.
+                      {copy.emptyMaalems}
                     </td>
                   </tr>
                 ) : (
@@ -354,11 +351,13 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                               p.verifiedBadge ? 'text-emerald-700' : 'text-amber-700'
                             }`}
                           >
-                            {p.verifiedBadge ? 'CIN Vérifiée' : 'CIN En attente'}
+                            {p.verifiedBadge ? copy.cinVerified : copy.cinPending}
                           </span>
                           {p.ofpptVerified && <span className="text-slate-500"> · OFPPT/ISTA</span>}
                           {proActive && <span className="text-emerald-700 font-semibold"> · Pro Pass</span>}
-                          {p.isAvailableNow && <span className="text-emerald-600"> · Dispo</span>}
+                          {p.isAvailableNow && (
+                            <span className="text-emerald-600"> · {copy.availableTag}</span>
+                          )}
                         </td>
                         <td
                           className={`px-4 py-3 text-end font-bold tabular-nums ${
@@ -374,7 +373,7 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                             data-testid={`open-user-drawer-${p.uid}`}
                             className="px-2.5 py-1.5 text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer"
                           >
-                            Gérer
+                            {copy.manageBtn}
                           </button>
                         </td>
                       </tr>
@@ -387,17 +386,17 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
             <table className="w-full text-xs">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-500">
-                  <th className="px-4 py-3 text-start font-semibold">Utilisateur</th>
-                  <th className="px-4 py-3 text-start font-semibold">Ville & Quartier</th>
-                  <th className="px-4 py-3 text-start font-semibold">Statut</th>
-                  <th className="px-4 py-3 text-end font-semibold">Fiche</th>
+                  <th className="px-4 py-3 text-start font-semibold">{copy.colUser}</th>
+                  <th className="px-4 py-3 text-start font-semibold">{copy.colCityNeighborhood}</th>
+                  <th className="px-4 py-3 text-start font-semibold">{copy.colStatus}</th>
+                  <th className="px-4 py-3 text-end font-semibold">{copy.colProfile}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredClientsOrSuspended.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="px-4 py-10 text-center text-slate-500">
-                      Aucun compte dans cette vue.
+                      {copy.emptyAccounts}
                     </td>
                   </tr>
                 ) : (
@@ -416,7 +415,7 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                             u.accountStatus === 'suspended' ? 'text-rose-700' : 'text-emerald-700'
                           }`}
                         >
-                          {u.accountStatus === 'suspended' ? 'Suspendu' : 'Actif'}
+                          {u.accountStatus === 'suspended' ? copy.statusSuspended : copy.statusActive}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-end">
@@ -425,7 +424,7 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                           onClick={() => setSelectedUid(u.uid)}
                           className="px-2.5 py-1.5 text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer"
                         >
-                          Gérer
+                          {copy.manageBtn}
                         </button>
                       </td>
                     </tr>
@@ -457,14 +456,14 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                   {selectedDetail.fullName}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  {selectedDetail.provider ? `${selectedDetail.provider.category} · ` : 'Client · '}
+                  {selectedDetail.provider ? `${selectedDetail.provider.category} · ` : copy.clientPrefix}
                   {selectedDetail.city} · {selectedDetail.phone || '—'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedUid(null)}
-                aria-label="Fermer"
+                aria-label={copy.closeAria}
                 className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -479,7 +478,7 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                 className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg"
               >
                 <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Contacter sur WhatsApp ({selectedDetail.phone})</span>
+                <span>{interpolateCopy(copy.contactWhatsapp, { v0: selectedDetail.phone })}</span>
                 <ExternalLink className="w-3 h-3 text-slate-400" />
               </a>
             )}
@@ -488,21 +487,21 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
             {selectedDetail.provider && (
               <div className="grid grid-cols-3 gap-3 text-center">
                 <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                  <div className="text-xs text-slate-500">Solde</div>
+                  <div className="text-xs text-slate-500">{copy.balanceLabel}</div>
                   <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
                     {selectedDetail.wallet?.balance ?? 0} cr
                   </div>
                 </div>
                 <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                  <div className="text-xs text-slate-500">Total acheté</div>
+                  <div className="text-xs text-slate-500">{copy.totalPurchasedLabel}</div>
                   <div className="text-base font-bold text-slate-900 tabular-nums mt-0.5">
                     {selectedDetail.wallet?.totalPurchasedMAD ?? 0} DH
                   </div>
                 </div>
                 <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                  <div className="text-xs text-slate-500">Pro Pass</div>
+                  <div className="text-xs text-slate-500">{copy.proPassLabel}</div>
                   <div className="text-xs font-bold text-emerald-700 mt-1.5">
-                    {selectedDetail.proPassActive ? 'Actif' : 'Inactif'}
+                    {selectedDetail.proPassActive ? copy.activeLabel : copy.inactiveLabel}
                   </div>
                 </div>
               </div>
@@ -514,17 +513,19 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                     <Crown className="w-4 h-4 text-emerald-600" />
-                    <span>Maâlem Pro Pass</span>
+                    <span>{copy.proPassTitle}</span>
                   </h3>
                   <span className="text-xs text-slate-500 tabular-nums">
                     {selectedDetail.wallet?.proPassExpiresAtIso
-                      ? `Expire : ${selectedDetail.wallet.proPassExpiresAtIso.slice(0, 10)}`
-                      : 'Non abonné'}
+                      ? interpolateCopy(copy.expiresLabel, {
+                          v0: selectedDetail.wallet.proPassExpiresAtIso.slice(0, 10),
+                        })
+                      : copy.notSubscribed}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="text-xs text-slate-600">
-                    Durée (jours)
+                    {copy.durationDaysLabel}
                     <input
                       type="number"
                       value={proPassDays}
@@ -533,7 +534,7 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                     />
                   </label>
                   <label className="text-xs text-slate-600">
-                    Crédits bonus inclus
+                    {copy.bonusCreditsLabel}
                     <input
                       type="number"
                       value={proPassBonus}
@@ -551,12 +552,15 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                         proPassEnabled: true,
                         proPassDays: Number(proPassDays) || 30,
                         proPassBonusCredits: Number(proPassBonus) || 0,
-                        reason: `Activation Pro Pass (${proPassDays}j, +${proPassBonus} cr)`,
+                        reason: interpolateCopy(copy.proPassActivateReason, {
+                          v0: proPassDays,
+                          v1: proPassBonus,
+                        }),
                       })
                     }
                     className="flex-1 px-3 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg cursor-pointer disabled:opacity-50"
                   >
-                    Activer Pro Pass
+                    {copy.activateProPassBtn}
                   </button>
                   {selectedDetail.proPassActive && (
                     <button
@@ -565,12 +569,12 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                       onClick={() =>
                         void onPatchUserStatus(selectedDetail.uid, {
                           proPassEnabled: false,
-                          reason: 'Désactivation Pro Pass depuis CRM Admin',
+                          reason: copy.proPassDeactivateReason,
                         })
                       }
                       className="px-3 py-2 text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer"
                     >
-                      Désactiver
+                      {copy.deactivateBtn}
                     </button>
                   )}
                 </div>
@@ -582,7 +586,7 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
               <div className="p-4 rounded-xl border border-slate-200 flex items-center justify-between">
                 <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
                   <Award className="w-4 h-4 text-emerald-600" />
-                  <span>Badge Diplômé OFPPT / ISTA</span>
+                  <span>{copy.ofpptBadgeTitle}</span>
                 </div>
                 <button
                   type="button"
@@ -591,8 +595,8 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                     void onPatchUserStatus(selectedDetail.uid, {
                       ofpptVerified: !selectedDetail.provider?.ofpptVerified,
                       reason: selectedDetail.provider?.ofpptVerified
-                        ? 'Retrait badge diplôme OFPPT/ISTA'
-                        : 'Attribution badge diplôme OFPPT/ISTA',
+                        ? copy.ofpptRevokeReason
+                        : copy.ofpptGrantReason,
                     })
                   }
                   className={`px-3 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer ${
@@ -601,7 +605,7 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                       : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                   }`}
                 >
-                  {selectedDetail.provider.ofpptVerified ? 'Actif' : 'Activer'}
+                  {selectedDetail.provider.ofpptVerified ? copy.activeLabel : copy.ofpptActivateBtn}
                 </button>
               </div>
             )}
@@ -610,13 +614,13 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
             {canManageUsers && (
               <div className="p-4 rounded-xl border border-rose-200 bg-rose-50/30 space-y-2.5">
                 <h3 className="text-xs font-bold text-rose-950">
-                  {selectedDetail.isSuspended ? 'Réactiver le compte' : 'Suspendre le compte'}
+                  {selectedDetail.isSuspended ? copy.reactivateTitle : copy.suspendTitle}
                 </h3>
                 <input
                   type="text"
                   value={suspendReason}
                   onChange={(e) => setSuspendReason(e.target.value)}
-                  placeholder="Motif obligatoire (ex : Non-respect charte / Réclamation résolue)"
+                  placeholder={copy.suspendReasonPlaceholder}
                   className="w-full px-3 py-2 text-xs bg-white border border-rose-200 rounded-lg"
                 />
                 <button
@@ -639,12 +643,12 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                   {selectedDetail.isSuspended ? (
                     <>
                       <UserCheck className="w-3.5 h-3.5" />
-                      <span>Réactiver le compte</span>
+                      <span>{copy.reactivateBtn}</span>
                     </>
                   ) : (
                     <>
                       <Ban className="w-3.5 h-3.5" />
-                      <span>Suspendre le compte</span>
+                      <span>{copy.suspendBtn}</span>
                     </>
                   )}
                 </button>
@@ -655,7 +659,7 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
             {selectedDetail.recentLedger.length > 0 && (
               <div className="space-y-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Derniers mouvements crédits
+                  {copy.recentLedgerTitle}
                 </h3>
                 <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
                   {selectedDetail.recentLedger.map((entry) => (
@@ -682,7 +686,9 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
             {selectedDetail.recentBookings.length > 0 && (
               <div className="space-y-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Réservations récentes ({selectedDetail.recentBookings.length})
+                  {interpolateCopy(copy.recentBookingsTitle, {
+                    v0: selectedDetail.recentBookings.length,
+                  })}
                 </h3>
                 <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
                   {selectedDetail.recentBookings.map((b) => (

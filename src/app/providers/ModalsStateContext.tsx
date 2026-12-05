@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, {
+  createContext,
+  use,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+} from 'react';
 import type {
   BookingRecord,
   JobUrgency,
@@ -8,6 +16,7 @@ import type {
   UserRole,
   VettedProvider,
 } from '../../utils/marketplace';
+import { MarketplaceContext } from './MarketplaceCompatContext';
 
 export interface PostJobModalDefaults {
   category?: ServiceCategory;
@@ -40,10 +49,35 @@ export const ModalsStateContext = createContext<ModalsStateContextValue | null>(
 
 export function useModalsState(): ModalsStateContextValue {
   const ctx = useContext(ModalsStateContext);
-  if (!ctx) {
-    throw new Error('useModalsState must be used inside ModalsStateProvider');
+  if (ctx) return ctx;
+  const legacy = use(MarketplaceContext);
+  if (legacy) {
+    return {
+      authModalIntent: legacy.authModalIntent,
+      setAuthModalIntent: legacy.setAuthModalIntent,
+      isPostJobModalOpen: legacy.isPostJobModalOpen,
+      postJobModalDefaults: legacy.postJobModalDefaults ?? null,
+      setIsPostJobModalOpen: legacy.setIsPostJobModalOpen,
+      openPostJobModal:
+        legacy.openPostJobModal ??
+        (() => {
+          legacy.setIsPostJobModalOpen(true);
+        }),
+      bookingProvider: legacy.bookingProvider,
+      bookingServiceItem: legacy.bookingServiceItem,
+      setBookingProvider: legacy.setBookingProvider,
+      openBookingModal: legacy.openBookingModal,
+      detailBooking: legacy.detailBooking,
+      setDetailBooking: legacy.setDetailBooking,
+      cancellingBooking: legacy.cancellingBooking,
+      setCancellingBooking: legacy.setCancellingBooking,
+      reschedulingBooking: legacy.reschedulingBooking,
+      setReschedulingBooking: legacy.setReschedulingBooking,
+      reviewingBooking: legacy.reviewingBooking,
+      setReviewingBooking: legacy.setReviewingBooking,
+    };
   }
-  return ctx;
+  throw new Error('useModalsState must be used inside ModalsStateProvider');
 }
 
 export const ModalsStateProvider: React.FC<{

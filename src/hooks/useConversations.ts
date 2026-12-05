@@ -3,6 +3,7 @@ import {
   collection,
   query,
   where,
+  orderBy,
   limit,
   onSnapshot,
   doc,
@@ -69,11 +70,13 @@ export function useConversations(
     const clientQ = query(
       collection(db, 'conversations'),
       where('clientId', '==', uid),
+      orderBy('updatedAt', 'desc'),
       limit(100)
     );
     const providerQ = query(
       collection(db, 'conversations'),
       where('providerId', '==', uid),
+      orderBy('updatedAt', 'desc'),
       limit(100)
     );
 

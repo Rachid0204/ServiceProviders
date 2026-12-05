@@ -241,9 +241,6 @@ export function useAdminData(params: {
   const [isCheckingAdmin, setIsCheckingAdmin] = useState<boolean>(true);
   const [liveUsers, setLiveUsers] = useState<UserProfileRecord[]>([]);
   const [liveBookings, setLiveBookings] = useState<BookingRecord[]>([]);
-  const [liveLogs, setLiveLogs] = useState<AdminAuditLog[]>([]);
-  const [liveWithdrawals, setLiveWithdrawals] = useState<WithdrawalRecord[]>([]);
-  const [liveReviews, setLiveReviews] = useState<AdminReviewItem[]>([]);
   const [isLoadingAdmin, setIsLoadingAdmin] = useState<boolean>(false);
   const [adminToast, setAdminToast] = useState<AdminToastMessage | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -299,7 +296,7 @@ export function useAdminData(params: {
 
       if (enabled) {
         try {
-          await getDocs(query(collection(db, 'adminLogs'), limit(1)));
+          await getDocs(query(collection(db, 'admin_audit_logs'), limit(1)));
           if (!cancelled) {
             setIsLiveAdmin(true);
             setIsCheckingAdmin(false);
@@ -326,16 +323,13 @@ export function useAdminData(params: {
     if (!enabled || !authReady || !isLiveAdmin) {
       setLiveUsers([]);
       setLiveBookings([]);
-      setLiveLogs([]);
-      setLiveWithdrawals([]);
-      setLiveReviews([]);
       setIsLoadingAdmin(false);
       return;
     }
 
     setIsLoadingAdmin(true);
     const unsubUsers = onSnapshot(
-      query(collection(db, 'users'), limit(300)),
+      query(collection(db, 'users'), orderBy('createdAt', 'desc'), limit(300)),
       (snap) => {
         const list: UserProfileRecord[] = snap.docs.map((d) => {
           const data = d.data();
@@ -369,7 +363,7 @@ export function useAdminData(params: {
     );
 
     const unsubBookings = onSnapshot(
-      query(collection(db, 'bookings'), limit(300)),
+      query(collection(db, 'bookings'), orderBy('createdAt', 'desc'), limit(300)),
       (snap) => {
         setLiveBookings(snap.docs.map((d) => mapAdminFirestoreBooking(d.id, d.data())));
       },
@@ -378,96 +372,11 @@ export function useAdminData(params: {
       }
     );
 
-    const unsubWithdrawals = onSnapshot(
-      query(collection(db, 'withdrawals'), limit(200)),
-      (snap) => {
-        setLiveWithdrawals(
-          snap.docs.map((d) => {
-            const data = d.data();
-            return {
-              id: d.id,
-              providerId: String(data.providerId || ''),
-              providerName: String(data.providerName || 'Maâlem'),
-              city: (data.city as MoroccanCity) || 'Casablanca',
-              bankName: String(data.bankName || ''),
-              ribMasked: String(data.ribMasked || ''),
-              amountMad: Number(data.amountMad || 0),
-              status: (data.status as WithdrawalStatus) || 'pending',
-              adminNote: data.adminNote ? String(data.adminNote) : undefined,
-              createdAtIso: formatTimestamp(data.createdAt),
-            };
-          })
-        );
-      },
-      (err) => {
-        reportFirestoreError(err, OperationType.LIST, 'withdrawals');
-      }
-    );
-
-    const unsubReviews = onSnapshot(
-      query(collection(db, 'reviews'), limit(200)),
-      (snap) => {
-        const providerById = new Map(allProviders.map((p) => [p.id, p]));
-        const items: AdminReviewItem[] = snap.docs.map((d) => {
-          const data = d.data();
-          const pid = String(data.providerId || '');
-          const prov = providerById.get(pid);
-          return {
-            id: d.id,
-            providerId: pid,
-            providerNameFr: prov?.fullNameFr || pid,
-            providerNameAr: prov?.fullNameAr || pid,
-            category: prov?.category || 'Plomberie',
-            city: prov?.location.city || 'Casablanca',
-            authorName: String(data.authorName || 'Client'),
-            quartier: String(data.quartier || ''),
-            rating: Number(data.rating || 5),
-            date: formatTimestamp(data.createdAt).slice(0, 10),
-            commentFr: String(data.comment || ''),
-            commentAr: String(data.comment || ''),
-            isLiveFirestore: true,
-          };
-        });
-        items.sort((a, b) => b.date.localeCompare(a.date));
-        setLiveReviews(items);
-      },
-      (err) => {
-        reportFirestoreError(err, OperationType.LIST, 'reviews');
-      }
-    );
-
-    const unsubLogs = onSnapshot(
-      query(collection(db, 'adminLogs'), orderBy('createdAt', 'desc'), limit(100)),
-      (snap) => {
-        setLiveLogs(
-          snap.docs.map((d) => {
-            const data = d.data();
-            return {
-              id: d.id,
-              adminUid: String(data.adminUid || ''),
-              adminEmail: String(data.adminEmail || ''),
-              actionType: (data.actionType as AdminActionType) || 'booking_override',
-              targetCollection: (data.targetCollection as AdminTargetCollection) || 'bookings',
-              targetId: String(data.targetId || ''),
-              summary: String(data.summary || ''),
-              createdAtIso: formatTimestamp(data.createdAt),
-            };
-          })
-        );
-      },
-      (err) => {
-        reportFirestoreError(err, OperationType.LIST, 'adminLogs');
-      }
-    );
-
     return () => {
       unsubUsers();
       unsubBookings();
-      unsubWithdrawals();
-      unsubReviews();
-      unsubLogs();
     };
-  }, [enabled, authReady, isLiveAdmin, allProviders]);
+  }, [enabled, authReady, isLiveAdmin]);
 
   const showToast = (msg: AdminToastMessage) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -484,20 +393,22 @@ export function useAdminData(params: {
     summary: string
   ) => {
     if (!isLiveAdmin || !firebaseUser) return;
-    const logId = `log-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
-    const safeSummary = summary.slice(0, 295);
+    const logId = `audit_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+    const safeReason = summary.slice(0, 295) || actionType;
     try {
-      await setDoc(doc(db, 'adminLogs', logId), {
+      await setDoc(doc(db, 'admin_audit_logs', logId), {
         adminUid: firebaseUser.uid,
         adminEmail: firebaseUser.email || DEFAULT_ADMIN_EMAIL_PLACEHOLDER,
         actionType,
         targetCollection,
         targetId,
-        summary: safeSummary,
+        beforeState: null,
+        afterState: { summary: safeReason },
+        reason: safeReason,
         createdAt: serverTimestamp(),
       });
     } catch (err) {
-      reportFirestoreError(err, OperationType.CREATE, `adminLogs/${logId}`);
+      reportFirestoreError(err, OperationType.CREATE, `admin_audit_logs/${logId}`);
     }
   };
 
@@ -518,9 +429,9 @@ export function useAdminData(params: {
   }, [isLiveAdmin, liveUsers]);
 
   const adminReviews = useMemo<AdminReviewItem[]>(() => {
-    if (isLiveAdmin) return liveReviews;
+    if (isLiveAdmin) return [];
     return flattenProviderReviews(allProviders);
-  }, [isLiveAdmin, liveReviews, allProviders]);
+  }, [isLiveAdmin, allProviders]);
 
   const analytics = useMemo(
     () =>
@@ -948,12 +859,12 @@ export function useAdminData(params: {
 
     try {
       const wdRef = doc(db, 'withdrawals', withdrawal.id);
-      const providerRef = doc(db, 'providers', withdrawal.providerId);
+      const providerPrivateRef = doc(db, 'providers', withdrawal.providerId, 'private', 'profile');
 
       await runTransaction(db, async (tx) => {
-        const [wdSnap, providerSnap] = await Promise.all([
+        const [wdSnap, providerPrivateSnap] = await Promise.all([
           tx.get(wdRef),
-          tx.get(providerRef),
+          tx.get(providerPrivateRef),
         ]);
         const prevStatus = wdSnap.exists()
           ? (wdSnap.data().status as WithdrawalStatus)
@@ -967,13 +878,13 @@ export function useAdminData(params: {
           updatedAt: serverTimestamp(),
         });
 
-        if (!wasSettled && willBeSettled && providerSnap.exists()) {
-          const currentBalance = Number(providerSnap.data().withdrawableBalanceMad ?? 0);
+        if (!wasSettled && willBeSettled && providerPrivateSnap.exists()) {
+          const currentBalance = Number(providerPrivateSnap.data().withdrawableBalanceMad ?? 0);
           const nextBalance = Math.max(
             0,
             Math.round(currentBalance - Math.round(withdrawal.amountMad))
           );
-          tx.update(providerRef, {
+          tx.update(providerPrivateRef, {
             withdrawableBalanceMad: nextBalance,
             updatedAt: serverTimestamp(),
           });
@@ -1001,7 +912,7 @@ export function useAdminData(params: {
     }
   };
 
-  // Action 8: Persist System Settings to Firestore systemSettings/global (with strict validation)
+  // Action 8: Persist System Settings to Firestore system_config/topup_instructions (with strict validation)
   const saveSystemSettings = async (patch: Partial<SystemSettingsRecord>) => {
     if (!isLiveAdmin || !firebaseUser) return;
     const rawSupportPhone =
@@ -1032,23 +943,28 @@ export function useAdminData(params: {
     };
 
     try {
-      await setDoc(doc(db, 'systemSettings', 'global'), {
-        platformFeePct: nextSettings.platformFeePct,
-        minWithdrawalMad: nextSettings.minWithdrawalMad,
-        autoRefundOnProviderCancel: nextSettings.autoRefundOnProviderCancel,
-        requireKycForEscrowPayout: nextSettings.requireKycForEscrowPayout,
-        cmiEscrowEnabled: nextSettings.cmiEscrowEnabled,
-        supportWhatsAppPhone: nextSettings.supportWhatsAppPhone,
-        updatedByEmail: nextSettings.updatedByEmail,
-        updatedAt: serverTimestamp(),
-      });
+      await setDoc(
+        doc(db, 'system_config', 'topup_instructions'),
+        {
+          platformFeePct: nextSettings.platformFeePct,
+          minWithdrawalMad: nextSettings.minWithdrawalMad,
+          autoRefundOnProviderCancel: nextSettings.autoRefundOnProviderCancel,
+          requireKycForEscrowPayout: nextSettings.requireKycForEscrowPayout,
+          cmiEscrowEnabled: nextSettings.cmiEscrowEnabled,
+          supportWhatsAppPhone: nextSettings.supportWhatsAppPhone,
+          updatedByEmail: nextSettings.updatedByEmail,
+          updatedByUid: firebaseUser.uid,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
 
       onUpdateLocalSettings(nextSettings);
 
       await appendAuditLog(
         'settings_updated',
-        'settings',
-        'global',
+        'system_config',
+        'topup_instructions',
         `Paramètres système enregistrés : Commission ${nextSettings.platformFeePct}%, Retrait min ${nextSettings.minWithdrawalMad} DH`
       );
 
@@ -1057,7 +973,7 @@ export function useAdminData(params: {
         ar: `تم حفظ إعدادات النظام بنجاح (العمولة ${nextSettings.platformFeePct}%)`,
       });
     } catch (err) {
-      reportFirestoreError(err, OperationType.WRITE, 'systemSettings/global');
+      reportFirestoreError(err, OperationType.WRITE, 'system_config/topup_instructions');
       showToast({
         fr: 'Erreur Firestore lors de la sauvegarde des paramètres.',
         ar: 'تعذر حفظ إعدادات النظام.',
@@ -1075,8 +991,8 @@ export function useAdminData(params: {
     adminBookings,
     adminUsers,
     adminReviews,
-    auditLogs: liveLogs,
-    withdrawals: liveWithdrawals,
+    auditLogs: [] as AdminAuditLog[],
+    withdrawals: [] as WithdrawalRecord[],
     systemSettings,
     analytics,
     toggleProviderCinVerification,

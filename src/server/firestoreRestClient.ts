@@ -21,6 +21,98 @@ export interface FirestoreRestWriteOp {
   mustExist?: boolean;
 }
 
+export type FirestoreRestFilterOp =
+  | 'EQUAL'
+  | 'NOT_EQUAL'
+  | 'LESS_THAN'
+  | 'LESS_THAN_OR_EQUAL'
+  | 'GREATER_THAN'
+  | 'GREATER_THAN_OR_EQUAL'
+  | 'IN';
+
+export interface FirestoreRestQueryFilter {
+  field: string;
+  op?: FirestoreRestFilterOp;
+  value: unknown;
+}
+
+export interface FirestoreRestOrderBy {
+  field: string;
+  direction?: 'ASCENDING' | 'DESCENDING';
+}
+
+export type FirestoreRestAggregation =
+  | { alias: string; type: 'count' }
+  | { alias: string; type: 'sum'; field: string }
+  | { alias: string; type: 'avg'; field: string };
+
+export function buildStructuredQuery(
+  collectionId: string,
+  filters: FirestoreRestQueryFilter[] = [],
+  options?: { limit?: number; orderBy?: FirestoreRestOrderBy[] }
+): Record<string, unknown> {
+  const cleanCollection = collectionId.replace(/^\/+/, '');
+  const structuredQuery: Record<string, unknown> = {
+    from: [{ collectionId: cleanCollection }],
+  };
+
+  if (filters.length === 1) {
+    const f = filters[0];
+    structuredQuery.where = {
+      fieldFilter: {
+        field: { fieldPath: f.field },
+        op: f.op || 'EQUAL',
+        value: toFirestoreValue(f.value),
+      },
+    };
+  } else if (filters.length > 1) {
+    structuredQuery.where = {
+      compositeFilter: {
+        op: 'AND',
+        filters: filters.map((f) => ({
+          fieldFilter: {
+            field: { fieldPath: f.field },
+            op: f.op || 'EQUAL',
+            value: toFirestoreValue(f.value),
+          },
+        })),
+      },
+    };
+  }
+
+  if (options?.orderBy && options.orderBy.length > 0) {
+    structuredQuery.orderBy = options.orderBy.map((o) => ({
+      field: { fieldPath: o.field },
+      direction: o.direction || 'DESCENDING',
+    }));
+  }
+
+  if (typeof options?.limit === 'number' && options.limit > 0) {
+    structuredQuery.limit = Math.max(1, Math.min(300, Math.round(options.limit)));
+  }
+
+  return structuredQuery;
+}
+
+export function buildStructuredAggregationQuery(
+  collectionId: string,
+  aggregations: FirestoreRestAggregation[],
+  filters: FirestoreRestQueryFilter[] = []
+): Record<string, unknown> {
+  return {
+    structuredQuery: buildStructuredQuery(collectionId, filters),
+    aggregations: aggregations.map((agg) => {
+      if (agg.type === 'count') {
+        return { alias: agg.alias, count: {} };
+      }
+      if (agg.type === 'sum') {
+        return { alias: agg.alias, sum: { field: { fieldPath: agg.field } } };
+      }
+      return { alias: agg.alias, avg: { field: { fieldPath: agg.field } } };
+    }),
+  };
+}
+
 export class FirestoreRestError extends Error {
   readonly status: number;
   readonly body: string;
@@ -231,6 +323,92 @@ export class FirestoreRestClient {
     });
   }
 
+  async runQuery(
+    collectionId: string,
+    filters: FirestoreRestQueryFilter[],
+    limitCount = 50,
+    orderByList?: FirestoreRestOrderBy[]
+  ): Promise<Array<{ id: string; data: Record<string, unknown> }>> {
+    const structuredQuery = buildStructuredQuery(collectionId, filters, {
+      limit: limitCount,
+      orderBy: orderByList,
+    });
+    const res = await fetch(`${this.documentsBaseUrl}:runQuery`, {
+      method: 'POST',
+      headers: this.buildHeaders(),
+      body: JSON.stringify({ structuredQuery }),
+    });
+    if (res.status === 404) {
+      return [];
+    }
+    if (!res.ok) {
+      const body = await res.text();
+      throw new FirestoreRestError(
+        res.status,
+        `Firestore runQuery ${collectionId} failed (${res.status})`,
+        body
+      );
+    }
+    const rows = (await res.json()) as Array<{
+      document?: { name?: string; fields?: Record<string, unknown> };
+    }>;
+    if (!Array.isArray(rows)) return [];
+    const out: Array<{ id: string; data: Record<string, unknown> }> = [];
+    for (const row of rows) {
+      if (!row?.document?.name) continue;
+      const segments = String(row.document.name).split('/');
+      const id = segments[segments.length - 1] || '';
+      if (!id) continue;
+      out.push({
+        id,
+        data: decodeFirestoreDocumentFields(row.document.fields),
+      });
+    }
+    return out;
+  }
+
+  async runAggregationQuery(
+    collectionId: string,
+    aggregations: FirestoreRestAggregation[],
+    filters: FirestoreRestQueryFilter[] = []
+  ): Promise<Record<string, number>> {
+    const structuredAggregationQuery = buildStructuredAggregationQuery(
+      collectionId,
+      aggregations,
+      filters
+    );
+    const res = await fetch(`${this.documentsBaseUrl}:runAggregationQuery`, {
+      method: 'POST',
+      headers: this.buildHeaders(),
+      body: JSON.stringify({ structuredAggregationQuery }),
+    });
+    if (!res.ok) {
+      const body = await res.text();
+      throw new FirestoreRestError(
+        res.status,
+        `Firestore runAggregationQuery ${collectionId} failed (${res.status})`,
+        body
+      );
+    }
+    const rows = (await res.json()) as Array<{
+      result?: { aggregateFields?: Record<string, unknown> };
+    }>;
+    const totals: Record<string, number> = {};
+    for (const agg of aggregations) {
+      totals[agg.alias] = 0;
+    }
+    if (!Array.isArray(rows)) return totals;
+    for (const row of rows) {
+      const fields = row?.result?.aggregateFields;
+      if (!fields) continue;
+      for (const [alias, rawVal] of Object.entries(fields)) {
+        const parsed = fromFirestoreValue(rawVal);
+        totals[alias] = typeof parsed === 'number' && Number.isFinite(parsed) ? parsed : 0;
+      }
+    }
+    return totals;
+  }
+
   async beginTransaction(): Promise<string> {
     const res = await fetch(`${this.documentsBaseUrl}:beginTransaction`, {
       method: 'POST',
@@ -297,6 +475,26 @@ export class FirestoreRestClient {
       const body = await res.text();
       throw new FirestoreRestError(res.status, `Firestore commit failed (${res.status})`, body);
     }
+  }
+
+  async deleteDocument(docPath: string): Promise<boolean> {
+    const cleanPath = docPath.replace(/^\/+/, '');
+    const res = await fetch(`${this.documentsBaseUrl}/${cleanPath}`, {
+      method: 'DELETE',
+      headers: this.buildHeaders(),
+    });
+    if (res.status === 404) {
+      return false;
+    }
+    if (!res.ok) {
+      const body = await res.text();
+      throw new FirestoreRestError(
+        res.status,
+        `Firestore DELETE ${cleanPath} failed (${res.status})`,
+        body
+      );
+    }
+    return true;
   }
 
   async rollbackTransaction(transaction: string): Promise<void> {

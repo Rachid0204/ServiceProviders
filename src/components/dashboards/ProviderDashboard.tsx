@@ -156,9 +156,12 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
     onPublished: () => setUpgradingFromClient(false),
   });
 
-  const { services: providerServices } = useProviderServices(firebaseUser?.uid, lang);
-  const { schedule: providerSchedule } = useProviderAvailability(firebaseUser?.uid, lang);
-  const { kycDoc: providerKycDoc } = useProviderVerification(firebaseUser?.uid, lang);
+  const providerServicesState = useProviderServices(firebaseUser?.uid, lang);
+  const providerAvailabilityState = useProviderAvailability(firebaseUser?.uid, lang);
+  const providerVerificationState = useProviderVerification(firebaseUser?.uid, lang);
+  const providerServices = providerServicesState.services;
+  const providerSchedule = providerAvailabilityState.schedule;
+  const providerKycDoc = providerVerificationState.kycDoc;
   const {
     wallet: providerWallet,
     ledger: walletLedger,
@@ -182,7 +185,7 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
         ownProvider,
         activeServiceCount: providerServices.filter((s) => s.isActive).length,
         hasAvailabilityConfigured: Boolean(providerSchedule.updatedAtIso),
-        hasKycSubmission: Boolean(providerKycDoc),
+        kycDoc: providerKycDoc,
       }),
     [userProfile, ownProvider, providerServices, providerSchedule.updatedAtIso, providerKycDoc]
   );
@@ -276,17 +279,56 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
                 : uiText(isAr).provider.configurationDeVotreFicheMaalem}
             </h1>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-              {onboarding.isCinVerified ? (
-                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+              {onboarding.verificationState === 'verified' ? (
+                <span
+                  data-testid="provider-header-cin-status"
+                  data-cin-state="verified"
+                  className="inline-flex items-center gap-1 font-semibold text-emerald-700"
+                >
                   <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                   <span>{t.verifiedCinLabel}</span>
                 </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 font-semibold text-amber-800">
+              ) : onboarding.verificationState === 'pending_review' ? (
+                <span
+                  data-testid="provider-header-cin-status"
+                  data-cin-state="pending_review"
+                  className="inline-flex items-center gap-1 font-semibold text-amber-800"
+                >
                   <Clock className="w-3.5 h-3.5 shrink-0" />
+                  <span>{uiText(isAr).provider.cinEnCoursDeVerification}</span>
+                </span>
+              ) : onboarding.verificationState === 'rejected' ? (
+                <span
+                  data-testid="provider-header-cin-status"
+                  data-cin-state="rejected"
+                  className="inline-flex flex-wrap items-center gap-1.5 font-semibold text-rose-700"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{uiText(isAr).provider.cinRejetee}</span>
+                  {onboarding.cinRejectionReason && (
+                    <span className="font-normal text-rose-600">
+                      — {onboarding.cinRejectionReason}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="provider-header-resubmit-cin-btn"
+                    onClick={() => setActiveTab('verification')}
+                    className="ms-1 px-2 py-0.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold cursor-pointer transition-colors"
+                  >
+                    {uiText(isAr).provider.resoumettreMaCin}
+                  </button>
+                </span>
+              ) : (
+                <span
+                  data-testid="provider-header-cin-status"
+                  data-cin-state="not_submitted"
+                  className="inline-flex items-center gap-1 font-semibold text-slate-600"
+                >
+                  <IdCard className="w-3.5 h-3.5 shrink-0 text-slate-500" />
                   <span>
-                    {onboarding.verificationState === 'pending_review' || ownProvider
-                      ? uiText(isAr).provider.cinEnCoursDeVerification
+                    {ownProvider
+                      ? uiText(isAr).provider.cinNonSoumise
                       : uiText(isAr).provider.completezVotreFichePourCommencer}
                   </span>
                 </span>
@@ -582,7 +624,12 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
               </button>
             </div>
           )}
-          <ProviderAvailabilityCalendar uid={firebaseUser.uid} lang={lang} t={t} />
+          <ProviderAvailabilityCalendar
+            uid={firebaseUser.uid}
+            lang={lang}
+            t={t}
+            availabilityState={providerAvailabilityState}
+          />
         </div>
       )}
 
@@ -657,6 +704,7 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
               lang={lang}
               t={t}
               onGoToCardSetup={() => setActiveTab('card')}
+              servicesState={providerServicesState}
             />
           )}
 
@@ -665,6 +713,7 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
               uid={firebaseUser.uid}
               isVerifiedBadge={Boolean(ownProvider?.verifiedBadge || userProfile?.verifiedBadge)}
               lang={lang}
+              verificationState={providerVerificationState}
             />
           )}
         </div>

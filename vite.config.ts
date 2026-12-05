@@ -50,18 +50,38 @@ export default defineConfig(() => {
             groups: [
               {
                 name: 'vendor-react',
-                test: /node_modules\/(react|react-dom|react-router|react-router-dom|scheduler|lucide-react)\//,
-                priority: 30,
+                test: /node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//,
+                priority: 35,
               },
               {
-                name: 'vendor-firebase',
-                test: /node_modules\/(@?firebase)\//,
-                priority: 25,
+                name: 'vendor-firebase-core',
+                test: /node_modules\/(@firebase\/(app|util|component|logger)|firebase\/app)\//,
+                priority: 33,
               },
               {
-                name: 'vendor-leaflet',
-                test: /node_modules\/leaflet\//,
-                priority: 20,
+                name: 'vendor-firebase-storage',
+                test: /node_modules\/(@firebase\/storage|firebase\/storage)\//,
+                priority: 32,
+              },
+              {
+                name: 'vendor-firebase-appcheck',
+                test: /node_modules\/(@firebase\/app-check|firebase\/app-check)\//,
+                priority: 32,
+              },
+              {
+                name: 'vendor-firebase-transport',
+                test: /node_modules\/(@firebase\/webchannel-wrapper|@grpc\/grpc-js)\//,
+                priority: 31,
+              },
+              {
+                name: 'vendor-firebase-firestore',
+                test: /node_modules\/(@firebase\/firestore|firebase\/firestore)\//,
+                priority: 29,
+              },
+              {
+                name: 'vendor-firebase-auth',
+                test: /node_modules\/(@firebase\/auth|firebase\/auth)\//,
+                priority: 28,
               },
             ],
           },

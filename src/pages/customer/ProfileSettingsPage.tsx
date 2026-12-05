@@ -1,7 +1,13 @@
 import React from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { UserProfile } from '../../components/profile/UserProfile';
-import { useMarketplace } from '../../app/providers/MarketplaceContext';
+import {
+  useAuthSession,
+  useBookingsDomain,
+  useLocale,
+  useModalsState,
+  useProvidersDomain,
+} from '../../app/providers/MarketplaceContext';
 import { ROUTE_PATHS, buildMessageThreadPath } from '../../app/routePaths';
 import {
   buildMaalemActivationSaveInput,
@@ -12,14 +18,10 @@ import {
 export const ProfileSettingsPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { lang, t } = useLocale();
   const {
-    lang,
-    t,
     firebaseUser,
     userProfile,
-    ownProvider,
-    allProviders,
-    bookings,
     isPureProvider,
     setSignupRoleIntent,
     signInWithGoogle,
@@ -27,14 +29,17 @@ export const ProfileSettingsPage: React.FC = () => {
     deleteAccount,
     handleSaveProfile,
     saveFullProviderCard,
+  } = useAuthSession();
+  const { ownProvider, allProviders } = useProvidersDomain();
+  const { bookings, updateBookingStatus } = useBookingsDomain();
+  const {
     setAuthModalIntent,
     setDetailBooking,
     setReschedulingBooking,
     setCancellingBooking,
     setReviewingBooking,
-    updateBookingStatus,
     openBookingModal,
-  } = useMarketplace();
+  } = useModalsState();
 
   const handleTabChange = (nextTab: UserProfileTabId) => {
     const nextParams = new URLSearchParams(searchParams);

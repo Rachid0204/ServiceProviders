@@ -78,7 +78,10 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
     : provider.location.quartier;
   const displayBio = isAr ? provider.bioAr : provider.bioFr;
   const displaySkills = isAr ? provider.skillsAr : provider.skills;
-  const maskedPhone = maskMoroccanPhone(provider.phone);
+  const maskedPhone = provider.phoneMasked || maskMoroccanPhone(provider.phone);
+  const hasDirectPhone = Boolean(
+    provider.phone && /^\+212[5-7]\d{8}$/.test(provider.phone.replace(/\s+/g, ''))
+  );
   const TradeIcon = TRADE_META[provider.category].icon;
   const calloutSignal = formatProviderCalloutSignal(provider.fixedVisitFeeMAD, lang);
   const hasMeasuredResponse =
@@ -105,7 +108,7 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
   const cinTooltipId = `cin-tooltip-${provider.id}`;
 
   const providerWhatsappUrl =
-    contactRevealed && maskedPhone
+    contactRevealed && hasDirectPhone
       ? buildWhatsAppUrl({
           phone: provider.phone,
           lang,
@@ -114,7 +117,7 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
         })
       : '';
   const telHref =
-    contactRevealed && maskedPhone
+    contactRevealed && hasDirectPhone
       ? `tel:${provider.phone.replace(/[^\d+]/g, '')}`
       : '';
 
@@ -379,9 +382,24 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
           </div>
         </div>
 
-        {/* Quiet Inline Masked Click-to-Reveal Phone & WhatsApp (Preserves Privacy Gate) */}
+        {/* Quiet Inline Masked Contact Gate (Preserves Provider Phone Privacy) */}
         {maskedPhone &&
-          (!contactRevealed ? (
+          (!hasDirectPhone ? (
+            <button
+              type="button"
+              onClick={() => onBookProvider(provider)}
+              aria-label={`${t.bookProviderBtn} — ${displayName}`}
+              className="w-full pt-2 border-t border-slate-200/70 inline-flex items-center justify-between gap-2 min-h-[36px] text-xs font-medium text-slate-600 hover:text-emerald-800 transition-colors cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Phone className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                <span>{uiText(isAr).common.bookToRevealContact}</span>
+              </span>
+              <span className="font-mono-tabular text-slate-500" dir="ltr">
+                {maskedPhone}
+              </span>
+            </button>
+          ) : !contactRevealed ? (
             <button
               type="button"
               data-testid="reveal-provider-phone-btn"

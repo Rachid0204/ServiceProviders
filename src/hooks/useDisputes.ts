@@ -3,6 +3,7 @@ import {
   collection,
   query,
   where,
+  orderBy,
   limit,
   onSnapshot,
   doc,
@@ -103,8 +104,18 @@ export function useDisputes(
     }
 
     const uid = firebaseUser.uid;
-    const clientQ = query(collection(db, 'disputes'), where('clientId', '==', uid), limit(50));
-    const providerQ = query(collection(db, 'disputes'), where('providerId', '==', uid), limit(50));
+    const clientQ = query(
+      collection(db, 'disputes'),
+      where('clientId', '==', uid),
+      orderBy('createdAt', 'desc'),
+      limit(50)
+    );
+    const providerQ = query(
+      collection(db, 'disputes'),
+      where('providerId', '==', uid),
+      orderBy('createdAt', 'desc'),
+      limit(50)
+    );
 
     const unsubClient = onSnapshot(
       clientQ,
@@ -190,6 +201,7 @@ export function useDisputes(
         recipientUserId: counterpartyId,
         actorUserId: uid,
         type: 'dispute_opened',
+        bookingId: params.booking.id,
         titleFr: `Signalement enregistré sur #${params.booking.bookingRef}`,
         titleAr: `تم تسجيل بلاغ بخصوص الحجز #${params.booking.bookingRef}`,
         bodyFr: 'Un signalement a été envoyé au support Moul L’Khedma. Vous pouvez le consulter dans Litiges & Support.',

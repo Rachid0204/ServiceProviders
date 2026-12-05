@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Search } from 'lucide-react';
 import type { AdminAuditLogRecord } from '../../types/admin';
 import type { LanguageCode } from '../../utils/marketplace';
+import { adminText } from '../../i18n/adminCopy';
+import { interpolateCopy } from '../../i18n/uiCopy';
 
 interface AuditLogsModuleProps {
   lang: LanguageCode;
@@ -9,7 +11,7 @@ interface AuditLogsModuleProps {
 }
 
 export const AuditLogsModule: React.FC<AuditLogsModuleProps> = ({ lang, logs }) => {
-  const isAr = lang === 'ar';
+  const copy = adminText(lang).audit;
   const [adminFilter, setAdminFilter] = useState<string>('');
   const [actionFilter, setActionFilter] = useState<string>('all');
   const [dateFrom, setDateFrom] = useState<string>('');
@@ -43,12 +45,8 @@ export const AuditLogsModule: React.FC<AuditLogsModuleProps> = ({ lang, logs }) 
   return (
     <div className="space-y-5" data-testid="admin-audit-module">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-          {isAr ? 'سجل التدقيق الإداري' : "Journal d'Audit Immuable"}
-        </h1>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Historique en lecture seule (append-only) de toutes les mutations sensibles avec diff avant / après.
-        </p>
+        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">{copy.title}</h1>
+        <p className="text-xs text-slate-500 mt-0.5">{copy.subtitle}</p>
       </div>
 
       {/* Filters */}
@@ -59,7 +57,7 @@ export const AuditLogsModule: React.FC<AuditLogsModuleProps> = ({ lang, logs }) 
             type="text"
             value={adminFilter}
             onChange={(e) => setAdminFilter(e.target.value)}
-            placeholder="Filtrer par email admin, ID cible ou motif..."
+            placeholder={copy.searchPlaceholder}
             className="w-full ps-8 pe-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-500"
           />
         </div>
@@ -69,7 +67,7 @@ export const AuditLogsModule: React.FC<AuditLogsModuleProps> = ({ lang, logs }) 
           onChange={(e) => setActionFilter(e.target.value)}
           className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-700"
         >
-          <option value="all">Toutes actions</option>
+          <option value="all">{copy.allActions}</option>
           {actionTypes.map((a) => (
             <option key={a} value={a}>
               {a}
@@ -81,14 +79,14 @@ export const AuditLogsModule: React.FC<AuditLogsModuleProps> = ({ lang, logs }) 
           type="date"
           value={dateFrom}
           onChange={(e) => setDateFrom(e.target.value)}
-          aria-label="Date début audit"
+          aria-label={copy.dateFromAria}
           className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-700"
         />
         <input
           type="date"
           value={dateTo}
           onChange={(e) => setDateTo(e.target.value)}
-          aria-label="Date fin audit"
+          aria-label={copy.dateToAria}
           className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg text-slate-700"
         />
       </div>
@@ -100,18 +98,18 @@ export const AuditLogsModule: React.FC<AuditLogsModuleProps> = ({ lang, logs }) 
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-500">
                 <th className="px-4 py-3 text-start font-semibold w-8" />
-                <th className="px-4 py-3 text-start font-semibold">Date</th>
-                <th className="px-4 py-3 text-start font-semibold">Admin</th>
-                <th className="px-4 py-3 text-start font-semibold">Action</th>
-                <th className="px-4 py-3 text-start font-semibold">Cible</th>
-                <th className="px-4 py-3 text-start font-semibold">Motif</th>
+                <th className="px-4 py-3 text-start font-semibold">{copy.colDate}</th>
+                <th className="px-4 py-3 text-start font-semibold">{copy.colAdmin}</th>
+                <th className="px-4 py-3 text-start font-semibold">{copy.colAction}</th>
+                <th className="px-4 py-3 text-start font-semibold">{copy.colTarget}</th>
+                <th className="px-4 py-3 text-start font-semibold">{copy.colReason}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
-                    Aucune entrée dans le journal d’audit pour ces filtres.
+                    {copy.emptyLogs}
                   </td>
                 </tr>
               ) : (
@@ -128,7 +126,7 @@ export const AuditLogsModule: React.FC<AuditLogsModuleProps> = ({ lang, logs }) 
                           <button
                             type="button"
                             aria-expanded={isOpen}
-                            aria-label={`Afficher le diff ${log.actionType}`}
+                            aria-label={interpolateCopy(copy.expandDiffAria, { v0: log.actionType })}
                             onClick={(e) => {
                               e.stopPropagation();
                               setExpandedId(isOpen ? null : log.id);
@@ -138,7 +136,7 @@ export const AuditLogsModule: React.FC<AuditLogsModuleProps> = ({ lang, logs }) 
                             {isOpen ? (
                               <ChevronDown className="w-3.5 h-3.5" />
                             ) : (
-                              <ChevronRight className="w-3.5 h-3.5" />
+                              <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
                             )}
                           </button>
                         </td>
@@ -170,17 +168,23 @@ export const AuditLogsModule: React.FC<AuditLogsModuleProps> = ({ lang, logs }) 
                             >
                               <div>
                                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                                  beforeState
+                                  {copy.beforeStateLabel}
                                 </div>
-                                <pre className="p-3 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-700 overflow-x-auto">
+                                <pre
+                                  dir="ltr"
+                                  className="p-3 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-700 overflow-x-auto"
+                                >
                                   {JSON.stringify(log.beforeState ?? null, null, 2)}
                                 </pre>
                               </div>
                               <div>
                                 <div className="text-xs font-semibold uppercase tracking-wider text-emerald-700 mb-1.5">
-                                  afterState
+                                  {copy.afterStateLabel}
                                 </div>
-                                <pre className="p-3 rounded-lg bg-white border border-emerald-200 text-xs font-mono text-slate-800 overflow-x-auto">
+                                <pre
+                                  dir="ltr"
+                                  className="p-3 rounded-lg bg-white border border-emerald-200 text-xs font-mono text-slate-800 overflow-x-auto"
+                                >
                                   {JSON.stringify(log.afterState ?? null, null, 2)}
                                 </pre>
                               </div>

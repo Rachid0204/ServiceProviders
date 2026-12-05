@@ -108,8 +108,11 @@ test('Hardened Workflow Rules: sequential booking state machine, deterministic r
   assert.ok(storageRulesContent.includes('/databases/ai-studio-721fde67-a110-4e25-bcc2-2f011a526460/documents/bookings/$(bookingId)'));
 });
 
-test('Admin Dashboard RBAC & Audit Rules: verified bootstrapped admin, admin list access, review moderation delete, and append-only adminLogs', () => {
-  assert.ok(rulesContent.includes("request.auth.token.email == 'wahbi.rachid@gmail.com'"));
+test('Admin Dashboard RBAC & Audit Rules: claims/admins RBAC (no hardcoded personal Gmail), admin list access, review moderation delete, and append-only adminLogs', () => {
+  assert.equal(rulesContent.includes('wahbi.rachid@gmail.com'), false, 'Personal Gmail must not be hardcoded in firestore.rules');
+  assert.equal(storageRulesContent.includes('wahbi.rachid@gmail.com'), false, 'Personal Gmail must not be hardcoded in storage.rules');
+  assert.ok(rulesContent.includes('request.auth.token.admin == true'));
+  assert.ok(rulesContent.includes('exists(/databases/$(database)/documents/admins/$(request.auth.uid))'));
   assert.ok(rulesContent.includes('allow list: if (isSignedIn() && resource.data.uid == request.auth.uid) || isAdmin();'));
   assert.ok(rulesContent.includes('allow delete: if isVerifiedUser() && isValidId(reviewId) && isAdmin();'));
   assert.ok(rulesContent.includes('match /adminLogs/{logId}'));
@@ -168,9 +171,9 @@ test('Architect Audit Hardening: safe asset URLs, full array validation, financi
     rulesContent.match(/existsAfter\(\/databases\/\$\(database\)\/documents\/users\/\$\(request\.auth\.uid\)\)/g) || [];
   assert.ok(existsAfterMatches.length >= 2);
 
-  // Auth audit hardening: custom claims RBAC, case-insensitive admin email, and Phone Auth verification support
+  // Auth audit hardening: custom claims + admins/{uid} RBAC (no hardcoded Gmail), and Phone Auth verification support
   assert.ok(rulesContent.includes('request.auth.token.admin == true'));
-  assert.ok(rulesContent.includes("request.auth.token.email.lower() == 'wahbi.rachid@gmail.com'"));
+  assert.equal(rulesContent.includes('wahbi.rachid@gmail.com'), false);
   assert.ok(rulesContent.includes("'phone_number' in request.auth.token"));
   assert.ok(storageRulesContent.includes('request.auth.token.admin == true'));
   assert.ok(storageRulesContent.includes("'phone_number' in request.auth.token"));
@@ -389,8 +392,9 @@ test('Lead Credit Financial Isolation & Private Contact Master Gate: /provider_w
   const ledgerBlock = rulesContent.slice(ledgerStart, topupStart);
   assert.ok(
     rulesContent.includes("(data.type == 'lead_unlock' && data.amount <= -1 && data.amount >= -5)") &&
-      rulesContent.includes("(data.type != 'lead_unlock' && data.amount >= 1 && data.amount <= 1000)"),
-    'isValidWalletLedgerEntry must enforce strict sign-vs-type bounds'
+      rulesContent.includes("(data.type == 'admin_adjustment' && data.amount != 0 && data.amount >= -1000 && data.amount <= 1000)") &&
+      rulesContent.includes("(data.type != 'lead_unlock' && data.type != 'admin_adjustment' && data.amount >= 1 && data.amount <= 1000)"),
+    'isValidWalletLedgerEntry must enforce strict sign-vs-type bounds (including signed admin_adjustment)'
   );
   assert.ok(
     ledgerBlock.includes('(existing().uid == request.auth.uid && isRegisteredProvider())') &&
@@ -454,6 +458,77 @@ test('Lead Credit Financial Isolation & Private Contact Master Gate: /provider_w
   assert.ok(
     contactBlock.includes('allow delete: if isAdmin() && isValidId(leadId);'),
     '/leads/{leadId}/private/contact delete must be admin-only'
+  );
+});
+
+test('Phase 1 Regression (1/3): Public /providers strips raw PII & isolates /providers/{uid}/private/profile to owner or admin', () => {
+  const providerValidatorStart = rulesContent.indexOf('function isValidProviderProfile(data)');
+  const providerPrivateValidatorStart = rulesContent.indexOf('function isValidProviderPrivateProfile(data)');
+  assert.ok(providerValidatorStart > 0 && providerPrivateValidatorStart > providerValidatorStart);
+
+  const publicProviderValidator = rulesContent.slice(providerValidatorStart, providerPrivateValidatorStart);
+  assert.ok(publicProviderValidator.includes("'phoneMasked'"), 'Public provider schema must support phoneMasked');
+  assert.equal(publicProviderValidator.includes("'phone',"), false, 'Public provider schema must not allow raw phone');
+  assert.equal(publicProviderValidator.includes("'withdrawableBalanceMad'"), false, 'Public provider schema must not expose withdrawableBalanceMad');
+  assert.equal(publicProviderValidator.includes("'cinRejectionReason'"), false, 'Public provider schema must not expose cinRejectionReason');
+  assert.equal(publicProviderValidator.includes("'cinRejectionNote'"), false, 'Public provider schema must not expose cinRejectionNote');
+
+  const providersMatchStart = rulesContent.indexOf('match /providers/{uid}');
+  const privateMatchStart = rulesContent.indexOf('match /private/{docId}', providersMatchStart);
+  assert.ok(providersMatchStart > 0 && privateMatchStart > providersMatchStart, 'Missing nested /providers/{uid}/private/{docId} rules block');
+  const privateBlock = rulesContent.slice(privateMatchStart, privateMatchStart + 1400);
+  assert.ok(
+    privateBlock.includes("docId == 'profile'") &&
+      privateBlock.includes('(request.auth.uid == uid || isAdmin())') &&
+      privateBlock.includes('allow list: if false;'),
+    '/providers/{uid}/private/profile must restrict get strictly to owner or admin and forbid list'
+  );
+  assert.ok(
+    rulesContent.includes('incoming().amountMad <= get(/databases/$(database)/documents/providers/$(request.auth.uid)/private/profile).data.withdrawableBalanceMad'),
+    '/withdrawals create must verify withdrawableBalanceMad from /providers/{uid}/private/profile'
+  );
+});
+
+test('Phase 1 Regression (2/3): Non-providers cannot list /leads, and /notifications & Storage enforce booking/dispute participant checks', () => {
+  const leadsStart = rulesContent.indexOf('match /leads/{leadId}');
+  const privateContactStart = rulesContent.indexOf('match /private/contact', leadsStart);
+  const leadsBlock = rulesContent.slice(leadsStart, privateContactStart);
+  assert.ok(
+    leadsBlock.includes('(resource.data.clientPhoneVerified == true && isRegisteredProvider())'),
+    '/leads allow list must require isRegisteredProvider() so clients/anonymous cannot enumerate leads'
+  );
+
+  assert.ok(
+    rulesContent.includes('function isAuthorizedNotificationContext(data)'),
+    '/notifications create must enforce active booking/job participant verification'
+  );
+  assert.ok(
+    storageRulesContent.includes('function isDisputeParticipant(disputeId)') &&
+      storageRulesContent.includes('isBookingParticipant(bookingId)') &&
+      storageRulesContent.includes('isDisputeParticipant(disputeId)'),
+    'storage.rules must enforce booking/dispute participant checks'
+  );
+});
+
+test('Phase 1 Regression (3/3): /jobPosts forbids unmasked clientPhone and /leads blocks forged clientPhoneVerified: true', () => {
+  const jobPostValidatorStart = rulesContent.indexOf('function isValidJobPost(data)');
+  const jobPostValidatorEnd = rulesContent.indexOf('function isValidJobProposal(data)', jobPostValidatorStart);
+  assert.ok(jobPostValidatorStart > 0 && jobPostValidatorEnd > jobPostValidatorStart);
+
+  const jobPostValidator = rulesContent.slice(jobPostValidatorStart, jobPostValidatorEnd);
+  assert.ok(
+    jobPostValidator.includes("!('clientPhone' in data)") &&
+      jobPostValidator.includes("'clientPhoneMasked'"),
+    'isValidJobPost must reject unmasked clientPhone and require clientPhoneMasked'
+  );
+
+  const leadsStart = rulesContent.indexOf('match /leads/{leadId}');
+  const privateContactStart = rulesContent.indexOf('match /private/contact', leadsStart);
+  const leadsBlock = rulesContent.slice(leadsStart, privateContactStart);
+  assert.ok(
+    leadsBlock.includes('incoming().clientPhoneVerified == false') &&
+      leadsBlock.includes("'phone_number' in request.auth.token && request.auth.token.phone_number != null"),
+    '/leads create must forbid clientPhoneVerified: true unless verified by Firebase Phone Auth or Admin'
   );
 });
 

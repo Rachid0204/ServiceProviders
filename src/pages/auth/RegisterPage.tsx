@@ -4,7 +4,11 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Wrench } from 'lucide-react';
 import { SharedAuthFields } from '../../components/SharedAuthFields';
 import type { UserRole } from '../../utils/marketplace';
-import { useMarketplace } from '../../app/providers/MarketplaceContext';
+import {
+  useAuthSession,
+  useLocale,
+  useWorkspaceNav,
+} from '../../app/providers/MarketplaceContext';
 import { ROUTE_PATHS } from '../../app/routePaths';
 import {
   mapFirebaseAuthError,
@@ -14,8 +18,9 @@ import {
 import { signUpWithEmail } from '../../firebase';
 
 export const RegisterPage: React.FC = () => {
-  const { lang, t, isAr, setSignupRoleIntent, signInWithGoogle, handleAuthSuccess } =
-    useMarketplace();
+  const { lang, t, isAr } = useLocale();
+  const { setSignupRoleIntent, signInWithGoogle } = useAuthSession();
+  const { handleAuthSuccess } = useWorkspaceNav();
   const [searchParams] = useSearchParams();
   const roleParam = searchParams.get('role');
   const initialRole: UserRole =

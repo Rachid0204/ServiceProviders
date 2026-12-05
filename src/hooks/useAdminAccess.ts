@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { collection, doc, getDoc, getDocs, limit, query } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db } from '../firebase';
 import { hasAdminCustomClaim, isVerifiedAuthUser } from '../utils/authHelpers';
@@ -11,11 +11,9 @@ export interface AdminAccessState {
 
 /**
  * Lightweight admin-privilege check for marketplace navigation, post-login routing, and route guards
- * without hardcoding personal admin emails in client bundles:
- * 1) Signed Firebase ID token custom claim (`admin: true`)
- * 2) `/admins/{uid}` document lookup
- * 3) Server-enforced Firestore Rules check (`admin_audit_logs` limit 1), which succeeds for
- *    bootstrapped Super Admin accounts (`isBootstrappedAdmin()`) on both Cloud Run and static Vercel hosts.
+ * without hardcoding personal admin emails or probing restricted collections (zero PERMISSION_DENIED errors):
+ * 1) Signed Firebase ID token custom claim (`admin: true` or `adminRole`)
+ * 2) `/admins/{uid}` document lookup — explicitly readable by any verified user in firestore.rules
  */
 export function useAdminAccess(firebaseUser: User | null, authReady: boolean): AdminAccessState {
   const [hasAdminAccess, setHasAdminAccess] = useState(false);
@@ -46,7 +44,7 @@ export function useAdminAccess(firebaseUser: User | null, authReady: boolean): A
           return;
         }
       } catch {
-        // Fallback to /admins/{uid} lookup
+        // Continue to /admins/{uid} lookup
       }
 
       try {
@@ -58,18 +56,7 @@ export function useAdminAccess(firebaseUser: User | null, authReady: boolean): A
           return;
         }
       } catch {
-        // Continue to rules-verified admin probe
-      }
-
-      try {
-        await getDocs(query(collection(db, 'admin_audit_logs'), limit(1)));
-        if (!cancelled) {
-          setHasAdminAccess(true);
-          setIsCheckingAdmin(false);
-        }
-        return;
-      } catch {
-        // Not an admin according to Firestore Rules
+        // Fail closed
       }
 
       if (!cancelled) {

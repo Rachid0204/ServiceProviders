@@ -21,7 +21,7 @@ export type TopupPackId = 'depart' | 'artisan' | 'equipe';
 
 export type TopupStatus = 'pending' | 'approved' | 'rejected';
 
-export type LeadStatus = 'open' | 'closed_to_quotes' | 'cancelled' | 'refunded';
+export type LeadStatus = 'open' | 'closed' | 'closed_to_quotes' | 'cancelled' | 'refunded';
 
 export type LeadTierId = 'small_repair' | 'standard' | 'urgent_sos' | 'large_project';
 

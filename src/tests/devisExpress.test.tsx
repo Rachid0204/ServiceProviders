@@ -8,7 +8,6 @@ import { ProviderLeadsTab } from '../components/dashboards/ProviderLeadsTab';
 import { ClientJobsTab } from '../components/dashboards/ClientJobsTab';
 import { BookingDetailModal } from '../components/BookingLifecycleModals';
 import { DisputesPage } from '../pages/disputes/DisputesPage';
-import { AdminDisputesModerationSection } from '../components/admin/AdminDisputesModerationSection';
 import type {
   BookingRecord,
   DisputeRecord,
@@ -42,8 +41,20 @@ const mockMarketplaceState = {
   openDispute: vi.fn().mockResolvedValue('disp-1'),
 };
 
-vi.mock('../app/providers/MarketplaceContext', () => ({
-  useMarketplace: () => mockMarketplaceState,
+vi.mock('../app/providers/LocaleContext', () => ({
+  useLocale: () => mockMarketplaceState,
+}));
+vi.mock('../app/providers/AuthSessionContext', () => ({
+  useAuthSession: () => mockMarketplaceState,
+}));
+vi.mock('../app/providers/BookingsContext', () => ({
+  useBookingsDomain: () => mockMarketplaceState,
+}));
+vi.mock('../app/providers/InboxNotificationsContext', () => ({
+  useInboxNotifications: () => mockMarketplaceState,
+}));
+vi.mock('../app/providers/ProvidersContext', () => ({
+  useProvidersDomain: () => mockMarketplaceState,
 }));
 
 const todayIso = getTodayIsoDate();
@@ -354,7 +365,7 @@ describe('Structured Devis Express End-to-End UI Flow', () => {
     expect(agCard.textContent).toContain('Litiges & Support');
   });
 
-  it('DisputesPage and AdminDisputesModerationSection automatically surface the timestamped agreement in FR and AR (RTL)', () => {
+  it('DisputesPage automatically surfaces the timestamped agreement in FR and AR (RTL)', () => {
     const { rerender } = render(
       <MemoryRouter initialEntries={['/disputes?bookingId=booking-devis-1']}>
         <DisputesPage />
@@ -385,20 +396,5 @@ describe('Structured Devis Express End-to-End UI Flow', () => {
     const arAgreement = screen.getByTestId('quote-agreement-card-AGR-MK-7042');
     expect(arAgreement.getAttribute('dir')).toBe('rtl');
     expect(arAgreement.textContent).toContain('AGR-MK-7042');
-
-    // Admin Moderation section also displays the timestamped agreement
-    render(
-      <AdminDisputesModerationSection
-        lang="fr"
-        disputes={[sampleDispute]}
-        bookings={[sampleBookingWithAgreement]}
-        reports={[]}
-        onUpdateDispute={vi.fn()}
-        onModerateReport={vi.fn()}
-      />
-    );
-
-    const adminMatches = screen.getAllByTestId('quote-agreement-compact-AGR-MK-7042');
-    expect(adminMatches.length).toBeGreaterThanOrEqual(2);
   });
 });

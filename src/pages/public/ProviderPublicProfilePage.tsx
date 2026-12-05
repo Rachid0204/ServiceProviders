@@ -49,7 +49,11 @@ import {
 } from '../../utils/serviceZones';
 import { formatOperatingHoursSummary } from '../../utils/operatingHours';
 import { resolveProviderServiceCtaMode } from '../../utils/bookingModeRules';
-import { useMarketplace } from '../../app/providers/MarketplaceContext';
+import { useLocale } from '../../app/providers/LocaleContext';
+import { useAuthSession } from '../../app/providers/AuthSessionContext';
+import { useProvidersDomain } from '../../app/providers/ProvidersContext';
+import { useModalsState } from '../../app/providers/ModalsStateContext';
+import { buildProviderProfileMeta, usePageMeta } from '../../hooks/usePageMeta';
 import { ROUTE_PATHS, buildServiceCategoryPath } from '../../app/routePaths';
 import { mapFirestoreProviderDoc } from '../../hooks/useProviders';
 import { useProviderServices } from '../../hooks/useProviderServices';
@@ -81,20 +85,11 @@ function formatReviewDate(ts: unknown): string {
 
 export const ProviderPublicProfilePage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const {
-    lang,
-    t,
-    isAr,
-    firebaseUser,
-    isVerified,
-    allProviders,
-    isLoadingProviders,
-    favoriteProviderIds,
-    toggleFavoriteProvider,
-    setBookingProvider,
-    openBookingModal,
-    setIsPostJobModalOpen,
-  } = useMarketplace();
+  const { lang, t, isAr } = useLocale();
+  const { firebaseUser, isVerified } = useAuthSession();
+  const { allProviders, isLoadingProviders, favoriteProviderIds, toggleFavoriteProvider } =
+    useProvidersDomain();
+  const { setBookingProvider, openBookingModal, setIsPostJobModalOpen } = useModalsState();
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [liveReviews, setLiveReviews] = useState<ProviderReview[]>([]);
   const [reportedReviewFeedback, setReportedReviewFeedback] = useState<string | null>(null);
@@ -133,6 +128,19 @@ export const ProviderPublicProfilePage: React.FC = () => {
   }, [id, cachedProvider]);
 
   const provider = cachedProvider ?? fetchedProvider;
+
+  usePageMeta(
+    buildProviderProfileMeta({
+      lang,
+      providerName: provider ? (isAr ? provider.fullNameAr : provider.fullNameFr) : undefined,
+      categoryLabel: provider ? t.categories[provider.category] : undefined,
+      cityLabel: provider ? t.cities[provider.location.city] : undefined,
+      quartier: provider?.location.quartier,
+      hourlyRateMAD: provider?.hourlyRateMAD,
+      photoUrl: provider?.portfolioImages?.[0],
+      canonicalPath: id ? `/providers/${id}` : ROUTE_PATHS.SERVICES,
+    })
+  );
 
   const { services: providerServices } = useProviderServices(provider?.id, lang);
   const { schedule: providerSchedule } = useProviderAvailability(provider?.id, lang);
@@ -269,9 +277,12 @@ export const ProviderPublicProfilePage: React.FC = () => {
     ? provider.location.quartierAr || provider.location.quartier
     : provider.location.quartier;
 
-  const maskedPhone = maskMoroccanPhone(provider.phone);
+  const maskedPhone = provider.phoneMasked || maskMoroccanPhone(provider.phone);
+  const hasDirectPhone = Boolean(
+    provider.phone && /^\+212[5-7]\d{8}$/.test(provider.phone.replace(/\s+/g, ''))
+  );
   const providerWhatsappUrl =
-    contactRevealed && maskedPhone
+    contactRevealed && hasDirectPhone
       ? buildWhatsAppUrl({
           phone: provider.phone,
           lang,
@@ -280,7 +291,7 @@ export const ProviderPublicProfilePage: React.FC = () => {
         })
       : '';
   const telHref =
-    contactRevealed && maskedPhone
+    contactRevealed && hasDirectPhone
       ? `tel:${provider.phone.replace(/[^\d+]/g, '')}`
       : '';
 
@@ -472,12 +483,16 @@ export const ProviderPublicProfilePage: React.FC = () => {
                   <button
                     type="button"
                     data-testid="reveal-provider-phone-btn"
-                    onClick={() => setContactRevealed(true)}
+                    onClick={() => (hasDirectPhone ? setContactRevealed(true) : setBookingProvider(provider))}
                     aria-label={`${uiText(isAr).publicUi.afficherLeNumeroDe} ${displayName}`}
                     className="inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl transition-colors cursor-pointer"
                   >
                     <Phone className="w-4 h-4 text-emerald-700" />
-                    <span>{uiText(isAr).publicUi.afficherLeContact}</span>
+                    <span>
+                      {hasDirectPhone
+                        ? uiText(isAr).publicUi.afficherLeContact
+                        : uiText(isAr).common.bookToRevealContact}
+                    </span>
                     <span className="font-mono-tabular text-slate-500 text-xs" dir="ltr">
                       {maskedPhone}
                     </span>
@@ -495,15 +510,17 @@ export const ProviderPublicProfilePage: React.FC = () => {
                         <span>WhatsApp</span>
                       </a>
                     )}
-                    <a
-                      href={telHref}
-                      className="inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl transition-colors"
-                    >
-                      <Phone className="w-4 h-4 text-slate-600" />
-                      <span className="font-mono-tabular" dir="ltr">
-                        {provider.phone}
-                      </span>
-                    </a>
+                    {telHref && (
+                      <a
+                        href={telHref}
+                        className="inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl transition-colors"
+                      >
+                        <Phone className="w-4 h-4 text-slate-600" />
+                        <span className="font-mono-tabular" dir="ltr">
+                          {provider.phone}
+                        </span>
+                      </a>
+                    )}
                   </>
                 ))}
             </div>

@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { User } from 'firebase/auth';
-import { Lock } from 'lucide-react';
+import { Loader2, Lock } from 'lucide-react';
 import type { Translations } from '../../i18n/translations';
+import { adminText } from '../../i18n/adminCopy';
+import { interpolateCopy } from '../../i18n/uiCopy';
 import type {
   BookingRecord,
   LanguageCode,
@@ -15,7 +17,7 @@ import { useAdminData } from '../../hooks/useAdminData';
 import { useAdminModeration } from '../../hooks/useAdminModeration';
 import { useAdminWallet } from '../../hooks/useAdminWallet';
 import { useAdminConsoleData } from '../../hooks/useAdminConsoleData';
-import { useAdminLayoutBridge } from '../../layouts/AdminLayout';
+import { AdminLayout, useAdminLayoutBridge } from '../../layouts/AdminLayout';
 import {
   getAdminModuleFromPathname,
   getPathForAdminModule,
@@ -25,11 +27,9 @@ import {
   runAdminGlobalQuickSearch,
 } from '../../utils/adminDashboardHelpers';
 import type {
-  AdminAuditLogRecord,
   AdminModuleId,
   AdminQuickSearchResult,
 } from '../../types/admin';
-import { AdminConsoleShell } from './AdminConsoleShell';
 import { AdminOverviewModule } from './AdminOverviewModule';
 import { CinVerificationModule } from './CinVerificationModule';
 import { FinanceCreditsModule } from './FinanceCreditsModule';
@@ -64,15 +64,12 @@ interface AdminRouteProps {
 
 /**
  * Lazy-loaded Admin route portal hosting the complete 8-module Admin Dashboard
- * with RBAC role scoping, global quick search, live pending queue badges, and atomic API actions.
+ * with fail-closed RBAC role scoping, global quick search, live pending queue badges, and atomic API actions.
  */
 export const AdminRoute: React.FC<AdminRouteProps> = ({
   lang,
-  onToggleLanguage,
-  onExitAdmin,
   firebaseUser,
   authReady,
-  onSignOut,
   allProviders,
   firestoreProviders,
   bookings,
@@ -88,6 +85,7 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
   const [standaloneSearchQuery, setStandaloneSearchQuery] = useState<string>('');
   const [focusedLeadId, setFocusedLeadId] = useState<string | null>(null);
   const [focusedUserUid, setFocusedUserUid] = useState<string | null>(null);
+  const copy = adminText(lang).layout;
 
   const searchQuery = layoutBridge.isInsideAdminLayout
     ? layoutBridge.searchQuery
@@ -102,7 +100,6 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
     adminProviders,
     adminBookings,
     adminUsers,
-    auditLogs: legacyAuditLogs,
   } = useAdminData({
     enabled: true,
     firebaseUser,
@@ -151,30 +148,6 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
     },
     [navigate]
   );
-
-  // Merge new immutable admin_audit_logs with any legacy adminLogs entries chronologically
-  const mergedAuditLogs = useMemo<AdminAuditLogRecord[]>(() => {
-    const legacyMapped: AdminAuditLogRecord[] = legacyAuditLogs.map((l) => ({
-      id: l.id,
-      adminUid: l.adminUid,
-      adminEmail: l.adminEmail,
-      actionType: l.actionType,
-      targetCollection: l.targetCollection,
-      targetId: l.targetId,
-      beforeState: null,
-      afterState: { summary: l.summary },
-      reason: l.summary,
-      createdAtIso: l.createdAtIso,
-    }));
-    const seen = new Set<string>();
-    const combined: AdminAuditLogRecord[] = [];
-    for (const item of [...consoleData.auditLogs, ...legacyMapped]) {
-      if (seen.has(item.id)) continue;
-      seen.add(item.id);
-      combined.push(item);
-    }
-    return combined.sort((a, b) => (b.createdAtIso || '').localeCompare(a.createdAtIso || ''));
-  }, [consoleData.auditLogs, legacyAuditLogs]);
 
   // Live pending queue counts for sidebar & top-header notification badges
   const badges = useMemo(() => {
@@ -256,6 +229,19 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
   const canViewActiveModule = canAccessAdminModule(consoleData.adminRole, activeModule);
 
   const renderActiveModule = () => {
+    if (isLiveAdmin && !consoleData.roleResolved) {
+      return (
+        <div
+          className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-2"
+          data-testid="admin-role-loading"
+        >
+          <Loader2 className="w-6 h-6 text-emerald-600 animate-spin mx-auto" />
+          <h2 className="text-sm font-bold text-slate-900">{copy.roleLoadingTitle}</h2>
+          <p className="text-xs text-slate-500">{copy.roleLoadingBody}</p>
+        </div>
+      );
+    }
+
     if (!canViewActiveModule) {
       return (
         <div
@@ -263,9 +249,12 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
           data-testid="admin-role-restricted"
         >
           <Lock className="w-6 h-6 text-slate-400 mx-auto" />
-          <h2 className="text-sm font-bold text-slate-900">Accès restreint à votre rôle</h2>
+          <h2 className="text-sm font-bold text-slate-900">{copy.roleRestrictedTitle}</h2>
           <p className="text-xs text-slate-500">
-            Votre rôle ({consoleData.adminRole}) n’a pas l’autorisation d’accéder au module « {activeModule} ».
+            {interpolateCopy(copy.roleRestrictedBody, {
+              v0: consoleData.adminRole ?? copy.roleUnassigned,
+              v1: activeModule,
+            })}
           </p>
         </div>
       );
@@ -285,9 +274,7 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
             onToggleOfpptBadge={(uid, nextVal) =>
               consoleData.patchUserStatus(uid, {
                 ofpptVerified: nextVal,
-                reason: nextVal
-                  ? 'Attribution badge Diplômé OFPPT/ISTA'
-                  : 'Retrait badge Diplômé OFPPT/ISTA',
+                reason: nextVal ? copy.ofpptGrantReason : copy.ofpptRevokeReason,
               })
             }
             onLogDocumentViewed={logKycDocumentViewed}
@@ -366,7 +353,7 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
         );
 
       case 'audit-logs':
-        return <AuditLogsModule lang={lang} logs={mergedAuditLogs} />;
+        return <AuditLogsModule lang={lang} logs={consoleData.auditLogs} />;
 
       case 'overview':
       default:
@@ -390,23 +377,8 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
   }
 
   return (
-    <AdminConsoleShell
-      lang={lang}
-      adminEmail={firebaseUser?.email || 'admin@moul-lkhedma.ma'}
-      adminRole={consoleData.adminRole}
-      activeModule={activeModule}
-      badges={badges}
-      toast={activeToast}
-      searchQuery={searchQuery}
-      searchResults={searchResults}
-      onSearchQueryChange={setSearchQuery}
-      onSelectSearchResult={handleSelectSearchResult}
-      onNavigateModule={handleNavigateModule}
-      onToggleLanguage={onToggleLanguage}
-      onExitAdmin={onExitAdmin}
-      onSignOut={onSignOut}
-    >
-      {renderActiveModule()}
-    </AdminConsoleShell>
+    <AdminLayout adminRole={consoleData.adminRole} initialBadges={badges}>
+      <div data-testid="admin-dashboard-page">{renderActiveModule()}</div>
+    </AdminLayout>
   );
 };

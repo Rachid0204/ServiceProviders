@@ -24,6 +24,8 @@ import type {
 import type { AdminProviderExtended } from '../../hooks/useAdminConsoleData';
 import { generateArtisanRefCode } from '../../config/pricing';
 import { buildAdminCinWhatsAppUrl } from '../../utils/adminDashboardHelpers';
+import { adminText } from '../../i18n/adminCopy';
+import { interpolateCopy } from '../../i18n/uiCopy';
 
 interface CinVerificationModuleProps {
   lang: LanguageCode;
@@ -75,7 +77,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
   onToggleOfpptBadge,
   onLogDocumentViewed,
 }) => {
-  const isAr = lang === 'ar';
+  const copy = adminText(lang).cin;
   const [activeTab, setActiveTab] = useState<QueueTab>('pending');
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [activeDocKind, setActiveDocKind] = useState<ActiveDocKind>('front');
@@ -86,6 +88,21 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
   const [showRejectForm, setShowRejectForm] = useState<boolean>(false);
   const [rejectionReason, setRejectionReason] = useState<CinRejectionReasonCode>('Photo floue');
   const [rejectionNote, setRejectionNote] = useState<string>('');
+
+  const rejectionReasonLabel = (reason: CinRejectionReasonCode): string => {
+    switch (reason) {
+      case 'Photo floue':
+        return copy.reasonBlurry;
+      case 'Document expiré':
+        return copy.reasonExpired;
+      case 'Nom non conforme':
+        return copy.reasonMismatch;
+      case 'Document incomplet':
+        return copy.reasonMissingBack;
+      default:
+        return copy.reasonInvalid;
+    }
+  };
 
   const dossiers = useMemo<MergedCinDossier[]>(() => {
     const provByUid = new Map(providers.map((p) => [p.uid, p]));
@@ -116,7 +133,10 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
         wallet,
         artisanRefCode: wallet?.artisanRefCode || generateArtisanRefCode(uid),
         queueStatus,
-        fullName: provider?.fullNameFr || `Maâlem ${uid.slice(0, 8)}`,
+        fullName:
+          (lang === 'ar' ? provider?.fullNameAr : provider?.fullNameFr) ||
+          provider?.fullNameFr ||
+          `Maâlem ${uid.slice(0, 8)}`,
         phone: provider?.phone || '',
         city: provider?.location.city || 'Casablanca',
         quartier: provider?.location.quartier || 'Centre',
@@ -128,7 +148,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
     }
 
     return list.sort((a, b) => (b.submittedAtIso || '').localeCompare(a.submittedAtIso || ''));
-  }, [providers, kycDocuments, walletsByUid]);
+  }, [providers, kycDocuments, walletsByUid, lang]);
 
   const counts = useMemo(
     () => ({
@@ -186,7 +206,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
     if (!selected) return;
     await onApproveCin(selected.uid, {
       ofpptVerified: grantOfpptOnApprove || selected.ofpptVerified,
-      reason: 'CIN vérifiée conforme dans la file de vérification',
+      reason: copy.approvalAuditReason,
     });
   };
 
@@ -212,20 +232,16 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
       {/* Header & Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            {isAr ? 'التحقق من البطاقة الوطنية والشهادات' : 'Vérifications CIN & Qualifications'}
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Approuver une CIN crédite automatiquement le Pack Découverte (+3 crédits) une seule fois.
-          </p>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">{copy.title}</h1>
+          <p className="text-xs text-slate-500 mt-0.5">{copy.subtitle}</p>
         </div>
 
         <div className="inline-flex items-center bg-white border border-slate-200 rounded-lg p-0.5 self-start sm:self-auto">
           {(
             [
-              { id: 'pending', label: `En attente (${counts.pending})` },
-              { id: 'verified', label: `Vérifiés (${counts.verified})` },
-              { id: 'rejected', label: `Rejetés (${counts.rejected})` },
+              { id: 'pending', label: interpolateCopy(copy.tabPending, { v0: counts.pending }) },
+              { id: 'verified', label: interpolateCopy(copy.tabVerified, { v0: counts.verified }) },
+              { id: 'rejected', label: interpolateCopy(copy.tabRejected, { v0: counts.rejected }) },
             ] as const
           ).map((tab) => (
             <button
@@ -253,15 +269,13 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
         {/* Queue List */}
         <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col max-h-[720px]">
           <div className="px-4 py-3 border-b border-slate-200 text-xs font-semibold text-slate-700 flex items-center justify-between">
-            <span>Dossiers ({filtered.length})</span>
-            <span className="text-xs font-normal text-slate-400">CNDP tracé</span>
+            <span>{interpolateCopy(copy.dossiersHeader, { v0: filtered.length })}</span>
+            <span className="text-xs font-normal text-slate-400">{copy.cndpTracked}</span>
           </div>
 
           <div className="divide-y divide-slate-100 overflow-y-auto flex-1">
             {filtered.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">
-                Aucun dossier dans cet onglet.
-              </div>
+              <div className="p-8 text-center text-xs text-slate-500">{copy.emptyTab}</div>
             ) : (
               filtered.map((item) => {
                 const isSelected = selected?.uid === item.uid;
@@ -286,7 +300,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                       {item.trade} · {item.city} ({item.quartier})
                     </div>
                     <div className="mt-1.5 flex items-center justify-between text-xs text-slate-500 tabular-nums">
-                      <span>{item.kyc?.cinNumberMasked || 'Sans pièce jointe'}</span>
+                      <span>{item.kyc?.cinNumberMasked || copy.noAttachment}</span>
                       <span>{item.submittedAtIso ? item.submittedAtIso.slice(0, 16) : '—'}</span>
                     </div>
                   </button>
@@ -299,20 +313,18 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
         {/* Split-Screen Inspection Panel */}
         <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl overflow-hidden">
           {!selected ? (
-            <div className="p-12 text-center text-sm text-slate-500">
-              Sélectionnez un dossier Maâlem à inspecter.
-            </div>
+            <div className="p-12 text-center text-sm text-slate-500">{copy.selectPrompt}</div>
           ) : (
-            <div className="grid grid-cols-1 xl:grid-cols-12 divide-y xl:divide-y-0 xl:divide-x divide-slate-200">
+            <div className="grid grid-cols-1 xl:grid-cols-12 divide-y xl:divide-y-0 xl:divide-x rtl:xl:divide-x-reverse divide-slate-200">
               {/* Left: Interactive Document Viewer */}
               <div className="xl:col-span-7 p-4 flex flex-col">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <div className="inline-flex items-center gap-1 bg-slate-100 rounded-lg p-0.5">
                     {(
                       [
-                        { id: 'front', label: 'CIN Recto' },
-                        { id: 'back', label: 'CIN Verso' },
-                        { id: 'diploma', label: 'Diplôme OFPPT/ISTA' },
+                        { id: 'front', label: copy.docFront },
+                        { id: 'back', label: copy.docBack },
+                        { id: 'diploma', label: copy.docDiploma },
                       ] as const
                     ).map((docBtn) => (
                       <button
@@ -334,7 +346,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                     <button
                       type="button"
                       onClick={() => setZoom((z) => Math.max(0.75, +(z - 0.25).toFixed(2)))}
-                      aria-label="Zoom arrière"
+                      aria-label={copy.zoomOutAria}
                       className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
                     >
                       <ZoomOut className="w-3.5 h-3.5" />
@@ -342,7 +354,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                     <button
                       type="button"
                       onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.25).toFixed(2)))}
-                      aria-label="Zoom avant"
+                      aria-label={copy.zoomInAria}
                       className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
                     >
                       <ZoomIn className="w-3.5 h-3.5" />
@@ -350,7 +362,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                     <button
                       type="button"
                       onClick={() => setRotation((r) => (r + 90) % 360)}
-                      aria-label="Pivoter 90 degrés"
+                      aria-label={copy.rotateAria}
                       className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
                     >
                       <RotateCw className="w-3.5 h-3.5" />
@@ -359,7 +371,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                       <button
                         type="button"
                         onClick={() => setFullscreenUrl(activeImageUrl)}
-                        aria-label="Plein écran"
+                        aria-label={copy.fullscreenAria}
                         className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
                       >
                         <Maximize2 className="w-3.5 h-3.5" />
@@ -380,17 +392,22 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                     <div className="text-center px-6">
                       <p className="text-xs font-medium text-slate-300">
                         {activeDocKind === 'diploma'
-                          ? 'Aucun diplôme OFPPT/ISTA téléversé (optionnel).'
-                          : 'Aucune image CIN téléversée pour ce document.'}
+                          ? copy.noDiplomaUploaded
+                          : copy.noCinUploaded}
                       </p>
                     </div>
                   )}
                 </div>
 
                 <div className="mt-2.5 flex items-center justify-between text-xs text-slate-500">
-                  <span>CIN masquée : {selected.kyc?.cinNumberMasked || 'Non renseignée'}</span>
+                  <span>
+                    {copy.cinMaskedLabel} {selected.kyc?.cinNumberMasked || copy.notProvided}
+                  </span>
                   <span className="tabular-nums">
-                    Zoom {Math.round(zoom * 100)}% · {rotation}°
+                    {interpolateCopy(copy.zoomLabel, {
+                      v0: Math.round(zoom * 100),
+                      v1: rotation,
+                    })}
                   </span>
                 </div>
               </div>
@@ -412,32 +429,34 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
 
                   <dl className="grid grid-cols-2 gap-y-2 gap-x-3 text-xs border-t border-b border-slate-100 py-3">
                     <div>
-                      <dt className="text-slate-500">Téléphone</dt>
-                      <dd className="font-medium text-slate-900 tabular-nums mt-0.5">
-                        {selected.phone || 'Non renseigné'}
+                      <dt className="text-slate-500">{copy.phoneLabel}</dt>
+                      <dd className="font-medium text-slate-900 tabular-nums mt-0.5" dir="ltr">
+                        {selected.phone || copy.phoneNotProvided}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-slate-500">Solde Portefeuille</dt>
+                      <dt className="text-slate-500">{copy.walletBalanceLabel}</dt>
                       <dd className="font-semibold text-slate-900 tabular-nums mt-0.5">
-                        {selected.wallet?.balance ?? 0} crédits
+                        {selected.wallet?.balance ?? 0} {copy.creditsUnit}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-slate-500">Pack Découverte (+3 cr)</dt>
+                      <dt className="text-slate-500">{copy.welcomeBonusLabel}</dt>
                       <dd className="font-medium text-slate-900 mt-0.5">
-                        {selected.wallet?.welcomeBonusClaimed ? 'Déjà crédité' : 'Éligible à l’approbation'}
+                        {selected.wallet?.welcomeBonusClaimed
+                          ? copy.alreadyCredited
+                          : copy.eligibleOnApprove}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-slate-500">Statut dossier</dt>
+                      <dt className="text-slate-500">{copy.dossierStatusLabel}</dt>
                       <dd className="font-semibold mt-0.5">
                         {selected.queueStatus === 'verified' ? (
-                          <span className="text-emerald-700">Vérifié</span>
+                          <span className="text-emerald-700">{copy.statusVerified}</span>
                         ) : selected.queueStatus === 'rejected' ? (
-                          <span className="text-rose-700">Rejeté</span>
+                          <span className="text-rose-700">{copy.statusRejected}</span>
                         ) : (
-                          <span className="text-amber-700">En attente</span>
+                          <span className="text-amber-700">{copy.statusPending}</span>
                         )}
                       </dd>
                     </div>
@@ -445,7 +464,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
 
                   {selected.rejectionReason && (
                     <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">
-                      <span className="font-semibold">Motif précédent : </span>
+                      <span className="font-semibold">{copy.previousReason}</span>
                       {selected.rejectionReason}
                     </div>
                   )}
@@ -455,11 +474,9 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
                         <Award className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span>Badge Diplômé OFPPT / ISTA</span>
+                        <span>{copy.ofpptTitle}</span>
                       </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Indépendant de la CIN (n’empêche pas la validation).
-                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5">{copy.ofpptDesc}</p>
                     </div>
                     {selected.queueStatus === 'verified' ? (
                       <button
@@ -472,7 +489,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                             : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                         }`}
                       >
-                        {selected.ofpptVerified ? 'Actif' : 'Activer'}
+                        {selected.ofpptVerified ? copy.activeBtn : copy.activateBtn}
                       </button>
                     ) : (
                       <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer shrink-0">
@@ -482,7 +499,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                           onChange={(e) => setGrantOfpptOnApprove(e.target.checked)}
                           className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
                         />
-                        <span>Accorder</span>
+                        <span>{copy.grantCheckbox}</span>
                       </label>
                     )}
                   </div>
@@ -493,7 +510,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                   {showRejectForm ? (
                     <div className="space-y-2.5 p-3 rounded-lg bg-rose-50/70 border border-rose-200">
                       <label className="block text-xs font-semibold text-rose-900">
-                        Motif structuré du rejet
+                        {copy.rejectReasonLabel}
                         <select
                           value={rejectionReason}
                           onChange={(e) =>
@@ -503,18 +520,18 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                         >
                           {CIN_REJECTION_REASONS.map((r) => (
                             <option key={r} value={r}>
-                              {r}
+                              {rejectionReasonLabel(r)}
                             </option>
                           ))}
                         </select>
                       </label>
                       <label className="block text-xs font-medium text-rose-900">
-                        Note complémentaire (visible par le Maâlem)
+                        {copy.rejectNoteLabel}
                         <textarea
                           rows={2}
                           value={rejectionNote}
                           onChange={(e) => setRejectionNote(e.target.value)}
-                          placeholder="Ex : Merci de reprendre la photo recto sans reflet."
+                          placeholder={copy.rejectNotePlaceholder}
                           className="mt-1 w-full rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs text-slate-900"
                         />
                       </label>
@@ -525,14 +542,14 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                           onClick={() => void handleConfirmReject()}
                           className="flex-1 px-3 py-2 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-lg cursor-pointer disabled:opacity-50"
                         >
-                          Confirmer le rejet
+                          {copy.confirmReject}
                         </button>
                         <button
                           type="button"
                           onClick={() => setShowRejectForm(false)}
                           className="px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
                         >
-                          Annuler
+                          {copy.cancel}
                         </button>
                       </div>
                     </div>
@@ -547,7 +564,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                           className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                         >
                           <CheckCircle2 className="w-4 h-4" />
-                          <span>Approuver la CIN</span>
+                          <span>{copy.approveBtn}</span>
                         </button>
                       )}
                       {selected.queueStatus !== 'rejected' && (
@@ -559,7 +576,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                           className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold border border-rose-200 text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                         >
                           <XCircle className="w-4 h-4" />
-                          <span>Rejeter la CIN</span>
+                          <span>{copy.rejectBtn}</span>
                         </button>
                       )}
                     </div>
@@ -573,7 +590,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                       className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg transition-colors"
                     >
                       <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Notifier sur WhatsApp ({selected.phone})</span>
+                      <span>{interpolateCopy(copy.notifyWhatsapp, { v0: selected.phone })}</span>
                       <ExternalLink className="w-3 h-3 text-slate-400" />
                     </a>
                   )}
@@ -593,14 +610,14 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
           <button
             type="button"
             onClick={() => setFullscreenUrl(null)}
-            aria-label="Fermer plein écran"
+            aria-label={copy.closeFullscreenAria}
             className="absolute top-4 end-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
           <img
             src={fullscreenUrl}
-            alt="Aperçu document plein écran"
+            alt={copy.lightboxAlt}
             onClick={(e) => e.stopPropagation()}
             className="max-h-[90vh] max-w-[92vw] object-contain rounded-lg"
           />

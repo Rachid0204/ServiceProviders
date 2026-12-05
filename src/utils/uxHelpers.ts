@@ -9,12 +9,12 @@ import {
   type LanguageCode,
   type MoroccanCity,
   type PaymentMethod,
+  type ProviderKycDocumentRecord,
   type ServiceCategory,
   type TimeSlot,
   type UserProfileRecord,
   type VettedProvider,
 } from './marketplace';
-import type { UserProfileTabId } from './profileLogic';
 import { hasConfiguredServiceZones } from './serviceZones';
 import { interpolateCopy, uiText } from '../i18n/uiCopy';
 
@@ -87,65 +87,6 @@ export function validateBookingStep(
   return {
     valid: Object.keys(errors).length === 0,
     errors,
-  };
-}
-
-export interface ProviderReadinessItem {
-  id: 'profile' | 'rates' | 'skills' | 'cin';
-  completed: boolean;
-  targetTab: UserProfileTabId;
-}
-
-export interface ProviderReadinessSummary {
-  items: ProviderReadinessItem[];
-  completedCount: number;
-  totalCount: number;
-  percent: number;
-  isComplete: boolean;
-}
-
-/**
- * Evaluates a Maâlem's profile completeness across 4 actionable trust criteria.
- */
-export function computeProviderReadiness(
-  profile: UserProfileRecord | null,
-  provider: VettedProvider | null
-): ProviderReadinessSummary {
-  const hasNameAndPhone = Boolean(
-    (profile?.fullName || provider?.fullNameFr || '').trim().length >= 2 &&
-      (profile?.phone || provider?.phone || '').trim().length >= 8
-  );
-  const bioText = (provider?.bioFr || provider?.bioAr || profile?.bio || '').trim();
-  const profileComplete = hasNameAndPhone && bioText.length >= 10;
-
-  const hourly = provider?.hourlyRateMAD ?? profile?.hourlyRateMad ?? 0;
-  const ratesComplete = Number.isFinite(hourly) && hourly >= 50 && hourly <= 50000;
-
-  const hasTrade = Boolean(
-    provider?.category || (profile?.specialty && profile.specialty !== 'none')
-  );
-  const hasSkills = Boolean(provider?.skills && provider.skills.length > 0);
-  const skillsComplete = hasTrade && (Boolean(provider) ? hasSkills : true);
-
-  const cinComplete = Boolean(provider?.verifiedBadge || profile?.verifiedBadge);
-
-  const items: ProviderReadinessItem[] = [
-    { id: 'profile', completed: profileComplete, targetTab: 'account' },
-    { id: 'rates', completed: ratesComplete, targetTab: 'account' },
-    { id: 'skills', completed: skillsComplete, targetTab: 'account' },
-    { id: 'cin', completed: cinComplete, targetTab: 'account' },
-  ];
-
-  const completedCount = items.filter((item) => item.completed).length;
-  const totalCount = items.length;
-  const percent = Math.round((completedCount / totalCount) * 100);
-
-  return {
-    items,
-    completedCount,
-    totalCount,
-    percent,
-    isComplete: completedCount === totalCount,
   };
 }
 
@@ -313,7 +254,40 @@ export function formatHeroSosAvailabilityLabel(
 }
 
 export type UnifiedOnboardingStepId = 'card' | 'services' | 'calendar' | 'verification';
-export type ProviderVerificationState = 'verified' | 'pending_review' | 'unverified';
+export type CinVerificationState = 'verified' | 'pending_review' | 'rejected' | 'not_submitted';
+export type ProviderVerificationState = CinVerificationState;
+
+export type CinResolvableProvider = Pick<VettedProvider, 'verifiedBadge'> & {
+  cinStatus?: 'pending' | 'verified' | 'rejected' | 'not_submitted';
+  cinRejectionReason?: string;
+};
+
+export type CinResolvableKycDoc = Pick<ProviderKycDocumentRecord, 'status' | 'rejectionReason'>;
+
+/**
+ * Single source of truth for resolving a Maâlem's CIN verification state across
+ * ProviderDashboard, ProviderActivationChecklist, and UserProfile.
+ */
+export function resolveCinVerificationState(
+  ownProvider: CinResolvableProvider | null | undefined,
+  kycDoc: CinResolvableKycDoc | null | undefined,
+  profile?: Pick<UserProfileRecord, 'verifiedBadge'> | null
+): CinVerificationState {
+  if (ownProvider?.verifiedBadge || profile?.verifiedBadge || kycDoc?.status === 'verified') {
+    return 'verified';
+  }
+  if (
+    kycDoc?.status === 'rejected' ||
+    kycDoc?.status === 'resubmission_required' ||
+    ownProvider?.cinStatus === 'rejected'
+  ) {
+    return 'rejected';
+  }
+  if (kycDoc?.status === 'submitted' || kycDoc?.status === 'under_review') {
+    return 'pending_review';
+  }
+  return 'not_submitted';
+}
 
 export interface UnifiedProviderOnboardingStep {
   id: UnifiedOnboardingStepId;
@@ -327,7 +301,8 @@ export interface UnifiedProviderOnboardingSummary {
   percent: number;
   isComplete: boolean;
   isCinVerified: boolean;
-  verificationState: ProviderVerificationState;
+  verificationState: CinVerificationState;
+  cinRejectionReason?: string;
 }
 
 /**
@@ -336,31 +311,44 @@ export interface UnifiedProviderOnboardingSummary {
  */
 export function computeUnifiedProviderOnboarding(params: {
   profile?: UserProfileRecord | null;
-  ownProvider: VettedProvider | null;
+  ownProvider: CinResolvableProvider | null;
   activeServiceCount: number;
   hasAvailabilityConfigured: boolean;
-  hasKycSubmission: boolean;
+  kycDoc?: CinResolvableKycDoc | null;
+  hasKycSubmission?: boolean;
 }): UnifiedProviderOnboardingSummary {
   const {
     profile,
     ownProvider,
     activeServiceCount,
     hasAvailabilityConfigured,
+    kycDoc,
     hasKycSubmission,
   } = params;
 
-  const isCinVerified = Boolean(ownProvider?.verifiedBadge || profile?.verifiedBadge);
-  const verificationState: ProviderVerificationState = isCinVerified
-    ? 'verified'
-    : hasKycSubmission
-    ? 'pending_review'
-    : 'unverified';
+  const verificationState: CinVerificationState =
+    kycDoc !== undefined
+      ? resolveCinVerificationState(ownProvider, kycDoc, profile)
+      : ownProvider?.verifiedBadge || profile?.verifiedBadge
+      ? 'verified'
+      : ownProvider?.cinStatus === 'rejected'
+      ? 'rejected'
+      : hasKycSubmission
+      ? 'pending_review'
+      : 'not_submitted';
+
+  const isCinVerified = verificationState === 'verified';
+  const cinRejectionReason =
+    verificationState === 'rejected'
+      ? kycDoc?.rejectionReason || ownProvider?.cinRejectionReason || undefined
+      : undefined;
 
   const steps: UnifiedProviderOnboardingStep[] = [
     { id: 'card', done: Boolean(ownProvider) },
     { id: 'services', done: activeServiceCount > 0 },
     { id: 'calendar', done: hasAvailabilityConfigured },
-    { id: 'verification', done: isCinVerified || hasKycSubmission },
+    // Verification step is ONLY done when CIN is actually verified (never for pending_review, rejected, or not_submitted)
+    { id: 'verification', done: isCinVerified },
   ];
 
   const completedCount = steps.filter((s) => s.done).length;
@@ -372,9 +360,10 @@ export function computeUnifiedProviderOnboarding(params: {
     completedCount,
     totalCount,
     percent,
-    isComplete: completedCount === totalCount,
+    isComplete: completedCount === totalCount && isCinVerified,
     isCinVerified,
     verificationState,
+    cinRejectionReason,
   };
 }
 

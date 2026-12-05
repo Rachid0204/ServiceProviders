@@ -53,10 +53,16 @@ import type { LeadAlertDispatchSummary } from '../utils/whatsappLeadAlerts';
 import {
   revokePreviewObjectUrl,
   uploadMarketplacePhoto,
+  validateImageFile,
 } from '../utils/storageUpload';
 import { mapProfileSaveError } from '../utils/authHelpers';
 
 const MAX_PROBLEM_PHOTOS = 3;
+
+interface StagedProblemPhoto {
+  file: File;
+  previewUrl: string;
+}
 
 interface PostJobModalProps {
   lang: LanguageCode;
@@ -110,7 +116,7 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
   const [preferredDate, setPreferredDate] = useState(todayIso);
   const [preferredTimeSlot, setPreferredTimeSlot] = useState<TimeSlot>('09:00 - 12:00');
   const [description, setDescription] = useState('');
-  const [problemPhotoUrls, setProblemPhotoUrls] = useState<string[]>([]);
+  const [stagedPhotos, setStagedPhotos] = useState<StagedProblemPhoto[]>([]);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -131,13 +137,13 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
     [providers, city, category, neighborhood, firebaseUser?.uid]
   );
 
-  const photosRef = useRef<string[]>([]);
-  photosRef.current = problemPhotoUrls;
+  const stagedPhotosRef = useRef<StagedProblemPhoto[]>([]);
+  stagedPhotosRef.current = stagedPhotos;
 
   useEffect(() => {
     onClearLastLeadAlertDispatch?.();
     return () => {
-      photosRef.current.forEach((url) => revokePreviewObjectUrl(url));
+      stagedPhotosRef.current.forEach((item) => revokePreviewObjectUrl(item.previewUrl));
     };
   }, []);
 
@@ -218,47 +224,49 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
     setStep((prev) => (prev > 1 ? ((prev - 1) as PostJobWizardStep) : prev));
   };
 
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
-    if (files.length === 0 || !firebaseUser) return;
+    if (files.length === 0) return;
     setPhotoError(null);
 
-    const remainingSlots = MAX_PROBLEM_PHOTOS - problemPhotoUrls.length;
+    const remainingSlots = MAX_PROBLEM_PHOTOS - stagedPhotos.length;
     if (remainingSlots <= 0) {
       setPhotoError(ux.postJobPhotosMaxReached);
       e.target.value = '';
       return;
     }
 
-    const toUpload = files.slice(0, remainingSlots);
-    setIsUploadingPhoto(true);
-    try {
-      const uploadedUrls: string[] = [];
-      for (const file of toUpload) {
-        const res = await uploadMarketplacePhoto({
-          file,
-          scope: 'jobPosts',
-          entityId: preGeneratedIds.jobId,
-          userId: firebaseUser.uid,
-          lang,
-        });
-        uploadedUrls.push(res.url);
+    const candidates = files.slice(0, remainingSlots);
+    const newlyStaged: StagedProblemPhoto[] = [];
+    let firstError: string | null = null;
+
+    for (const file of candidates) {
+      const check = validateImageFile(file, lang);
+      if (!check.valid) {
+        if (!firstError) {
+          firstError = check.error ?? copy.common.impossibleDeTeleverserLaPhoto;
+        }
+        continue;
       }
-      setProblemPhotoUrls((prev) => [...prev, ...uploadedUrls].slice(0, MAX_PROBLEM_PHOTOS));
-    } catch (err) {
-      setPhotoError(
-        err instanceof Error ? err.message : copy.common.impossibleDeTeleverserLaPhoto
-      );
-    } finally {
-      setIsUploadingPhoto(false);
-      e.target.value = '';
+      newlyStaged.push({
+        file,
+        previewUrl: URL.createObjectURL(file),
+      });
     }
+
+    if (newlyStaged.length > 0) {
+      setStagedPhotos((prev) => [...prev, ...newlyStaged].slice(0, MAX_PROBLEM_PHOTOS));
+    }
+    if (firstError) {
+      setPhotoError(firstError);
+    }
+    e.target.value = '';
   };
 
   const handleRemovePhoto = (indexToRemove: number) => {
-    setProblemPhotoUrls((prev) => {
+    setStagedPhotos((prev) => {
       const removed = prev[indexToRemove];
-      if (removed) revokePreviewObjectUrl(removed);
+      if (removed) revokePreviewObjectUrl(removed.previewUrl);
       return prev.filter((_, idx) => idx !== indexToRemove);
     });
     setPhotoError(null);
@@ -296,8 +304,28 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
     }
 
     setErrors({});
+    setPhotoError(null);
     setIsSubmitting(true);
     try {
+      const uploadedUrls: string[] = [];
+      if (stagedPhotos.length > 0) {
+        setIsUploadingPhoto(true);
+        try {
+          for (const staged of stagedPhotos) {
+            const res = await uploadMarketplacePhoto({
+              file: staged.file,
+              scope: 'jobPosts',
+              entityId: preGeneratedIds.jobId,
+              userId: firebaseUser?.uid ?? null,
+              lang,
+            });
+            uploadedUrls.push(res.url);
+          }
+        } finally {
+          setIsUploadingPhoto(false);
+        }
+      }
+
       const ref = await onCreateJobPost({
         jobId: preGeneratedIds.jobId,
         jobRef: preGeneratedIds.jobRef,
@@ -312,8 +340,8 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
         urgency,
         preferredDate,
         preferredTimeSlot,
-        problemPhotoUrl: problemPhotoUrls[0] || undefined,
-        problemPhotoUrls: problemPhotoUrls.length > 0 ? problemPhotoUrls : undefined,
+        problemPhotoUrl: uploadedUrls[0] || undefined,
+        problemPhotoUrls: uploadedUrls.length > 0 ? uploadedUrls : undefined,
       });
       setCreatedJobRef(ref);
     } catch (err) {
@@ -922,9 +950,9 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="text-[11px] font-mono-tabular font-semibold text-slate-600">
-                        {problemPhotoUrls.length}/{MAX_PROBLEM_PHOTOS}
+                        {stagedPhotos.length}/{MAX_PROBLEM_PHOTOS}
                       </span>
-                      {problemPhotoUrls.length < MAX_PROBLEM_PHOTOS && (
+                      {stagedPhotos.length < MAX_PROBLEM_PHOTOS && (
                         <label className="inline-flex items-center gap-1.5 px-3 min-h-[38px] text-xs font-semibold text-emerald-800 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-50 cursor-pointer">
                           <Camera className="w-3.5 h-3.5" />
                           <span>
@@ -935,7 +963,7 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
                             data-testid="post-job-photo-input"
                             accept="image/*"
                             multiple
-                            disabled={isUploadingPhoto}
+                            disabled={isUploadingPhoto || isSubmitting}
                             onChange={handlePhotoUpload}
                             className="hidden"
                           />
@@ -946,15 +974,15 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
 
                   {photoError && <p className="text-xs text-rose-600">{photoError}</p>}
 
-                  {problemPhotoUrls.length > 0 && (
+                  {stagedPhotos.length > 0 && (
                     <div className="grid grid-cols-3 gap-2.5 pt-1">
-                      {problemPhotoUrls.map((url, idx) => (
+                      {stagedPhotos.map((staged, idx) => (
                         <div
-                          key={`${url}-${idx}`}
+                          key={`${staged.previewUrl}-${idx}`}
                           className="relative aspect-4/3 rounded-lg overflow-hidden border border-slate-200 bg-white"
                         >
                           <img
-                            src={url}
+                            src={staged.previewUrl}
                             alt={`${copy.booking.photo} ${idx + 1}`}
                             className="w-full h-full object-cover"
                           />
@@ -1138,12 +1166,12 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
                     <span className="font-mono-tabular font-semibold text-emerald-800">
                       {formatMadCurrency(budgetMad, lang)}
                     </span>
-                    {problemPhotoUrls.length > 0 && (
+                    {stagedPhotos.length > 0 && (
                       <>
                         <span aria-hidden="true">·</span>
                         <span className="text-emerald-700 font-medium">
                           {interpolateCopy(ux.postJobAttachedPhotosCount, {
-                            v0: problemPhotoUrls.length,
+                            v0: stagedPhotos.length,
                           })}
                         </span>
                       </>
@@ -1214,7 +1242,11 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
                   disabled={isSubmitting || isUploadingPhoto}
                   className="px-6 min-h-[44px] text-xs font-semibold text-white bg-emerald-700 rounded-xl hover:bg-emerald-800 disabled:opacity-60 transition-colors cursor-pointer"
                 >
-                  {isSubmitting ? copy.common.publication : copy.booking.publierMonBesoin}
+                  {isUploadingPhoto
+                    ? copy.common.upload
+                    : isSubmitting
+                    ? copy.common.publication
+                    : copy.booking.publierMonBesoin}
                 </button>
               )}
             </div>

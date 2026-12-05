@@ -13,7 +13,8 @@ import {
   ShieldCheck,
   Sliders,
 } from 'lucide-react';
-import { useMarketplace } from '../../app/providers/MarketplaceContext';
+import { useLocale } from '../../app/providers/LocaleContext';
+import { useInboxNotifications } from '../../app/providers/InboxNotificationsContext';
 import type { NotificationRecord, NotificationPreferencesRecord } from '../../utils/marketplace';
 
 function getNotificationIcon(type: NotificationRecord['type']) {
@@ -50,9 +51,8 @@ function formatDateLabel(iso: string, isAr: boolean): string {
 }
 
 export const NotificationsPage: React.FC = () => {
+  const { t, isAr } = useLocale();
   const {
-    t,
-    isAr,
     notifications,
     unreadNotificationCount,
     notificationPreferences,
@@ -60,7 +60,7 @@ export const NotificationsPage: React.FC = () => {
     markAllNotificationsRead,
     deleteNotification,
     saveNotificationPreferences,
-  } = useMarketplace();
+  } = useInboxNotifications();
 
   const [activeTab, setActiveTab] = useState<'all' | 'unread'>('all');
   const [prefsDraft, setPrefsDraft] = useState<Omit<NotificationPreferencesRecord, 'uid'>>({

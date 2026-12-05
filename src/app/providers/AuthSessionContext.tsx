@@ -1,9 +1,8 @@
-import React, { createContext, useContext, useMemo } from 'react';
+import { createContext, use, useContext } from 'react';
 import type { User } from 'firebase/auth';
-import type { LanguageCode, UserProfileRecord, UserRole } from '../../utils/marketplace';
-import { canExploreMarketplace } from '../../utils/authHelpers';
-import { useMarketplaceAuth } from '../../hooks/useMarketplaceAuth';
-import { useAdminAccess } from '../../hooks/useAdminAccess';
+import type { UserProfileRecord, UserRole } from '../../utils/marketplace';
+import type { useMarketplaceAuth } from '../../hooks/useMarketplaceAuth';
+import { MarketplaceContext } from './MarketplaceCompatContext';
 
 export interface AuthSessionContextValue {
   firebaseUser: User | null;
@@ -23,95 +22,63 @@ export interface AuthSessionContextValue {
   refreshVerificationStatus: () => Promise<boolean>;
   signInWithGoogle: () => Promise<unknown>;
   signOutUser: () => Promise<void>;
-  deleteAccount: () => Promise<void>;
+  deleteAccount: (password?: string) => Promise<void>;
   handleSaveProfile: ReturnType<typeof useMarketplaceAuth>['handleSaveProfile'];
   saveFullProviderCard: ReturnType<typeof useMarketplaceAuth>['saveFullProviderCard'];
 }
 
 export const AuthSessionContext = createContext<AuthSessionContextValue | null>(null);
 
+export const INITIAL_AUTH_SESSION_VALUE: AuthSessionContextValue = {
+  firebaseUser: null,
+  authReady: false,
+  profileLoaded: false,
+  isVerified: false,
+  mustVerifyEmail: false,
+  userProfile: null,
+  signupRoleIntent: null,
+  setSignupRoleIntent: () => {},
+  effectiveRole: null,
+  isPureProvider: false,
+  canExplore: true,
+  hasAdminAccess: false,
+  isCheckingAdmin: false,
+  hydrateUserProfile: () => {},
+  refreshVerificationStatus: async () => false,
+  signInWithGoogle: async () => null,
+  signOutUser: async () => {},
+  deleteAccount: async () => {},
+  handleSaveProfile: (async () => {}) as unknown as AuthSessionContextValue['handleSaveProfile'],
+  saveFullProviderCard: (async () => {}) as unknown as AuthSessionContextValue['saveFullProviderCard'],
+};
+
 export function useAuthSession(): AuthSessionContextValue {
   const ctx = useContext(AuthSessionContext);
-  if (!ctx) {
-    throw new Error('useAuthSession must be used inside AuthSessionProvider');
+  if (ctx) return ctx;
+  const legacy = use(MarketplaceContext);
+  if (legacy) {
+    return {
+      firebaseUser: legacy.firebaseUser,
+      authReady: legacy.authReady,
+      profileLoaded: legacy.profileLoaded,
+      isVerified: legacy.isVerified,
+      mustVerifyEmail: legacy.mustVerifyEmail,
+      userProfile: legacy.userProfile,
+      signupRoleIntent: legacy.signupRoleIntent,
+      setSignupRoleIntent: legacy.setSignupRoleIntent,
+      effectiveRole: legacy.effectiveRole,
+      isPureProvider: legacy.isPureProvider,
+      canExplore: legacy.canExplore,
+      hasAdminAccess: legacy.hasAdminAccess,
+      isCheckingAdmin: legacy.isCheckingAdmin,
+      hydrateUserProfile: () => {},
+      refreshVerificationStatus: legacy.refreshVerificationStatus,
+      signInWithGoogle: legacy.signInWithGoogle,
+      signOutUser: legacy.signOutUser,
+      deleteAccount: legacy.deleteAccount,
+      handleSaveProfile: legacy.handleSaveProfile,
+      saveFullProviderCard: legacy.saveFullProviderCard,
+    };
   }
-  return ctx;
+  throw new Error('useAuthSession must be used inside MarketplaceProvider');
 }
-
-export const AuthSessionProvider: React.FC<{
-  onLanguageSync: (lang: LanguageCode) => void;
-  children: React.ReactNode;
-}> = ({ onLanguageSync, children }) => {
-  const {
-    firebaseUser,
-    authReady,
-    profileLoaded,
-    isVerified,
-    signupRoleIntent,
-    setSignupRoleIntent,
-    refreshVerificationStatus,
-    userProfile,
-    hydrateUserProfile,
-    signInWithGoogle,
-    signOutUser,
-    deleteAccount,
-    handleSaveProfile,
-    saveFullProviderCard,
-  } = useMarketplaceAuth(onLanguageSync);
-
-  const { hasAdminAccess, isCheckingAdmin } = useAdminAccess(firebaseUser, authReady);
-
-  const effectiveRole: UserRole | null = userProfile?.role ?? signupRoleIntent ?? null;
-  const isPureProvider = Boolean(firebaseUser && effectiveRole === 'provider');
-  const canExplore = !firebaseUser || canExploreMarketplace(effectiveRole);
-  const mustVerifyEmail = Boolean(authReady && firebaseUser && !isVerified);
-
-  const value = useMemo<AuthSessionContextValue>(
-    () => ({
-      firebaseUser,
-      authReady,
-      profileLoaded,
-      isVerified,
-      mustVerifyEmail,
-      userProfile,
-      signupRoleIntent,
-      setSignupRoleIntent,
-      effectiveRole,
-      isPureProvider,
-      canExplore,
-      hasAdminAccess,
-      isCheckingAdmin,
-      hydrateUserProfile,
-      refreshVerificationStatus,
-      signInWithGoogle,
-      signOutUser,
-      deleteAccount,
-      handleSaveProfile,
-      saveFullProviderCard,
-    }),
-    [
-      firebaseUser,
-      authReady,
-      profileLoaded,
-      isVerified,
-      mustVerifyEmail,
-      userProfile,
-      signupRoleIntent,
-      setSignupRoleIntent,
-      effectiveRole,
-      isPureProvider,
-      canExplore,
-      hasAdminAccess,
-      isCheckingAdmin,
-      hydrateUserProfile,
-      refreshVerificationStatus,
-      signInWithGoogle,
-      signOutUser,
-      deleteAccount,
-      handleSaveProfile,
-      saveFullProviderCard,
-    ]
-  );
-
-  return <AuthSessionContext.Provider value={value}>{children}</AuthSessionContext.Provider>;
-};

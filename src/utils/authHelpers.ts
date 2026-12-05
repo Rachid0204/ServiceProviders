@@ -382,6 +382,7 @@ export function computeProviderProfileCompleteness(
   provider: {
     fullNameFr?: string;
     phone?: string;
+    phoneMasked?: string;
     location?: { city?: string; quartier?: string };
     experienceYears?: number;
     bioFr?: string;
@@ -404,7 +405,8 @@ export function computeProviderProfileCompleteness(
 
   const hasIdentity =
     Boolean(provider.fullNameFr && provider.fullNameFr.trim().length >= 2) &&
-    Boolean(provider.phone && provider.phone.trim().length >= 12);
+    (Boolean(provider.phone && provider.phone.trim().length >= 12) ||
+      Boolean(provider.phoneMasked && provider.phoneMasked.trim().length >= 10));
   const hasLocation =
     Boolean(provider.location?.city) &&
     Boolean(provider.location?.quartier && provider.location.quartier.trim().length >= 2);

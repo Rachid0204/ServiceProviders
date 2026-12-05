@@ -3,29 +3,33 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Request, type Response } from 'express';
 import {
+  buildLeadAlertDocId,
   buildProviderJobQuotePath,
   buildProviderJobQuoteUrl,
   buildWhatsAppLeadAlertDeeplink,
   buildWhatsAppLeadAlertMessage,
   sanitizeAppOrigin,
-  validateLeadAlertDispatchPayload,
   type LeadAlertChannel,
   type LeadAlertDispatchSummary,
+  type LeadAlertMatchScope,
   type LeadAlertRecipientResult,
 } from './src/utils/whatsappLeadAlerts.ts';
+import { evaluateProviderServiceZoneMatch } from './src/utils/serviceZones.ts';
 import {
   MOROCCAN_CITIES,
   SERVICE_CATEGORIES,
   getTodayIsoDate,
-  maskMoroccanPhone,
   normalizeMoroccanPhone,
+  type JobUrgency,
   type LanguageCode,
   type MoroccanCity,
   type ServiceCategory,
+  type TimeSlot,
 } from './src/utils/marketplace.ts';
 import {
   FirestoreRestClient,
   FirestoreRestError,
+  type FirestoreRestWriteOp,
 } from './src/server/firestoreRestClient.ts';
 import {
   FirestoreRestWalletStore,
@@ -74,7 +78,23 @@ function resolveFirebaseProjectId(): string {
   return 'serviceproviders-530c4';
 }
 
+function resolveFirebaseWebApiKey(): string {
+  const fromEnv =
+    process.env.FIREBASE_WEB_API_KEY?.trim() || process.env.VITE_FIREBASE_API_KEY?.trim();
+  if (fromEnv) return fromEnv;
+  try {
+    const cfgPath = path.resolve(ROOT_DIR, 'firebase-applet-config.json');
+    const raw = fs.readFileSync(cfgPath, 'utf8');
+    const parsed = JSON.parse(raw) as { apiKey?: string };
+    if (parsed.apiKey) return parsed.apiKey;
+  } catch {
+    // fallback below
+  }
+  return '';
+}
+
 const FIREBASE_PROJECT_ID = resolveFirebaseProjectId();
+const FIREBASE_WEB_API_KEY = resolveFirebaseWebApiKey();
 const GOOGLE_CERTS_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 
@@ -107,12 +127,15 @@ async function getGooglePublicCerts(): Promise<Record<string, string>> {
 interface VerifiedFirebaseUser {
   uid: string;
   email?: string;
+  authTime?: number;
   isAdminClaim: boolean;
   adminRoleClaim: AdminRole | null;
   idToken: string;
 }
 
-const BOOTSTRAPPED_ADMIN_EMAIL = 'wahbi.rachid@gmail.com';
+const BOOTSTRAP_SUPER_ADMIN_EMAIL = (process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL || '')
+  .trim()
+  .toLowerCase();
 
 async function verifyFirebaseBearerToken(req: Request): Promise<VerifiedFirebaseUser | null> {
   const authHeader = req.headers.authorization || '';
@@ -132,6 +155,7 @@ async function verifyFirebaseBearerToken(req: Request): Promise<VerifiedFirebase
       sub?: string;
       exp?: number;
       iat?: number;
+      auth_time?: number;
       email?: string;
       email_verified?: boolean;
       phone_number?: string;
@@ -162,6 +186,7 @@ async function verifyFirebaseBearerToken(req: Request): Promise<VerifiedFirebase
     return {
       uid: payload.sub,
       email: payload.email,
+      authTime: typeof payload.auth_time === 'number' ? payload.auth_time : undefined,
       isAdminClaim: payload.admin === true,
       adminRoleClaim: normalizeAdminRole(payload.adminRole),
       idToken: token,
@@ -178,7 +203,11 @@ async function resolveVerifiedAdminRole(
   if (user.isAdminClaim) {
     return user.adminRoleClaim || 'super_admin';
   }
-  if (user.email && user.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL) {
+  if (
+    BOOTSTRAP_SUPER_ADMIN_EMAIL &&
+    user.email &&
+    user.email.toLowerCase() === BOOTSTRAP_SUPER_ADMIN_EMAIL
+  ) {
     return 'super_admin';
   }
   try {
@@ -486,7 +515,9 @@ export function createApp() {
     });
   });
 
-  // Authenticated WhatsApp lead-alert dispatch triggered when a client posts a job
+  // Authenticated WhatsApp lead-alert dispatch triggered when a client posts a job.
+  // Strictly ignores any client-supplied `recipients` array: verifies job ownership in Firestore
+  // and queries matching opted-in providers directly from Firestore on the server.
   app.post('/api/whatsapp/lead-alerts', async (req: Request, res: Response) => {
     const verifiedUser = await verifyFirebaseBearerToken(req);
     if (!verifiedUser) {
@@ -499,82 +530,319 @@ export function createApp() {
       return;
     }
 
-    const validation = validateLeadAlertDispatchPayload(req.body);
-    if (!validation.valid) {
-      res.status(400).json({ error: validation.error });
+    const body = (req.body || {}) as Record<string, unknown>;
+    const jobId = typeof body.jobId === 'string' ? body.jobId.trim() : '';
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(jobId)) {
+      res.status(400).json({ error: 'Invalid jobId.' });
+      return;
+    }
+    const lang: LanguageCode = body.lang === 'ar' ? 'ar' : 'fr';
+
+    const restClient = new FirestoreRestClient(verifiedUser.idToken);
+    let jobData: Record<string, unknown> | null = null;
+    try {
+      const jobDoc = await restClient.getDocument(`jobPosts/${jobId}`);
+      if (!jobDoc.exists || !jobDoc.data) {
+        res.status(404).json({ error: 'Job post not found.', code: 'JOB_NOT_FOUND' });
+        return;
+      }
+      jobData = jobDoc.data;
+    } catch (err) {
+      sendWalletRouteError(res, err);
       return;
     }
 
-    const payload = validation.data;
+    if (String(jobData.clientId || '') !== verifiedUser.uid) {
+      res.status(403).json({
+        error: 'Only the client who posted this job can dispatch lead alerts.',
+        code: 'FORBIDDEN',
+      });
+      return;
+    }
+
+    const jobRef = String(jobData.jobRef || 'JOB').slice(0, 32);
+    const title = String(jobData.title || '').slice(0, 120);
+    const category: ServiceCategory = SERVICE_CATEGORIES.includes(
+      jobData.category as ServiceCategory
+    )
+      ? (jobData.category as ServiceCategory)
+      : 'Plomberie';
+    const city: MoroccanCity = MOROCCAN_CITIES.includes(jobData.city as MoroccanCity)
+      ? (jobData.city as MoroccanCity)
+      : 'Casablanca';
+    const neighborhood = String(jobData.neighborhood || 'Centre').slice(0, 80);
+    const budgetMad = Math.max(50, Math.min(100000, Math.round(Number(jobData.budgetMad || 150))));
+    const urgency: JobUrgency =
+      jobData.urgency === 'urgent' ||
+      jobData.urgency === 'this_week' ||
+      jobData.urgency === 'flexible'
+        ? (jobData.urgency as JobUrgency)
+        : 'urgent';
+    const preferredDate = String(jobData.preferredDate || getTodayIsoDate()).slice(0, 16);
+    const preferredTimeSlot: TimeSlot =
+      jobData.preferredTimeSlot === '14:00 - 17:00' || jobData.preferredTimeSlot === '18:00 - 20:00'
+        ? (jobData.preferredTimeSlot as TimeSlot)
+        : '09:00 - 12:00';
+    const photoCount = Array.isArray(jobData.problemPhotoUrls)
+      ? Math.min(3, jobData.problemPhotoUrls.length)
+      : jobData.problemPhotoUrl
+      ? 1
+      : 0;
+
+    let providerDocs: Array<{ id: string; data: Record<string, unknown> }> = [];
+    try {
+      providerDocs = await restClient.runQuery(
+        'providers',
+        [
+          { field: 'category', value: category },
+          { field: 'location.city', value: city },
+          { field: 'cinStatus', value: 'verified' },
+        ],
+        30
+      );
+      if (providerDocs.length === 0) {
+        providerDocs = await restClient.runQuery(
+          'providers',
+          [
+            { field: 'category', value: category },
+            { field: 'location.city', value: city },
+            { field: 'verifiedBadge', value: true },
+          ],
+          30
+        );
+      }
+    } catch (err) {
+      sendWalletRouteError(res, err);
+      return;
+    }
+
+    const isUrgentSos = urgency === 'urgent';
+    type ServerMatchedProvider = {
+      providerId: string;
+      providerName: string;
+      phoneMasked: string;
+      matchScope: LeadAlertMatchScope;
+      isAvailableNow: boolean;
+      expressLane: boolean;
+      verifiedBadge: boolean;
+      ratingAvg: number;
+      zoneRank: number;
+      distanceKm: number | null;
+    };
+
+    const matched: ServerMatchedProvider[] = [];
+    for (const docItem of providerDocs) {
+      const p = docItem.data;
+      const providerUid = String(p.uid || docItem.id || '').trim();
+      if (!providerUid || providerUid === verifiedUser.uid) continue;
+      if (p.whatsappAlertsOptIn === false) continue;
+      if (p.cinStatus && p.cinStatus !== 'verified') continue;
+      if (p.category !== category) continue;
+
+      const loc =
+        p.location && typeof p.location === 'object'
+          ? (p.location as Record<string, unknown>)
+          : null;
+      if (!loc || loc.city !== city) continue;
+
+      const isAvailableNow = Boolean(p.isAvailableNow);
+      const serviceNeighborhoods = Array.isArray(p.serviceNeighborhoods)
+        ? p.serviceNeighborhoods.filter((n): n is string => typeof n === 'string')
+        : undefined;
+      const serviceRadiusKm =
+        typeof p.serviceRadiusKm === 'number' ? p.serviceRadiusKm : undefined;
+
+      const zoneCheck = evaluateProviderServiceZoneMatch(
+        {
+          location: {
+            city,
+            quartier: String(loc.quartier || ''),
+            lat: typeof loc.lat === 'number' ? loc.lat : 0,
+            lng: typeof loc.lng === 'number' ? loc.lng : 0,
+          },
+          serviceNeighborhoods,
+          serviceRadiusKm,
+        },
+        city,
+        neighborhood
+      );
+      const eligibleViaSosCityExpress = isUrgentSos && isAvailableNow;
+      if (!zoneCheck.matches && !eligibleViaSosCityExpress) continue;
+
+      const effectiveReason = zoneCheck.matches ? zoneCheck.reason : 'city_fallback';
+      const matchScope: LeadAlertMatchScope =
+        effectiveReason === 'city_fallback' ? 'city' : 'neighborhood';
+      const zoneRank =
+        effectiveReason === 'selected_neighborhood' || effectiveReason === 'primary_neighborhood'
+          ? 0
+          : effectiveReason === 'within_radius'
+          ? 1
+          : 2;
+
+      const phoneMasked =
+        typeof p.phoneMasked === 'string' && p.phoneMasked.trim()
+          ? p.phoneMasked.trim().slice(0, 32)
+          : '+212 6•• ••• •••';
+
+      matched.push({
+        providerId: providerUid,
+        providerName: String(p.fullNameFr || p.fullNameAr || 'Maâlem').trim().slice(0, 80),
+        phoneMasked,
+        matchScope,
+        isAvailableNow,
+        expressLane: isUrgentSos && isAvailableNow,
+        verifiedBadge: Boolean(p.verifiedBadge || p.cinStatus === 'verified'),
+        ratingAvg: Number(p.ratingAvg || 0),
+        zoneRank,
+        distanceKm: zoneCheck.matches ? zoneCheck.distanceKm : null,
+      });
+    }
+
+    matched.sort((a, b) => {
+      if (isUrgentSos && a.isAvailableNow !== b.isAvailableNow) {
+        return a.isAvailableNow ? -1 : 1;
+      }
+      if (a.zoneRank !== b.zoneRank) return a.zoneRank - b.zoneRank;
+      if (a.distanceKm !== null && b.distanceKm !== null && a.distanceKm !== b.distanceKm) {
+        return a.distanceKm - b.distanceKm;
+      }
+      if (a.verifiedBadge !== b.verifiedBadge) return a.verifiedBadge ? -1 : 1;
+      if (a.isAvailableNow !== b.isAvailableNow) return a.isAvailableNow ? -1 : 1;
+      return b.ratingAvg - a.ratingAvg;
+    });
+
+    const selectedRecipients = matched.slice(0, 10);
     const origin = resolveAuthoritativeOrigin(req);
-    const quotePath = buildProviderJobQuotePath(payload.jobId, true);
-    const quoteUrl = buildProviderJobQuoteUrl(origin, payload.jobId, true);
+    const quotePath = buildProviderJobQuotePath(jobId, true);
+    const quoteUrl = buildProviderJobQuoteUrl(origin, jobId, true);
     const gateway = detectConfiguredGateway();
 
-    const filteredRecipients = payload.recipients.filter((r) => r.providerId !== verifiedUser.uid);
+    // Provider private phones are isolated in /providers/{uid}/private/profile;
+    // never trust client-supplied phone numbers or leak provider phones back to clients.
+    const results: LeadAlertRecipientResult[] = selectedRecipients.map((recipient) => {
+      const messageText = buildWhatsAppLeadAlertMessage({
+        providerName: recipient.providerName,
+        jobRef,
+        title,
+        category,
+        city,
+        neighborhood,
+        budgetMad,
+        urgency,
+        preferredDate,
+        preferredTimeSlot,
+        photoCount,
+        quoteUrl,
+        matchScope: recipient.matchScope,
+        lang,
+        expressLane: recipient.expressLane,
+      });
 
-    const results: LeadAlertRecipientResult[] = await Promise.all(
-      filteredRecipients.map(async (recipient) => {
-        const expressLane =
-          recipient.expressLane ??
-          (payload.urgency === 'urgent' && recipient.isAvailableNow === true);
-        const messageText = buildWhatsAppLeadAlertMessage({
-          providerName: recipient.providerName,
-          jobRef: payload.jobRef,
-          title: payload.title,
-          category: payload.category,
-          city: payload.city,
-          neighborhood: payload.neighborhood,
-          budgetMad: payload.budgetMad,
-          urgency: payload.urgency,
-          preferredDate: payload.preferredDate,
-          preferredTimeSlot: payload.preferredTimeSlot,
-          photoCount: payload.photoCount,
-          quoteUrl,
-          matchScope: recipient.matchScope,
-          lang: recipient.languagePref || payload.lang || 'fr',
-          expressLane,
+      return {
+        providerId: recipient.providerId,
+        providerName: recipient.providerName,
+        phoneMasked: recipient.phoneMasked,
+        matchScope: recipient.matchScope,
+        isAvailableNow: recipient.isAvailableNow,
+        ...(recipient.expressLane ? { expressLane: true } : {}),
+        channel: 'whatsapp_deeplink',
+        deliveryStatus: 'queued',
+        quotePath,
+        quoteUrl,
+        whatsappDeeplink: '',
+        messagePreview: messageText,
+      };
+    });
+
+    // Persist deterministic /leadAlerts/{jobId}_{providerId} and in-app /notifications records from the backend
+    if (results.length > 0) {
+      const writeOps: FirestoreRestWriteOp[] = [];
+      for (const r of results) {
+        const alertId = buildLeadAlertDocId(jobId, r.providerId);
+        writeOps.push({
+          docPath: `leadAlerts/${alertId}`,
+          data: {
+            jobId,
+            jobRef,
+            clientId: verifiedUser.uid,
+            providerId: r.providerId,
+            providerName: r.providerName.slice(0, 80),
+            providerPhoneMasked: (r.phoneMasked || '+212 6•• ••• •••').slice(0, 32),
+            category,
+            city,
+            neighborhood,
+            jobTitle: title,
+            budgetMad,
+            urgency,
+            preferredDate,
+            preferredTimeSlot,
+            photoCount,
+            matchScope: r.matchScope,
+            channel: r.channel,
+            deliveryStatus: r.deliveryStatus,
+            quotePath: r.quotePath,
+          },
+          serverTimestampFields: ['createdAt', 'updatedAt'],
         });
 
-        const dispatchRes = await dispatchSingleWhatsAppMessage({
-          gateway,
-          toPhoneE164: recipient.phone,
-          bodyText: messageText,
-        });
+        const scopeFr = r.matchScope === 'neighborhood' ? 'dans votre quartier' : 'dans votre ville';
+        const scopeAr = r.matchScope === 'neighborhood' ? 'في حيك' : 'في مدينتك';
+        const isSosPriority = urgency === 'urgent' && r.expressLane === true;
+        const notifId = `lead_${jobId.slice(0, 48)}_${r.providerId.slice(0, 48)}`;
+        const titleFr = (
+          isSosPriority
+            ? `⚡ SOS Dépannage · ${category} ${scopeFr}`
+            : `Nouveau besoin ${category} ${scopeFr}`
+        ).slice(0, 120);
+        const titleAr = (
+          isSosPriority
+            ? `⚡ تدخل استعجالي (24 ساعة) ${scopeAr} (${jobRef})`
+            : `طلب خدمة جديد ${scopeAr} (${jobRef})`
+        ).slice(0, 120);
+        const bodyFr = `${title} · ${city} (${neighborhood}) · Budget ${budgetMad} DH. Cliquez pour envoyer votre devis.`.slice(
+          0,
+          300
+        );
+        const bodyAr = `${title} · ${neighborhood} · الميزانية ${budgetMad} د.م. اضغط لإرسال عرض الثمن مباشرة.`.slice(
+          0,
+          300
+        );
 
-        return {
-          providerId: recipient.providerId,
-          providerName: recipient.providerName,
-          phoneMasked: maskMoroccanPhone(recipient.phone),
-          matchScope: recipient.matchScope,
-          ...(recipient.isAvailableNow !== undefined
-            ? { isAvailableNow: recipient.isAvailableNow }
-            : {}),
-          ...(expressLane ? { expressLane: true } : {}),
-          channel: dispatchRes.channel,
-          deliveryStatus: dispatchRes.deliveryStatus,
-          quotePath,
-          quoteUrl,
-          whatsappDeeplink: buildWhatsAppLeadAlertDeeplink(recipient.phone, messageText),
-          messagePreview: messageText,
-          ...(dispatchRes.providerMessageId
-            ? { providerMessageId: dispatchRes.providerMessageId }
-            : {}),
-          ...(dispatchRes.errorReason ? { errorReason: dispatchRes.errorReason } : {}),
-        };
-      })
-    );
+        writeOps.push({
+          docPath: `notifications/${notifId}`,
+          data: {
+            userId: r.providerId,
+            actorId: verifiedUser.uid,
+            type: 'lead_alert',
+            jobId,
+            titleFr,
+            titleAr,
+            bodyFr,
+            bodyAr,
+            linkPath: r.quotePath.startsWith('/') ? r.quotePath : '/provider/jobs',
+            isRead: false,
+          },
+          serverTimestampFields: ['createdAt'],
+        });
+      }
+
+      try {
+        await restClient.commitTransaction(undefined, writeOps);
+      } catch (persistErr) {
+        console.error('[lead-alerts] server-side alert persistence error:', persistErr);
+      }
+    }
 
     const availableNowMatches = results.filter((r) => r.isAvailableNow === true).length;
     const summary: LeadAlertDispatchSummary = {
-      jobId: payload.jobId,
-      jobRef: payload.jobRef,
+      jobId,
+      jobRef,
       gatewayConfigured: gateway !== null,
       gatewayProvider: gateway,
       totalMatched: results.length,
       neighborhoodMatches: results.filter((r) => r.matchScope === 'neighborhood').length,
       availableNowMatches,
-      expressLaneActive: payload.urgency === 'urgent' && availableNowMatches > 0,
+      expressLaneActive: urgency === 'urgent' && availableNowMatches > 0,
       sentCount: results.filter((r) => r.deliveryStatus === 'sent').length,
       queuedCount: results.filter((r) => r.deliveryStatus === 'queued').length,
       results,
@@ -583,7 +851,9 @@ export function createApp() {
     res.json(summary);
   });
 
-  // Authenticated Maâlem self-test endpoint to preview/test their neighborhood WhatsApp alert
+  // Authenticated Maâlem self-test endpoint to preview/test their neighborhood WhatsApp alert.
+  // Strictly ignores req.body.phone; reads the provider's verified phone from
+  // providers/{uid}/private/profile (fallback users/{uid}) and enforces 3 req/hour rate limit.
   app.post('/api/whatsapp/test-alert', async (req: Request, res: Response) => {
     const verifiedUser = await verifyFirebaseBearerToken(req);
     if (!verifiedUser) {
@@ -591,33 +861,74 @@ export function createApp() {
       return;
     }
 
-    if (isRateLimited(`test_alert:${verifiedUser.uid}`, 5, 10 * 60 * 1000)) {
-      res.status(429).json({ error: 'Too many test alert requests. Please try again shortly.' });
+    if (isRateLimited(`test_alert:${verifiedUser.uid}`, 3, 60 * 60 * 1000)) {
+      res.status(429).json({
+        error: 'Rate limit exceeded: maximum 3 WhatsApp test alerts per hour.',
+        code: 'RATE_LIMITED',
+      });
+      return;
+    }
+
+    const restClient = new FirestoreRestClient(verifiedUser.idToken);
+    let rawServerPhone = '';
+    let providerData: Record<string, unknown> | null = null;
+    try {
+      const [privateSnap, providerSnap, userSnap] = await Promise.all([
+        restClient.getDocument(`providers/${verifiedUser.uid}/private/profile`),
+        restClient.getDocument(`providers/${verifiedUser.uid}`),
+        restClient.getDocument(`users/${verifiedUser.uid}`),
+      ]);
+      if (!providerSnap.exists) {
+        res.status(403).json({
+          error: 'Registered provider profile required to send a test alert.',
+          code: 'PROVIDER_REQUIRED',
+        });
+        return;
+      }
+      providerData = providerSnap.data;
+      rawServerPhone =
+        (typeof privateSnap.data?.phone === 'string' && privateSnap.data.phone) ||
+        (typeof userSnap.data?.phone === 'string' && userSnap.data.phone) ||
+        '';
+    } catch (err) {
+      sendWalletRouteError(res, err);
+      return;
+    }
+
+    const normalizedPhone = normalizeMoroccanPhone(rawServerPhone);
+    if (!/^\+212[5-7]\d{8}$/.test(normalizedPhone)) {
+      res.status(400).json({
+        error: 'No valid Moroccan phone number is saved on your provider profile.',
+        code: 'PROVIDER_PHONE_MISSING',
+      });
       return;
     }
 
     const body = (req.body || {}) as Record<string, unknown>;
-    const normalizedPhone = normalizeMoroccanPhone(typeof body.phone === 'string' ? body.phone : '');
-    if (!/^\+212[5-7]\d{8}$/.test(normalizedPhone)) {
-      res.status(400).json({ error: 'Invalid Moroccan WhatsApp number.' });
-      return;
-    }
-
-    const category: ServiceCategory = SERVICE_CATEGORIES.includes(body.category as ServiceCategory)
-      ? (body.category as ServiceCategory)
+    const lang: LanguageCode = body.lang === 'ar' ? 'ar' : 'fr';
+    const loc =
+      providerData?.location && typeof providerData.location === 'object'
+        ? (providerData.location as Record<string, unknown>)
+        : null;
+    const category: ServiceCategory = SERVICE_CATEGORIES.includes(
+      providerData?.category as ServiceCategory
+    )
+      ? (providerData?.category as ServiceCategory)
       : 'Plomberie';
-    const city: MoroccanCity = MOROCCAN_CITIES.includes(body.city as MoroccanCity)
-      ? (body.city as MoroccanCity)
+    const city: MoroccanCity = MOROCCAN_CITIES.includes(loc?.city as MoroccanCity)
+      ? (loc?.city as MoroccanCity)
       : 'Casablanca';
     const neighborhood =
-      typeof body.neighborhood === 'string' && body.neighborhood.trim().length >= 2
-        ? body.neighborhood.trim().slice(0, 80)
+      typeof loc?.quartier === 'string' && loc.quartier.trim().length >= 2
+        ? loc.quartier.trim().slice(0, 80)
         : 'Maârif';
-    const providerName =
-      typeof body.providerName === 'string' && body.providerName.trim().length >= 2
-        ? body.providerName.trim().slice(0, 80)
-        : 'Maâlem';
-    const lang: LanguageCode = body.lang === 'ar' ? 'ar' : 'fr';
+    const providerName = String(
+      (lang === 'ar' ? providerData?.fullNameAr : providerData?.fullNameFr) ||
+        providerData?.fullNameFr ||
+        'Maâlem'
+    )
+      .trim()
+      .slice(0, 80);
 
     const origin = resolveAuthoritativeOrigin(req);
     const sampleJobId = 'job-test-preview';
@@ -658,6 +969,99 @@ export function createApp() {
       whatsappDeeplink: buildWhatsAppLeadAlertDeeplink(normalizedPhone, messagePreview),
       messagePreview,
       ...(dispatchRes.errorReason ? { errorReason: dispatchRes.errorReason } : {}),
+    });
+  });
+
+  // ============================================================================
+  // Law 09-08 Account Erasure Endpoint (Right to Deletion)
+  // Deletes user/provider/KYC Firestore records before removing Firebase Auth account
+  // ============================================================================
+  app.post('/api/account/delete', async (req: Request, res: Response) => {
+    const verifiedUser = await verifyFirebaseBearerToken(req);
+    if (!verifiedUser) {
+      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+      return;
+    }
+
+    if (isRateLimited(`account_delete:${verifiedUser.uid}`, 5, 10 * 60 * 1000)) {
+      res.status(429).json({
+        error: 'Too many account deletion requests. Please wait a moment.',
+        code: 'RATE_LIMITED',
+      });
+      return;
+    }
+
+    // Require recent login (within 5 minutes) BEFORE erasing Firestore documents
+    // so we never partially wipe a profile when Firebase Auth deletion will reject.
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (verifiedUser.authTime && nowSec - verifiedUser.authTime > 270) {
+      res.status(401).json({
+        error: 'Recent login required before deleting your account.',
+        code: 'auth/requires-recent-login',
+      });
+      return;
+    }
+
+    const uid = verifiedUser.uid;
+    const restClient = new FirestoreRestClient(verifiedUser.idToken);
+    const deletedDocs: string[] = [];
+
+    const pathsToDelete = [
+      `providers/${uid}/private/profile`,
+      `providerDocuments/${uid}`,
+      `providerAvailability/${uid}`,
+      `notificationPreferences/${uid}`,
+      `providers/${uid}`,
+      `users/${uid}`,
+    ];
+
+    try {
+      for (const docPath of pathsToDelete) {
+        const existed = await restClient.deleteDocument(docPath);
+        if (existed) deletedDocs.push(docPath);
+      }
+    } catch (err) {
+      sendWalletRouteError(res, err);
+      return;
+    }
+
+    let authDeleted = false;
+    if (FIREBASE_WEB_API_KEY) {
+      try {
+        const idpRes = await fetch(
+          `https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${encodeURIComponent(FIREBASE_WEB_API_KEY)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ idToken: verifiedUser.idToken }),
+          }
+        );
+        if (idpRes.ok) {
+          authDeleted = true;
+        } else {
+          const errJson = (await idpRes.json().catch(() => ({}))) as {
+            error?: { message?: string };
+          };
+          const errMsg = errJson.error?.message || '';
+          if (errMsg.includes('CREDENTIAL_TOO_OLD_LOGIN_AGAIN')) {
+            res.status(401).json({
+              error: 'Recent login required before deleting your account.',
+              code: 'auth/requires-recent-login',
+              deletedDocs,
+            });
+            return;
+          }
+        }
+      } catch {
+        // Client SDK fallback can complete Auth deletion if Identity Toolkit is unreachable
+      }
+    }
+
+    res.json({
+      ok: true,
+      uid,
+      deletedDocs,
+      authDeleted,
     });
   });
 
@@ -972,8 +1376,11 @@ export function createApp() {
   return app;
 }
 
+export const app = createApp();
+export default app;
+
 async function startServer() {
-  const app = createApp();
+  const localApp = createApp();
 
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
@@ -981,16 +1388,16 @@ async function startServer() {
       server: { middlewareMode: true },
       appType: 'spa',
     });
-    app.use(vite.middlewares);
+    localApp.use(vite.middlewares);
   } else {
-    app.use(
+    localApp.use(
       express.static(DIST_DIR, {
         index: false,
         maxAge: '1y',
         immutable: true,
       })
     );
-    app.use((req, res, next) => {
+    localApp.use((req, res, next) => {
       if (req.path.startsWith('/api/')) {
         res.status(404).json({ error: 'Not found' });
         return;
@@ -1004,12 +1411,16 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  localApp.listen(PORT, '0.0.0.0', () => {
     console.log(`[Moul L'Khedma] Server listening on http://0.0.0.0:${PORT}`);
   });
 }
 
-if (process.env.VITEST !== 'true' && process.env.NODE_TEST_CONTEXT === undefined) {
+if (
+  process.env.VERCEL !== '1' &&
+  process.env.VITEST !== 'true' &&
+  process.env.NODE_TEST_CONTEXT === undefined
+) {
   const entryPath = process.argv[1] ? path.resolve(process.argv[1]) : '';
   const thisPath = path.resolve(import.meta.filename);
   if (entryPath === thisPath) {

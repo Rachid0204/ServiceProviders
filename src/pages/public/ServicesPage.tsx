@@ -1,16 +1,27 @@
 import React from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ChevronRight, ChevronLeft } from 'lucide-react';
-import { useMarketplace } from '../../app/providers/MarketplaceContext';
+import { useLocale } from '../../app/providers/LocaleContext';
+import { buildServicesPageMeta, usePageMeta } from '../../hooks/usePageMeta';
 import { ROUTE_PATHS, resolveCategoryFromSlug } from '../../app/routePaths';
 import { ProviderDiscoverySection } from '../../components/ProviderDiscoverySection';
 import { NotFoundPage } from './NotFoundPage';
 
 export const ServicesPage: React.FC = () => {
-  const { t, isAr } = useMarketplace();
+  const { lang, t, isAr } = useLocale();
   const { category: categorySlug } = useParams<{ category?: string }>();
 
   const resolvedCategory = categorySlug ? resolveCategoryFromSlug(categorySlug) : 'ALL';
+  const categoryLabel =
+    resolvedCategory && resolvedCategory !== 'ALL' ? t.categories[resolvedCategory] : undefined;
+
+  usePageMeta(
+    buildServicesPageMeta({
+      lang,
+      categoryLabel,
+      canonicalPath: categorySlug ? `/services/${categorySlug}` : ROUTE_PATHS.SERVICES,
+    })
+  );
 
   // Unknown /services/:invalid-slug renders clean 404 instead of silently ignoring the URL
   if (categorySlug && !resolvedCategory) {
@@ -18,10 +29,7 @@ export const ServicesPage: React.FC = () => {
   }
 
   const ChevronIcon = isAr ? ChevronLeft : ChevronRight;
-  const pageTitle =
-    resolvedCategory && resolvedCategory !== 'ALL'
-      ? t.categories[resolvedCategory]
-      : t.servicesCatalogTitle;
+  const pageTitle = categoryLabel ?? t.servicesCatalogTitle;
 
   return (
     <div>

@@ -1,4 +1,5 @@
 import {
+  PRO_PASS_CONFIG,
   WELCOME_BONUS_CREDITS,
   generateArtisanRefCode,
 } from '../config/pricing.ts';
@@ -175,13 +176,15 @@ export async function approveCinVerificationTransaction(
 
   return store.runTransaction(async (tx) => {
     const ledgerId = `welcome_bonus_${uid}`;
-    const [docSnap, providerSnap, userSnap, walletSnap, ledgerSnap] = await Promise.all([
-      tx.get(`providerDocuments/${uid}`),
-      tx.get(`providers/${uid}`),
-      tx.get(`users/${uid}`),
-      tx.get(`provider_wallets/${uid}`),
-      tx.get(`wallet_ledger/${ledgerId}`),
-    ]);
+    const [docSnap, providerSnap, privateProfileSnap, userSnap, walletSnap, ledgerSnap] =
+      await Promise.all([
+        tx.get(`providerDocuments/${uid}`),
+        tx.get(`providers/${uid}`),
+        tx.get(`providers/${uid}/private/profile`),
+        tx.get(`users/${uid}`),
+        tx.get(`provider_wallets/${uid}`),
+        tx.get(`wallet_ledger/${ledgerId}`),
+      ]);
 
     if (!providerSnap.exists && !docSnap.exists) {
       throw new WalletEngineError(404, 'PROVIDER_NOT_FOUND', 'Provider dossier not found.');
@@ -226,6 +229,17 @@ export async function approveCinVerificationTransaction(
       delete nextProv.cinRejectionNote;
       delete nextProv.updatedAt;
       tx.update(`providers/${uid}`, nextProv, ['updatedAt']);
+    }
+
+    if (privateProfileSnap.exists && privateProfileSnap.data) {
+      const nextPrivate: Record<string, unknown> = {
+        ...privateProfileSnap.data,
+        uid,
+      };
+      delete nextPrivate.cinRejectionReason;
+      delete nextPrivate.cinRejectionNote;
+      delete nextPrivate.updatedAt;
+      tx.update(`providers/${uid}/private/profile`, nextPrivate, ['updatedAt']);
     }
 
     if (userSnap.exists && userSnap.data) {
@@ -328,9 +342,10 @@ export async function rejectCinVerificationTransaction(
   const combinedReason = rejectionNote ? `${rejectionReason} — ${rejectionNote}` : rejectionReason;
 
   return store.runTransaction(async (tx) => {
-    const [docSnap, providerSnap, userSnap] = await Promise.all([
+    const [docSnap, providerSnap, privateProfileSnap, userSnap] = await Promise.all([
       tx.get(`providerDocuments/${uid}`),
       tx.get(`providers/${uid}`),
+      tx.get(`providers/${uid}/private/profile`),
       tx.get(`users/${uid}`),
     ]);
 
@@ -363,11 +378,27 @@ export async function rejectCinVerificationTransaction(
         createdAt: preserveTimestampField(providerSnap.data.createdAt),
         verifiedBadge: false,
         cinStatus: 'rejected',
-        cinRejectionReason: rejectionReason,
-        ...(rejectionNote ? { cinRejectionNote: rejectionNote } : {}),
       };
+      delete nextProv.cinRejectionReason;
+      delete nextProv.cinRejectionNote;
       delete nextProv.updatedAt;
       tx.update(`providers/${uid}`, nextProv, ['updatedAt']);
+    }
+
+    const nextPrivate: Record<string, unknown> = {
+      ...(privateProfileSnap.exists && privateProfileSnap.data ? privateProfileSnap.data : {}),
+      uid,
+      cinRejectionReason: rejectionReason,
+      ...(rejectionNote ? { cinRejectionNote: rejectionNote } : {}),
+    };
+    if (!rejectionNote) {
+      delete nextPrivate.cinRejectionNote;
+    }
+    delete nextPrivate.updatedAt;
+    if (privateProfileSnap.exists) {
+      tx.update(`providers/${uid}/private/profile`, nextPrivate, ['updatedAt']);
+    } else {
+      tx.create(`providers/${uid}/private/profile`, nextPrivate, ['updatedAt']);
     }
 
     if (userSnap.exists && userSnap.data) {
@@ -723,88 +754,81 @@ export async function updateSystemConfigSectionTransaction(
 }
 
 /**
- * Wrapper around approveTopupTransaction that also appends an immutable `admin_audit_logs` record.
+ * Single-transaction wrapper around approveTopupTransaction that atomically appends
+ * an immutable `admin_audit_logs` record inside the exact same Firestore transaction.
  */
 export async function approveTopupWithAudit(
   store: WalletStoreAdapter,
   params: { reqId: string; actor: AdminActorContext; reason?: string }
 ): Promise<TopupDecisionResult> {
-  const beforeSnap = await store.getDocument(`topup_requests/${params.reqId}`);
-  const result = await approveTopupTransaction(store, {
+  return approveTopupTransaction(store, {
     reqId: params.reqId,
     adminUid: params.actor.uid,
+    auditHook: ({ req, result }) => {
+      const auditId = makeAuditLogId('topup_approved', params.reqId);
+      return {
+        docPath: `admin_audit_logs/${auditId}`,
+        data: buildAuditDoc({
+          actor: params.actor,
+          actionType: 'topup_approved',
+          targetCollection: 'topup_requests',
+          targetId: params.reqId,
+          beforeState: {
+            status: req.status ?? 'pending',
+            amountMAD: req.amountMAD ?? 0,
+            creditsToGrant: req.creditsToGrant ?? 0,
+          },
+          afterState: {
+            status: 'approved',
+            creditsGranted: result.creditsGranted,
+            newBalance: result.newBalance ?? 0,
+          },
+          reason: params.reason || `Recharge validée (+${result.creditsGranted} crédits)`,
+        }),
+      };
+    },
   });
-
-  await store.runTransaction(async (tx) => {
-    const auditId = makeAuditLogId('topup_approved', params.reqId);
-    tx.create(
-      `admin_audit_logs/${auditId}`,
-      buildAuditDoc({
-        actor: params.actor,
-        actionType: 'topup_approved',
-        targetCollection: 'topup_requests',
-        targetId: params.reqId,
-        beforeState: {
-          status: beforeSnap.data?.status ?? 'pending',
-          amountMAD: beforeSnap.data?.amountMAD ?? 0,
-          creditsToGrant: beforeSnap.data?.creditsToGrant ?? 0,
-        },
-        afterState: {
-          status: 'approved',
-          creditsGranted: result.creditsGranted,
-          newBalance: result.newBalance ?? 0,
-        },
-        reason: params.reason || `Recharge validée (+${result.creditsGranted} crédits)`,
-      }),
-      ['createdAt']
-    );
-  });
-
-  return result;
 }
 
 /**
- * Wrapper around rejectTopupTransaction that appends an immutable `admin_audit_logs` record.
+ * Single-transaction wrapper around rejectTopupTransaction that atomically appends
+ * an immutable `admin_audit_logs` record inside the exact same Firestore transaction.
  */
 export async function rejectTopupWithAudit(
   store: WalletStoreAdapter,
   params: { reqId: string; actor: AdminActorContext; reason?: string }
 ): Promise<TopupDecisionResult> {
-  const beforeSnap = await store.getDocument(`topup_requests/${params.reqId}`);
-  const result = await rejectTopupTransaction(store, {
+  return rejectTopupTransaction(store, {
     reqId: params.reqId,
     adminUid: params.actor.uid,
     reason: params.reason,
+    auditHook: ({ req }) => {
+      const auditId = makeAuditLogId('topup_rejected', params.reqId);
+      return {
+        docPath: `admin_audit_logs/${auditId}`,
+        data: buildAuditDoc({
+          actor: params.actor,
+          actionType: 'topup_rejected',
+          targetCollection: 'topup_requests',
+          targetId: params.reqId,
+          beforeState: {
+            status: req.status ?? 'pending',
+            amountMAD: req.amountMAD ?? 0,
+          },
+          afterState: {
+            status: 'rejected',
+            rejectionReason: params.reason || 'Reçu non conforme',
+          },
+          reason: params.reason || 'Demande de recharge rejetée',
+        }),
+      };
+    },
   });
-
-  await store.runTransaction(async (tx) => {
-    const auditId = makeAuditLogId('topup_rejected', params.reqId);
-    tx.create(
-      `admin_audit_logs/${auditId}`,
-      buildAuditDoc({
-        actor: params.actor,
-        actionType: 'topup_rejected',
-        targetCollection: 'topup_requests',
-        targetId: params.reqId,
-        beforeState: {
-          status: beforeSnap.data?.status ?? 'pending',
-          amountMAD: beforeSnap.data?.amountMAD ?? 0,
-        },
-        afterState: {
-          status: 'rejected',
-          rejectionReason: params.reason || 'Reçu non conforme',
-        },
-        reason: params.reason || 'Demande de recharge rejetée',
-      }),
-      ['createdAt']
-    );
-  });
-
-  return result;
 }
 
 /**
- * Wrapper around refundLeadTransaction that appends an immutable `admin_audit_logs` record.
+ * Single-transaction wrapper around refundLeadTransaction that atomically appends
+ * an immutable `admin_audit_logs` record inside the exact same Firestore transaction.
  */
 export async function refundLeadWithAudit(
   store: WalletStoreAdapter,
@@ -815,58 +839,138 @@ export async function refundLeadWithAudit(
     targetProviderUids?: string[];
   }
 ): Promise<LeadRefundResult> {
-  const beforeSnap = await store.getDocument(`leads/${params.leadId}`);
-  const result = await refundLeadTransaction(store, {
+  return refundLeadTransaction(store, {
     leadId: params.leadId,
     adminUid: params.actor.uid,
     reason: params.reason,
     targetProviderUids: params.targetProviderUids,
+    auditHook: ({ lead, result }) => {
+      const auditId = makeAuditLogId('lead_refunded', params.leadId);
+      return {
+        docPath: `admin_audit_logs/${auditId}`,
+        data: buildAuditDoc({
+          actor: params.actor,
+          actionType: 'lead_refunded',
+          targetCollection: 'leads',
+          targetId: params.leadId,
+          beforeState: {
+            status: lead.status ?? 'open',
+            unlockedCount: Number(lead.unlockedCount ?? 0),
+          },
+          afterState: {
+            status: result.leadStatus,
+            refundedProviderUids: result.refundedProviderUids,
+            totalCreditsRefunded: result.totalCreditsRefunded,
+          },
+          reason: params.reason || 'Clôture & remboursement Maâlems (numéro injoignable / annulé)',
+        }),
+      };
+    },
   });
-
-  await store.runTransaction(async (tx) => {
-    const auditId = makeAuditLogId('lead_refunded', params.leadId);
-    tx.create(
-      `admin_audit_logs/${auditId}`,
-      buildAuditDoc({
-        actor: params.actor,
-        actionType: 'lead_refunded',
-        targetCollection: 'leads',
-        targetId: params.leadId,
-        beforeState: {
-          status: beforeSnap.data?.status ?? 'open',
-          unlockedCount: Number(beforeSnap.data?.unlockedCount ?? 0),
-        },
-        afterState: {
-          status: result.leadStatus,
-          refundedProviderUids: result.refundedProviderUids,
-          totalCreditsRefunded: result.totalCreditsRefunded,
-        },
-        reason: params.reason || 'Clôture & remboursement Maâlems (numéro injoignable / annulé)',
-      }),
-      ['createdAt']
-    );
-  });
-
-  return result;
 }
 
 /**
  * Server-side Executive Overview metrics aggregator (`GET /api/admin/metrics/overview`).
+ * Uses Firestore `:runAggregationQuery` (`count()` / `sum()`) for exact totals and targeted
+ * ordered `:runQuery` calls instead of 6 unindexed full-collection `listDocuments` scans.
  */
 export async function fetchServerOverviewMetrics(
   restClient: FirestoreRestClient,
   range: AdminTimeRange
 ): Promise<AdminOverviewMetricsResponse> {
-  const [topupDocs, ledgerDocs, leadDocs, providerDocs, walletDocs, kycDocs] = await Promise.all([
-    restClient.listDocuments('topup_requests', 250),
-    restClient.listDocuments('wallet_ledger', 300),
-    restClient.listDocuments('leads', 250),
-    restClient.listDocuments('providers', 250),
-    restClient.listDocuments('provider_wallets', 250),
-    restClient.listDocuments('providerDocuments', 250),
+  const nowIso = new Date().toISOString();
+
+  const safeAggregate = async (
+    collectionId: string,
+    aggregations: Parameters<FirestoreRestClient['runAggregationQuery']>[1],
+    filters: Parameters<FirestoreRestClient['runAggregationQuery']>[2] = []
+  ): Promise<Record<string, number> | null> => {
+    try {
+      return await restClient.runAggregationQuery(collectionId, aggregations, filters);
+    } catch {
+      return null;
+    }
+  };
+
+  const [
+    verifiedProvidersAgg,
+    availableProvidersAgg,
+    activeProPassAgg,
+    approvedTopupsAgg,
+    pendingTopupsAgg,
+    pendingKycAgg,
+    leadsTotalAgg,
+    pendingTopupDocs,
+    approvedTopupDocs,
+    ledgerDocs,
+    leadDocs,
+    providerDocs,
+    pendingKycDocs,
+  ] = await Promise.all([
+    safeAggregate(
+      'providers',
+      [{ alias: 'verifiedCount', type: 'count' }],
+      [{ field: 'verifiedBadge', value: true }]
+    ),
+    safeAggregate(
+      'providers',
+      [{ alias: 'availableCount', type: 'count' }],
+      [
+        { field: 'verifiedBadge', value: true },
+        { field: 'isAvailableNow', value: true },
+      ]
+    ),
+    safeAggregate(
+      'provider_wallets',
+      [{ alias: 'proPassActiveCount', type: 'count' }],
+      [{ field: 'proPassExpiresAt', op: 'GREATER_THAN', value: asFirestoreTimestamp(nowIso) }]
+    ),
+    safeAggregate(
+      'topup_requests',
+      [
+        { alias: 'approvedCount', type: 'count' },
+        { alias: 'approvedSumMad', type: 'sum', field: 'amountMAD' },
+      ],
+      [{ field: 'status', value: 'approved' }]
+    ),
+    safeAggregate(
+      'topup_requests',
+      [{ alias: 'pendingCount', type: 'count' }],
+      [{ field: 'status', value: 'pending' }]
+    ),
+    safeAggregate(
+      'providerDocuments',
+      [{ alias: 'pendingCinCount', type: 'count' }],
+      [{ field: 'status', op: 'IN', value: ['submitted', 'under_review'] }]
+    ),
+    safeAggregate('leads', [{ alias: 'totalLeads', type: 'count' }]),
+    restClient.runQuery(
+      'topup_requests',
+      [{ field: 'status', value: 'pending' }],
+      100,
+      [{ field: 'createdAt', direction: 'DESCENDING' }]
+    ),
+    range === 'all'
+      ? Promise.resolve<Array<{ id: string; data: Record<string, unknown> }>>([])
+      : restClient.runQuery(
+          'topup_requests',
+          [{ field: 'status', value: 'approved' }],
+          200,
+          [{ field: 'createdAt', direction: 'DESCENDING' }]
+        ),
+    restClient.runQuery('wallet_ledger', [], 200, [
+      { field: 'createdAt', direction: 'DESCENDING' },
+    ]),
+    restClient.runQuery('leads', [], 200, [{ field: 'createdAt', direction: 'DESCENDING' }]),
+    restClient.runQuery('providers', [{ field: 'verifiedBadge', value: true }], 200),
+    restClient.runQuery(
+      'providerDocuments',
+      [{ field: 'status', op: 'IN', value: ['submitted', 'under_review'] }],
+      100
+    ),
   ]);
 
-  const topups: TopupRequest[] = topupDocs.map(({ id, data }) => ({
+  const mapTopup = ({ id, data }: { id: string; data: Record<string, unknown> }): TopupRequest => ({
     id,
     uid: String(data.uid || ''),
     artisanRefCode: String(data.artisanRefCode || ''),
@@ -880,7 +984,12 @@ export async function fetchServerOverviewMetrics(
     createdAtIso: String(data.createdAt || ''),
     reviewedAtIso: data.reviewedAt ? String(data.reviewedAt) : null,
     reviewedBy: data.reviewedBy ? String(data.reviewedBy) : null,
-  }));
+  });
+
+  const topups: TopupRequest[] = [
+    ...pendingTopupDocs.map(mapTopup),
+    ...approvedTopupDocs.map(mapTopup),
+  ];
 
   const ledger: WalletLedgerEntry[] = ledgerDocs.map(({ id, data }) => ({
     id,
@@ -956,7 +1065,8 @@ export async function fetchServerOverviewMetrics(
       responseMinutes: Number(data.responseMinutes ?? 30),
       diplomaFr: String(data.diplomaFr || ''),
       diplomaAr: String(data.diplomaAr || ''),
-      phone: String(data.phone || ''),
+      phone: '',
+      phoneMasked: typeof data.phoneMasked === 'string' ? data.phoneMasked : '',
       location: {
         lat: Number(loc.lat ?? 33.57),
         lng: Number(loc.lng ?? -7.58),
@@ -968,17 +1078,7 @@ export async function fetchServerOverviewMetrics(
     };
   });
 
-  const wallets: ProviderWallet[] = walletDocs.map(({ id, data }) => ({
-    uid: id,
-    balance: Number(data.balance ?? 0),
-    artisanRefCode: String(data.artisanRefCode || generateArtisanRefCode(id)),
-    welcomeBonusClaimed: Boolean(data.welcomeBonusClaimed),
-    totalPurchasedMAD: Number(data.totalPurchasedMAD ?? 0),
-    proPassExpiresAtIso: data.proPassExpiresAt ? String(data.proPassExpiresAt) : null,
-    updatedAtIso: String(data.updatedAt || ''),
-  }));
-
-  const kycRecords: ProviderKycDocumentRecord[] = kycDocs.map(({ id, data }) => ({
+  const kycRecords: ProviderKycDocumentRecord[] = pendingKycDocs.map(({ id, data }) => ({
     uid: id,
     cinNumberMasked: String(data.cinNumberMasked || ''),
     cinFrontUrl: String(data.cinFrontUrl || ''),
@@ -987,12 +1087,51 @@ export async function fetchServerOverviewMetrics(
     submittedAtIso: String(data.submittedAt || ''),
   }));
 
+  const baseKpis = computeAdminOverviewKpis({
+    topups,
+    ledger,
+    leads,
+    providers,
+    wallets: [] as ProviderWallet[],
+    range,
+  });
+
+  const proPassActiveCount = activeProPassAgg?.proPassActiveCount ?? baseKpis.proPassActiveCount;
+  const proPassRevenueMad = proPassActiveCount * PRO_PASS_CONFIG.priceMad;
+  const approvedTopupsCount =
+    range === 'all' && approvedTopupsAgg
+      ? approvedTopupsAgg.approvedCount
+      : baseKpis.approvedTopupsCount;
+  const topupRevenueMad =
+    range === 'all' && approvedTopupsAgg
+      ? approvedTopupsAgg.approvedSumMad
+      : baseKpis.revenueCollectedMad;
+
+  const kpis = {
+    ...baseKpis,
+    proPassActiveCount,
+    approvedTopupsCount,
+    revenueCollectedMad: topupRevenueMad + proPassRevenueMad,
+    verifiedProvidersCount: verifiedProvidersAgg?.verifiedCount ?? baseKpis.verifiedProvidersCount,
+    availableNowProvidersCount:
+      availableProvidersAgg?.availableCount ?? baseKpis.availableNowProvidersCount,
+    leadsPublished:
+      range === 'all' && leadsTotalAgg ? leadsTotalAgg.totalLeads : baseKpis.leadsPublished,
+  };
+
+  const baseSla = computeAdminSlaAlerts({ topups, kycDocs: kycRecords, leads });
+  const sla = {
+    ...baseSla,
+    pendingTopupsTotal: pendingTopupsAgg?.pendingCount ?? baseSla.pendingTopupsTotal,
+    pendingCinTotal: pendingKycAgg?.pendingCinCount ?? baseSla.pendingCinTotal,
+  };
+
   return {
     range,
-    kpis: computeAdminOverviewKpis({ topups, ledger, leads, providers, wallets, range }),
-    sla: computeAdminSlaAlerts({ topups, kycDocs: kycRecords, leads }),
+    kpis,
+    sla,
     trend14d: build14DayLeadsVsUnlocksTrend({ leads, ledger }),
     supplyDemand: buildCityTradeSupplyDemand({ leads, providers }),
-    generatedAtIso: new Date().toISOString(),
+    generatedAtIso: nowIso,
   };
 }

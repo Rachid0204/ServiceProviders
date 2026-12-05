@@ -1,7 +1,7 @@
 import { initializeApp } from 'firebase/app';
-import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
 import {
   getAuth,
+  EmailAuthProvider,
   GoogleAuthProvider,
   signInWithPopup,
   signInWithRedirect,
@@ -10,12 +10,12 @@ import {
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
   sendEmailVerification,
+  reauthenticateWithCredential,
   reauthenticateWithPopup,
   deleteUser,
   signOut as firebaseSignOut,
 } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
-import { getStorage } from 'firebase/storage';
 import firebaseAppletConfig from '../firebase-applet-config.json';
 import { shouldFallbackToRedirect } from './utils/authHelpers';
 
@@ -140,7 +140,7 @@ export function resolveFirebaseConfig(
       DEFAULT_FIREBASE_CONFIG.firestoreDatabaseId
     ),
     recaptchaSiteKey: pick(
-      env.VITE_FIREBASE_RECAPTCHA_SITE_KEY,
+      env.VITE_FIREBASE_APP_CHECK_SITE_KEY || env.VITE_FIREBASE_RECAPTCHA_SITE_KEY,
       appletConfig.recaptchaSiteKey,
       ''
     ),
@@ -162,29 +162,35 @@ export const appCheckStatus: AppCheckStatus = {
   siteKeyPresent: Boolean(firebaseConfig.recaptchaSiteKey),
 };
 
-const app = initializeApp(firebaseConfig);
-// Activate Firebase App Check automatically in browsers when a reCAPTCHA v3 site key is provisioned
+export const app = initializeApp(firebaseConfig);
+// Activate Firebase App Check gracefully in browsers when VITE_FIREBASE_APP_CHECK_SITE_KEY
+// (or legacy alias VITE_FIREBASE_RECAPTCHA_SITE_KEY) is provided. Dynamically imported so
+// App Check does not bloat the initial bundle when unconfigured.
 if (typeof window !== 'undefined') {
-  if (firebaseConfig.recaptchaSiteKey) {
-    try {
-      initializeAppCheck(app, {
-        provider: new ReCaptchaV3Provider(firebaseConfig.recaptchaSiteKey),
-        isTokenAutoRefreshEnabled: true,
+  const siteKey = firebaseConfig.recaptchaSiteKey;
+  if (siteKey) {
+    void import('firebase/app-check')
+      .then(({ initializeAppCheck, ReCaptchaV3Provider }) => {
+        initializeAppCheck(app, {
+          provider: new ReCaptchaV3Provider(siteKey),
+          isTokenAutoRefreshEnabled: true,
+        });
+        appCheckStatus.active = true;
+      })
+      .catch((err) => {
+        appCheckStatus.error = err instanceof Error ? err.message : String(err);
+        if ((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV) {
+          console.warn('Firebase App Check initialization skipped:', err);
+        }
       });
-      appCheckStatus.active = true;
-    } catch (err) {
-      appCheckStatus.error = err instanceof Error ? err.message : String(err);
-      console.warn('Firebase App Check initialization skipped:', err);
-    }
   } else if ((import.meta as unknown as { env?: { PROD?: boolean } }).env?.PROD) {
     console.warn(
-      '[Security / AUD-016] Firebase App Check is not active because VITE_FIREBASE_RECAPTCHA_SITE_KEY is not configured.'
+      '[Security / AUD-016] Firebase App Check is not active because VITE_FIREBASE_APP_CHECK_SITE_KEY is not configured.'
     );
   }
 }
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
-export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -325,7 +331,28 @@ export async function requestPasswordReset(email: string) {
   await sendPasswordResetEmail(auth, email.trim().toLowerCase());
 }
 
-export async function deleteCurrentAuthUser() {
+export async function reauthenticateCurrentUser(password?: string) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('auth/user-not-found');
+  const trimmedPassword = typeof password === 'string' ? password : '';
+  if (trimmedPassword && user.email) {
+    const cred = EmailAuthProvider.credential(user.email, trimmedPassword);
+    await reauthenticateWithCredential(user, cred);
+    await user.getIdToken(true);
+    return;
+  }
+  const hasGoogleProvider = user.providerData.some((p) => p.providerId === 'google.com');
+  if (hasGoogleProvider) {
+    await reauthenticateWithPopup(user, googleProvider);
+    await user.getIdToken(true);
+    return;
+  }
+  const err = new Error('auth/requires-recent-login') as Error & { code?: string };
+  err.code = 'auth/requires-recent-login';
+  throw err;
+}
+
+export async function deleteCurrentAuthUser(password?: string) {
   const user = auth.currentUser;
   if (!user) throw new Error('auth/user-not-found');
   try {
@@ -333,11 +360,20 @@ export async function deleteCurrentAuthUser() {
   } catch (err) {
     const code =
       err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-    const hasGoogleProvider = user.providerData.some((p) => p.providerId === 'google.com');
-    if (code === 'auth/requires-recent-login' && hasGoogleProvider) {
-      await reauthenticateWithPopup(user, googleProvider);
-      await deleteUser(user);
-      return;
+    if (code === 'auth/requires-recent-login') {
+      const hasPasswordProvider = user.providerData.some((p) => p.providerId === 'password');
+      const hasGoogleProvider = user.providerData.some((p) => p.providerId === 'google.com');
+      if (password && user.email && hasPasswordProvider) {
+        const cred = EmailAuthProvider.credential(user.email, password);
+        await reauthenticateWithCredential(user, cred);
+        await deleteUser(user);
+        return;
+      }
+      if (hasGoogleProvider) {
+        await reauthenticateWithPopup(user, googleProvider);
+        await deleteUser(user);
+        return;
+      }
     }
     throw err;
   }

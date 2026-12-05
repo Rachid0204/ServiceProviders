@@ -3,7 +3,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { DisputesPage } from '../pages/disputes/DisputesPage';
-import { AdminDisputesModerationSection } from '../components/admin/AdminDisputesModerationSection';
+import { SupportTriageModule } from '../components/admin/SupportTriageModule';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { BookingRecord, DisputeRecord } from '../utils/marketplace';
 
@@ -28,8 +28,20 @@ const mockMarketplaceState = {
   openDispute: mockOpenDispute,
 };
 
-vi.mock('../app/providers/MarketplaceContext', () => ({
-  useMarketplace: () => mockMarketplaceState,
+vi.mock('../app/providers/LocaleContext', () => ({
+  useLocale: () => mockMarketplaceState,
+}));
+vi.mock('../app/providers/AuthSessionContext', () => ({
+  useAuthSession: () => mockMarketplaceState,
+}));
+vi.mock('../app/providers/BookingsContext', () => ({
+  useBookingsDomain: () => mockMarketplaceState,
+}));
+vi.mock('../app/providers/InboxNotificationsContext', () => ({
+  useInboxNotifications: () => mockMarketplaceState,
+}));
+vi.mock('../app/providers/ProvidersContext', () => ({
+  useProvidersDomain: () => mockMarketplaceState,
 }));
 
 const sampleBooking1: BookingRecord = {
@@ -146,20 +158,38 @@ describe('Lightweight Litiges & Support (WhatsApp Support + Simple Issue Report)
     expect(decodeURIComponent(waBtnAr.getAttribute('href') || '')).toContain('#MK-101');
   });
 
-  it('keeps AdminDisputesModerationSection lightweight with 2 states (open / resolved) instead of 6-stage arbitration', () => {
+  it('keeps SupportTriageModule lightweight with direct WhatsApp contact and status triage', () => {
     render(
-      <AdminDisputesModerationSection
+      <SupportTriageModule
         lang="fr"
-        disputes={[sampleDispute]}
-        bookings={[sampleBooking1]}
-        reports={[]}
-        onUpdateDispute={vi.fn(async () => undefined)}
-        onModerateReport={vi.fn(async () => undefined)}
+        tickets={[
+          {
+            id: sampleDispute.id,
+            source: 'disputes',
+            bookingId: sampleDispute.bookingId,
+            bookingRef: sampleDispute.bookingRef,
+            clientId: sampleBooking1.clientId,
+            providerId: sampleBooking1.providerId,
+            reporterId: sampleDispute.openedByUid,
+            reporterName: 'Salma Berrada',
+            reporterRole: 'client',
+            category: sampleDispute.reason,
+            description: sampleDispute.description,
+            status: 'open',
+            createdAtIso: sampleDispute.createdAtIso,
+          },
+        ]}
+        users={[]}
+        providers={[]}
+        leads={[]}
+        isBusy={false}
+        onUpdateTicket={vi.fn(async () => undefined)}
+        onRefundLead={vi.fn(async () => undefined)}
       />
     );
 
-    const statusSelect = screen.getByTestId('admin-support-status-disp-1') as HTMLSelectElement;
-    const optionValues = Array.from(statusSelect.options).map((o) => o.value);
-    expect(optionValues).toEqual(['open', 'resolved']);
+    expect(screen.getByTestId('admin-support-module')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Marquer « En cours »/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Marquer « Résolu »/i })).toBeInTheDocument();
   });
 });

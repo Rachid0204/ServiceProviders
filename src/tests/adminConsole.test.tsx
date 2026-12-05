@@ -4,7 +4,6 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AdminLayout, ADMIN_MODULE_NAV_ITEMS } from '../layouts/AdminLayout';
-import { AdminConsoleShell } from '../components/admin/AdminConsoleShell';
 import { AdminOverviewModule } from '../components/admin/AdminOverviewModule';
 import { CinVerificationModule } from '../components/admin/CinVerificationModule';
 import { FinanceCreditsModule } from '../components/admin/FinanceCreditsModule';
@@ -117,38 +116,34 @@ const SAMPLE_LEAD: LeadRecord = {
 };
 
 describe('Moul L’Khedma Admin Console Modules & RBAC', () => {
-  it('enforces role-scoped sidebar navigation for super_admin, ops, and finance', () => {
+  it('enforces role-scoped sidebar navigation for super_admin, ops, finance, and fail-closed null role', () => {
     const baseProps = {
       lang: 'fr' as const,
       adminEmail: 'ops@moul-lkhedma.ma',
-      activeModule: 'overview' as const,
-      badges: { cin: 2, topups: 1, leads: 1, support: 0 },
-      toast: null,
-      searchQuery: '',
-      searchResults: [],
-      onSearchQueryChange: vi.fn(),
-      onSelectSearchResult: vi.fn(),
-      onNavigateModule: vi.fn(),
+      initialBadges: { cin: 2, topups: 1, leads: 1, support: 0 },
       onToggleLanguage: vi.fn(),
-      onExitAdmin: vi.fn(),
       onSignOut: vi.fn().mockResolvedValue(undefined),
     };
 
     const { rerender } = render(
-      <AdminConsoleShell {...baseProps} adminRole="super_admin">
-        <div>Body</div>
-      </AdminConsoleShell>
+      <MemoryRouter initialEntries={['/admin']}>
+        <AdminLayout {...baseProps} adminRole="super_admin">
+          <div>Body</div>
+        </AdminLayout>
+      </MemoryRouter>
     );
-    expect(screen.getByTestId('admin-dashboard-page')).toBeInTheDocument();
+    expect(screen.getByTestId('admin-sidebar')).toBeInTheDocument();
     expect(screen.getByTestId('admin-nav-verifications')).toBeInTheDocument();
     expect(screen.getByTestId('admin-nav-finance')).toBeInTheDocument();
     expect(screen.getByTestId('admin-nav-settings')).toBeInTheDocument();
 
     // Ops sees CIN & Leads & Support, NOT Finance or Settings
     rerender(
-      <AdminConsoleShell {...baseProps} adminRole="ops">
-        <div>Body</div>
-      </AdminConsoleShell>
+      <MemoryRouter initialEntries={['/admin']}>
+        <AdminLayout {...baseProps} adminRole="ops">
+          <div>Body</div>
+        </AdminLayout>
+      </MemoryRouter>
     );
     expect(screen.getByTestId('admin-nav-verifications')).toBeInTheDocument();
     expect(screen.getByTestId('admin-nav-leads')).toBeInTheDocument();
@@ -157,13 +152,27 @@ describe('Moul L’Khedma Admin Console Modules & RBAC', () => {
 
     // Finance sees Finance & Users & Audit Logs, NOT CIN, Leads, Support, or Settings
     rerender(
-      <AdminConsoleShell {...baseProps} adminRole="finance">
-        <div>Body</div>
-      </AdminConsoleShell>
+      <MemoryRouter initialEntries={['/admin']}>
+        <AdminLayout {...baseProps} adminRole="finance">
+          <div>Body</div>
+        </AdminLayout>
+      </MemoryRouter>
     );
     expect(screen.getByTestId('admin-nav-finance')).toBeInTheDocument();
     expect(screen.queryByTestId('admin-nav-verifications')).not.toBeInTheDocument();
     expect(screen.queryByTestId('admin-nav-leads')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('admin-nav-settings')).not.toBeInTheDocument();
+
+    // Fail-closed: unresolved (null) role renders zero navigation modules
+    rerender(
+      <MemoryRouter initialEntries={['/admin']}>
+        <AdminLayout {...baseProps} adminRole={null}>
+          <div>Body</div>
+        </AdminLayout>
+      </MemoryRouter>
+    );
+    expect(screen.queryByTestId('admin-nav-overview')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('admin-nav-finance')).not.toBeInTheDocument();
     expect(screen.queryByTestId('admin-nav-settings')).not.toBeInTheDocument();
   });
 
@@ -372,12 +381,19 @@ describe('Moul L’Khedma Admin Console Modules & RBAC', () => {
     expect(within(diffViewer).getByText(/"walletBalance": 3/)).toBeInTheDocument();
   });
 
-  it('renders AdminLayout with collapsible sidebar, all 8 active module links, and mock global notification badge popover', async () => {
+  it('renders AdminLayout with collapsible sidebar, all 8 active module links for super_admin, and global notification badge popover', async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter initialEntries={['/admin/verifications']}>
         <Routes>
-          <Route element={<AdminLayout />}>
+          <Route
+            element={
+              <AdminLayout
+                adminRole="super_admin"
+                initialBadges={{ cin: 3, topups: 2, leads: 1, support: 1 }}
+              />
+            }
+          >
             <Route path="/admin" element={<div>Overview Screen</div>} />
             <Route path="/admin/verifications" element={<div>CIN Screen</div>} />
             <Route path="/admin/finance" element={<div>Finance Screen</div>} />
@@ -414,7 +430,7 @@ describe('Moul L’Khedma Admin Console Modules & RBAC', () => {
     await user.click(screen.getByTestId('admin-sidebar-toggle'));
     expect(sidebar).toHaveAttribute('data-collapsed', 'false');
 
-    // Global notification badge displays mock default total (3 + 2 + 1 + 1 = 7) and opens popover
+    // Global notification badge displays provided total (3 + 2 + 1 + 1 = 7) and opens popover
     expect(screen.getByTestId('admin-global-notification-badge')).toHaveTextContent('7');
     await user.click(screen.getByTestId('admin-global-notification-btn'));
     const popover = screen.getByTestId('admin-global-notification-popover');

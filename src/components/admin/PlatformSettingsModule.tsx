@@ -6,10 +6,12 @@ import type {
   SystemConfigSectionId,
 } from '../../types/admin';
 import type { LanguageCode } from '../../utils/marketplace';
+import { adminText } from '../../i18n/adminCopy';
+import { interpolateCopy } from '../../i18n/uiCopy';
 
 interface PlatformSettingsModuleProps {
   lang: LanguageCode;
-  adminRole: AdminRole;
+  adminRole: AdminRole | null;
   config: SystemConfigBundle;
   isBusy: boolean;
   onSaveSection: (
@@ -26,7 +28,8 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
   isBusy,
   onSaveSection,
 }) => {
-  const isAr = lang === 'ar';
+  const copy = adminText(lang).settings;
+  const layoutCopy = adminText(lang).layout;
   const [activeTab, setActiveTab] = useState<SystemConfigSectionId>('pricing');
 
   const [pricingDraft, setPricingDraft] = useState(config.pricing);
@@ -42,15 +45,21 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
   }, [config]);
 
   if (adminRole !== 'super_admin') {
+    const roleLabel =
+      adminRole === 'ops'
+        ? layoutCopy.roleOps
+        : adminRole === 'finance'
+        ? layoutCopy.roleFinance
+        : layoutCopy.roleUnassigned;
     return (
       <div
         className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-2"
         data-testid="settings-super-admin-only"
       >
         <Lock className="w-6 h-6 text-slate-400 mx-auto" />
-        <h2 className="text-sm font-bold text-slate-900">Accès réservé au Super Admin</h2>
+        <h2 className="text-sm font-bold text-slate-900">{copy.superAdminOnlyTitle}</h2>
         <p className="text-xs text-slate-500">
-          Votre rôle actuel ({adminRole}) ne permet pas de modifier la configuration globale de la plateforme.
+          {interpolateCopy(copy.superAdminOnlyBody, { v0: roleLabel })}
         </p>
       </div>
     );
@@ -60,21 +69,20 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
     <div className="space-y-5" data-testid="admin-settings-module">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            {isAr ? 'إعدادات المنصة' : 'Configuration Plateforme'}
-          </h1>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">{copy.title}</h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Enregistré atomiquement dans <span className="font-mono">system_config/*</span> et tracé dans le journal d’audit.
+            {copy.subtitlePrefix} <span className="font-mono">system_config/*</span>{' '}
+            {copy.subtitleSuffix}
           </p>
         </div>
 
         <div className="inline-flex flex-wrap items-center bg-white border border-slate-200 rounded-lg p-0.5 self-start sm:self-auto">
           {(
             [
-              { id: 'pricing', label: 'Tarifs & Packs' },
-              { id: 'topup_instructions', label: 'RIB / CashPlus' },
-              { id: 'catalog', label: 'Catalogue & Darija' },
-              { id: 'feature_flags', label: 'Feature Flags' },
+              { id: 'pricing', label: copy.tabPricing },
+              { id: 'topup_instructions', label: copy.tabTopup },
+              { id: 'catalog', label: copy.tabCatalog },
+              { id: 'feature_flags', label: copy.tabFlags },
             ] as const
           ).map((t) => (
             <button
@@ -103,7 +111,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
                   {pack.labelFr} <span className="text-slate-400">({pack.id})</span>
                 </div>
                 <label className="block text-xs text-slate-600">
-                  Prix (DH)
+                  {copy.priceDhLabel}
                   <input
                     type="number"
                     value={pack.priceMad}
@@ -116,7 +124,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
                   />
                 </label>
                 <label className="block text-xs text-slate-600">
-                  Crédits octroyés
+                  {copy.creditsGrantedLabel}
                   <input
                     type="number"
                     value={pack.credits}
@@ -134,7 +142,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
             <label className="text-xs text-slate-700">
-              Bonus Bienvenue CIN (cr)
+              {copy.welcomeBonusLabel}
               <input
                 type="number"
                 value={pricingDraft.welcomeBonusCredits}
@@ -145,7 +153,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
               />
             </label>
             <label className="text-xs text-slate-700">
-              Plafond Maâlems / Lead
+              {copy.maxUnlocksLabel}
               <input
                 type="number"
                 value={pricingDraft.maxLeadUnlocks}
@@ -156,7 +164,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
               />
             </label>
             <label className="text-xs text-slate-700">
-              Pro Pass Mensuel (DH)
+              {copy.proPassPriceLabel}
               <input
                 type="number"
                 value={pricingDraft.proPassMonthlyPriceMad}
@@ -170,7 +178,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
               />
             </label>
             <label className="text-xs text-slate-700">
-              Pro Pass Crédits / Mois
+              {copy.proPassCreditsLabel}
               <input
                 type="number"
                 value={pricingDraft.proPassMonthlyCredits}
@@ -193,14 +201,14 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
                 void onSaveSection(
                   'pricing',
                   pricingDraft as unknown as Record<string, unknown>,
-                  'Mise à jour des packs et tarifs crédits'
+                  copy.pricingAuditReason
                 )
               }
               data-testid="save-pricing-config-btn"
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg cursor-pointer disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>Enregistrer Tarifs &amp; Packs</span>
+              <span>{copy.savePricingBtn}</span>
             </button>
           </div>
         </div>
@@ -211,7 +219,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
         <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <label className="text-xs font-medium text-slate-700">
-              Banque Marocaine
+              {copy.bankNameLabel}
               <input
                 type="text"
                 value={topupDraft.bankName}
@@ -220,7 +228,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
               />
             </label>
             <label className="text-xs font-medium text-slate-700">
-              Titulaire du compte
+              {copy.beneficiaryLabel}
               <input
                 type="text"
                 value={topupDraft.beneficiaryName}
@@ -229,16 +237,17 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
               />
             </label>
             <label className="text-xs font-medium text-slate-700 md:col-span-2">
-              RIB (24 chiffres)
+              {copy.ribLabel}
               <input
                 type="text"
+                dir="ltr"
                 value={topupDraft.rib}
                 onChange={(e) => setTopupDraft({ ...topupDraft, rib: e.target.value })}
                 className="mt-1 w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg"
               />
             </label>
             <label className="text-xs font-medium text-slate-700">
-              Bénéficiaire CashPlus
+              {copy.cashplusLabel}
               <input
                 type="text"
                 value={topupDraft.cashplusBeneficiary}
@@ -249,7 +258,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
               />
             </label>
             <label className="text-xs font-medium text-slate-700">
-              Bénéficiaire Wafacash
+              {copy.wafacashLabel}
               <input
                 type="text"
                 value={topupDraft.wafacashBeneficiary}
@@ -260,9 +269,10 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
               />
             </label>
             <label className="text-xs font-medium text-slate-700">
-              WhatsApp Support Officiel (+212)
+              {copy.supportWhatsappLabel}
               <input
                 type="text"
+                dir="ltr"
                 value={topupDraft.supportWhatsAppPhone}
                 onChange={(e) =>
                   setTopupDraft({ ...topupDraft, supportWhatsAppPhone: e.target.value })
@@ -280,13 +290,13 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
                 void onSaveSection(
                   'topup_instructions',
                   topupDraft as unknown as Record<string, unknown>,
-                  'Mise à jour RIB / CashPlus / WhatsApp Support'
+                  copy.topupAuditReason
                 )
               }
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg cursor-pointer disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>Enregistrer Coordonnées Stage 1</span>
+              <span>{copy.saveTopupBtn}</span>
             </button>
           </div>
         </div>
@@ -297,7 +307,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
         <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-5">
           <div>
             <h2 className="text-sm font-semibold text-slate-900 mb-3">
-              12 Métiers (FR / AR) &amp; Synonymes Darija
+              {copy.tradesSectionTitle}
             </h2>
             <div className="space-y-2.5 max-h-[360px] overflow-y-auto pe-1">
               {catalogDraft.trades.map((trade, idx) => (
@@ -323,7 +333,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
                         };
                         setCatalogDraft({ ...catalogDraft, trades: nextTrades });
                       }}
-                      placeholder="Synonymes Darija séparés par virgule..."
+                      placeholder={copy.darijaPlaceholder}
                       className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-md"
                     />
                   </div>
@@ -338,7 +348,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
                       }}
                       className="rounded border-slate-300 text-emerald-600"
                     />
-                    <span className="text-xs text-slate-600">Actif</span>
+                    <span className="text-xs text-slate-600">{copy.activeLabel}</span>
                   </label>
                 </div>
               ))}
@@ -347,7 +357,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
 
           <div className="pt-3 border-t border-slate-100">
             <h2 className="text-sm font-semibold text-slate-900 mb-3">
-              Villes Marocaines &amp; Quartiers
+              {copy.citiesSectionTitle}
             </h2>
             <div className="space-y-2.5">
               {catalogDraft.cities.map((city, idx) => (
@@ -389,13 +399,13 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
                 void onSaveSection(
                   'catalog',
                   catalogDraft as unknown as Record<string, unknown>,
-                  'Mise à jour du catalogue métiers, synonymes Darija et quartiers'
+                  copy.catalogAuditReason
                 )
               }
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg cursor-pointer disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>Enregistrer le Catalogue</span>
+              <span>{copy.saveCatalogBtn}</span>
             </button>
           </div>
         </div>
@@ -408,10 +418,10 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
             <label className="p-3.5 rounded-lg border border-slate-200 flex items-center justify-between gap-3">
               <div>
                 <div className="text-xs font-semibold text-slate-900">
-                  Seuil d’affichage compteur public Maâlems
+                  {copy.thresholdTitle}
                 </div>
                 <div className="text-xs text-slate-500">
-                  Masque le nombre brut tant que le total vérifié est inférieur au seuil.
+                  {copy.thresholdDesc}
                 </div>
               </div>
               <input
@@ -431,18 +441,18 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
               [
                 {
                   key: 'enableProPass',
-                  title: 'Activer Maâlem Pro Pass (Phase 2)',
-                  desc: 'Priorité 5 min sur les leads urgents et 2 quartiers prioritaires.',
+                  title: copy.flagProPassTitle,
+                  desc: copy.flagProPassDesc,
                 },
                 {
                   key: 'enableAutomatedCardGateway',
-                  title: 'Activer Paiement Carte Automatisé (Payzone / CMI)',
-                  desc: 'Active les recharges par carte bancaire en plus du Stage 1 cash.',
+                  title: copy.flagCardTitle,
+                  desc: copy.flagCardDesc,
                 },
                 {
                   key: 'requireClientPhoneOtp',
-                  title: 'Exiger vérification OTP Téléphone Client',
-                  desc: 'Garantit que les Maâlems ne paient que pour des numéros vérifiés.',
+                  title: copy.flagOtpTitle,
+                  desc: copy.flagOtpDesc,
                 },
               ] as const
             ).map((item) => (
@@ -474,13 +484,13 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
                 void onSaveSection(
                   'feature_flags',
                   flagsDraft as unknown as Record<string, unknown>,
-                  'Mise à jour des feature flags et seuils plateforme'
+                  copy.flagsAuditReason
                 )
               }
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg cursor-pointer disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>Enregistrer Feature Flags</span>
+              <span>{copy.saveFlagsBtn}</span>
             </button>
           </div>
         </div>

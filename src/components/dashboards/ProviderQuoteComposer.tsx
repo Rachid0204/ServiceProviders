@@ -133,7 +133,7 @@ export const ProviderQuoteComposer: React.FC<ProviderQuoteComposerProps> = ({
                 className="w-full min-h-[42px] ps-3 pe-12 py-2 text-sm font-semibold font-mono-tabular text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
               <span className="pointer-events-none absolute top-1/2 -translate-y-1/2 end-3 text-[11px] font-semibold text-slate-400">
-                {isAr ? 'د.م.' : 'DH'}
+                {uiText(isAr).common.dhUnit}
               </span>
             </div>
             {quoteErrors.laborCostMad && (
@@ -166,7 +166,7 @@ export const ProviderQuoteComposer: React.FC<ProviderQuoteComposerProps> = ({
                 className="w-full min-h-[42px] ps-3 pe-12 py-2 text-sm font-semibold font-mono-tabular text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
               <span className="pointer-events-none absolute top-1/2 -translate-y-1/2 end-3 text-[11px] font-semibold text-slate-400">
-                {isAr ? 'د.م.' : 'DH'}
+                {uiText(isAr).common.dhUnit}
               </span>
             </div>
             <p className="text-[11px] text-slate-500 mt-1">{copy.fieldMaterialsHint}</p>

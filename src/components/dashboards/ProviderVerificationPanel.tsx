@@ -21,16 +21,19 @@ interface ProviderVerificationPanelProps {
   uid: string;
   isVerifiedBadge: boolean;
   lang: LanguageCode;
+  verificationState?: ReturnType<typeof useProviderVerification>;
 }
 
 export const ProviderVerificationPanel: React.FC<ProviderVerificationPanelProps> = ({
   uid,
   isVerifiedBadge,
   lang,
+  verificationState,
 }) => {
   const isAr = lang === 'ar';
+  const internalVerification = useProviderVerification(verificationState ? null : uid, lang);
   const { kycDoc, loading, submitting, error, clearError, submitKycDossier } =
-    useProviderVerification(uid, lang);
+    verificationState ?? internalVerification;
 
   const [cinRaw, setCinRaw] = useState('');
   const [cinFrontUrl, setCinFrontUrl] = useState('');
@@ -241,7 +244,7 @@ export const ProviderVerificationPanel: React.FC<ProviderVerificationPanelProps>
                       ? uiText(isAr).provider.televersement
                       : uploaded
                       ? uiText(isAr).provider.fichierEnregistreCliquerPourRemplacer
-                      : 'JPG, PNG, WebP ou PDF (max 8 Mo)'}
+                      : uiText(isAr).provider.uploadFormatHint}
                   </span>
                   <input
                     type="file"

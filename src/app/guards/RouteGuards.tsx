@@ -3,7 +3,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { ShieldAlert, LogOut } from 'lucide-react';
 import type { UserRole } from '../../utils/marketplace';
 import { isSuspendedUserProfile } from '../../utils/authHelpers';
-import { useMarketplace } from '../providers/MarketplaceContext';
+import { useAuthSession, useLocale } from '../providers/MarketplaceContext';
 import { ROUTE_PATHS, buildLoginRedirectPath } from '../routePaths';
 
 const RouteLoadingFallback: React.FC<{ label: string }> = ({ label }) => (
@@ -16,7 +16,8 @@ const RouteLoadingFallback: React.FC<{ label: string }> = ({ label }) => (
 );
 
 const SuspendedAccountScreen: React.FC = () => {
-  const { isAr, signOutUser } = useMarketplace();
+  const { isAr } = useLocale();
+  const { signOutUser } = useAuthSession();
   return (
     <div
       role="alert"
@@ -58,7 +59,8 @@ const SuspendedAccountScreen: React.FC = () => {
 export const RequireAuth: React.FC<{ requireVerified?: boolean }> = ({
   requireVerified = true,
 }) => {
-  const { authReady, firebaseUser, isVerified, userProfile, hasAdminAccess, t } = useMarketplace();
+  const { t } = useLocale();
+  const { authReady, firebaseUser, isVerified, userProfile, hasAdminAccess } = useAuthSession();
   const location = useLocation();
 
   if (!authReady) {
@@ -89,6 +91,7 @@ export const RequireAuth: React.FC<{ requireVerified?: boolean }> = ({
  * - Suspended non-admin accounts are blocked with SuspendedAccountScreen (AUD-003).
  */
 export const RequireRole: React.FC<{ allowedRoles: UserRole[] }> = ({ allowedRoles }) => {
+  const { t } = useLocale();
   const {
     authReady,
     firebaseUser,
@@ -97,8 +100,7 @@ export const RequireRole: React.FC<{ allowedRoles: UserRole[] }> = ({ allowedRol
     userProfile,
     effectiveRole,
     hasAdminAccess,
-    t,
-  } = useMarketplace();
+  } = useAuthSession();
   const location = useLocation();
 
   if (!authReady) {
@@ -136,8 +138,9 @@ export const RequireRole: React.FC<{ allowedRoles: UserRole[] }> = ({ allowedRol
  * on /admin/dashboard work seamlessly for admins while blocking customers & providers.
  */
 export const RequireAdmin: React.FC = () => {
-  const { authReady, firebaseUser, isVerified, hasAdminAccess, isCheckingAdmin, t } =
-    useMarketplace();
+  const { t } = useLocale();
+  const { authReady, firebaseUser, isVerified, hasAdminAccess, isCheckingAdmin } =
+    useAuthSession();
   const location = useLocation();
 
   if (!authReady || isCheckingAdmin) {
@@ -166,7 +169,7 @@ export const RequireAdmin: React.FC = () => {
  * Visitors, clients, and double accounts ('both') explore freely.
  */
 export const PublicDirectoryGuard: React.FC = () => {
-  const { authReady, firebaseUser, isVerified, profileLoaded, isPureProvider } = useMarketplace();
+  const { authReady, firebaseUser, isVerified, profileLoaded, isPureProvider } = useAuthSession();
 
   if (authReady && firebaseUser && isVerified && profileLoaded && isPureProvider) {
     return <Navigate to={ROUTE_PATHS.PROVIDER_DASHBOARD} replace />;

@@ -39,21 +39,22 @@ interface ProviderAvailabilityCalendarProps {
   uid: string;
   lang: LanguageCode;
   t: Translations;
+  availabilityState?: ReturnType<typeof useProviderAvailability>;
 }
 
 export const ProviderAvailabilityCalendar: React.FC<ProviderAvailabilityCalendarProps> = ({
   uid,
   lang,
   t,
+  availabilityState,
 }) => {
   const isAr = lang === 'ar';
   const uxCopy = uiText(isAr).ux;
   const providerCopy = uiText(isAr).provider;
 
-  const { schedule, loading, saving, error, saveAvailability } = useProviderAvailability(
-    uid,
-    lang
-  );
+  const internalAvailability = useProviderAvailability(availabilityState ? null : uid, lang);
+  const { schedule, loading, saving, error, saveAvailability } =
+    availabilityState ?? internalAvailability;
 
   const [draft, setDraft] = useState<ProviderWeeklySchedule>(schedule);
   const [vacationStartDate, setVacationStartDate] = useState('');

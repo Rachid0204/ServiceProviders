@@ -204,6 +204,7 @@ export interface VettedProvider {
   completedJobs: number;
   responseMinutes?: number | null;
   phone: string;
+  phoneMasked?: string;
   whatsappAlertsOptIn?: boolean;
   serviceNeighborhoods?: string[];
   serviceRadiusKm?: number;
@@ -977,6 +978,7 @@ export interface JobPostRecord {
   clientId: string;
   clientName: string;
   clientPhone: string;
+  clientPhoneMasked?: string;
   title: string;
   category: ServiceCategory;
   city: MoroccanCity;
@@ -1988,9 +1990,18 @@ export function buildAcceptedProposalBookingPayload(params: {
   > & { id?: string };
   liveJobData?: Record<string, unknown>;
   livePropData?: Record<string, unknown>;
+  clientPhoneOverride?: string;
   acceptedAtIso?: string;
 }): AcceptedProposalBookingBundle {
-  const { bookingRef, clientId, job, proposal, liveJobData = {}, livePropData = {} } = params;
+  const {
+    bookingRef,
+    clientId,
+    job,
+    proposal,
+    liveJobData = {},
+    livePropData = {},
+    clientPhoneOverride,
+  } = params;
 
   const rawClientName = String(liveJobData.clientName || job.clientName || 'Client').trim();
   const clientName = (rawClientName.length >= 2 ? rawClientName : 'Client').slice(0, 80);
@@ -1998,7 +2009,9 @@ export function buildAcceptedProposalBookingPayload(params: {
   const rawProviderName = String(livePropData.providerName || proposal.providerName || 'Maâlem').trim();
   const providerName = (rawProviderName.length >= 2 ? rawProviderName : 'Maâlem').slice(0, 80);
 
-  const clientPhone = normalizeMoroccanPhone(String(liveJobData.clientPhone || job.clientPhone || ''));
+  const clientPhone = normalizeMoroccanPhone(
+    String(clientPhoneOverride || liveJobData.clientPhone || job.clientPhone || '')
+  );
   const providerPhone = normalizeMoroccanPhone(
     String(livePropData.providerPhone || proposal.providerPhone || '')
   );

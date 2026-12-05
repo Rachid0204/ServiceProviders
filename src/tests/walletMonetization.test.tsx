@@ -3,7 +3,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ProviderWalletTab } from '../components/wallet/ProviderWalletTab';
 import { MaskedLeadCard } from '../components/wallet/MaskedLeadCard';
-import { AdminTopupQueue } from '../components/admin/AdminTopupQueue';
+import { FinanceCreditsModule } from '../components/admin/FinanceCreditsModule';
+import { LeadsDispatchModule } from '../components/admin/LeadsDispatchModule';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { LeadRecord, ProviderWallet, TopupRequest, WalletLedgerEntry } from '../types/wallet';
 import type { JobPostRecord } from '../utils/marketplace';
@@ -255,9 +256,10 @@ describe('Lead Credit Monetization UI', () => {
     });
   });
 
-  it('AdminTopupQueue approves top-ups and triggers lead credit refunds', async () => {
+  it('FinanceCreditsModule approves top-ups and LeadsDispatchModule triggers lead credit refunds', async () => {
     const onApprove = vi.fn().mockResolvedValue({});
     const onReject = vi.fn().mockResolvedValue({});
+    const onAdjust = vi.fn().mockResolvedValue({});
     const onRefund = vi.fn().mockResolvedValue({});
 
     const pendingReq: TopupRequest = {
@@ -283,26 +285,43 @@ describe('Lead Credit Monetization UI', () => {
       unreachableFlags: ['maalem_1', 'maalem_2'],
     };
 
-    render(
-      <AdminTopupQueue
+    const { unmount } = render(
+      <FinanceCreditsModule
         lang="fr"
-        topupRequests={[pendingReq]}
-        refundableLeads={[flaggedLead]}
+        topups={[pendingReq]}
+        ledger={[]}
+        wallets={[SAMPLE_WALLET]}
+        walletsByUid={new Map([[SAMPLE_WALLET.uid, SAMPLE_WALLET]])}
+        providers={[]}
+        isBusy={false}
         onApproveTopup={onApprove}
         onRejectTopup={onReject}
+        onAdjustWallet={onAdjust}
+      />
+    );
+
+    expect(screen.getByTestId('admin-finance-module')).toHaveTextContent('MK-4082A');
+    fireEvent.click(screen.getByTestId('approve-topup-topup_1'));
+    await waitFor(() => {
+      expect(onApprove).toHaveBeenCalledWith(pendingReq);
+    });
+    unmount();
+
+    render(
+      <LeadsDispatchModule
+        lang="fr"
+        leads={[flaggedLead]}
+        providers={[]}
+        isBusy={false}
+        onFetchPrivateContact={vi.fn().mockResolvedValue(null)}
         onRefundLead={onRefund}
       />
     );
 
-    expect(screen.getByTestId('admin-topup-row-topup_1')).toHaveTextContent('MK-4082A');
-    fireEvent.click(screen.getByTestId('admin-approve-topup-topup_1'));
+    fireEvent.click(screen.getByTestId('inspect-lead-lead_1'));
+    fireEvent.click(screen.getByTestId('refund-lead-btn'));
     await waitFor(() => {
-      expect(onApprove).toHaveBeenCalledWith(pendingReq);
-    });
-
-    fireEvent.click(screen.getByTestId('admin-refund-btn-lead_1'));
-    await waitFor(() => {
-      expect(onRefund).toHaveBeenCalledWith(flaggedLead, expect.any(String));
+      expect(onRefund).toHaveBeenCalledWith('lead_1', expect.any(String));
     });
   });
 });

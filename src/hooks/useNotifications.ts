@@ -3,6 +3,7 @@ import {
   collection,
   query,
   where,
+  orderBy,
   limit,
   onSnapshot,
   doc,
@@ -69,6 +70,8 @@ export interface DispatchNotificationPayload {
   bodyFr: string;
   bodyAr: string;
   linkPath: string;
+  bookingId?: string;
+  jobId?: string;
 }
 
 /**
@@ -110,6 +113,8 @@ export async function dispatchUserNotification(
       bodyFr: safeBodyFr,
       bodyAr: safeBodyAr,
       linkPath: sanitizeNotificationLinkPath(payload.linkPath),
+      ...(payload.bookingId ? { bookingId: payload.bookingId } : {}),
+      ...(payload.jobId ? { jobId: payload.jobId } : {}),
       isRead: false,
       createdAt: serverTimestamp(),
     });
@@ -142,6 +147,7 @@ export function useNotifications(
     const notifQuery = query(
       collection(db, 'notifications'),
       where('userId', '==', uid),
+      orderBy('createdAt', 'desc'),
       limit(60)
     );
 

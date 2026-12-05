@@ -1,11 +1,12 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Home, LayoutDashboard, ShieldAlert } from 'lucide-react';
-import { useMarketplace } from '../../app/providers/MarketplaceContext';
+import { useAuthSession, useLocale } from '../../app/providers/MarketplaceContext';
 import { ROUTE_PATHS } from '../../app/routePaths';
 
 export const UnauthorizedPage: React.FC = () => {
-  const { t, firebaseUser, isPureProvider } = useMarketplace();
+  const { t } = useLocale();
+  const { firebaseUser, isPureProvider } = useAuthSession();
   const dashboardPath = isPureProvider
     ? ROUTE_PATHS.PROVIDER_DASHBOARD
     : ROUTE_PATHS.CUSTOMER_DASHBOARD;

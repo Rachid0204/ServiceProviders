@@ -42,7 +42,8 @@ export type AdminTargetCollection =
   | 'reviewReports'
   | 'chatReports'
   | 'withdrawals'
-  | 'settings';
+  | 'settings'
+  | 'system_config';
 
 export interface AdminModerationReportItem {
   id: string;

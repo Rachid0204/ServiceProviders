@@ -18,10 +18,8 @@
     "test": "npm run test:unit && npm run test:routes"
   },
   "dependencies": {
-    "@types/express": "^5.0.6",
     "express": "^5.3.0",
     "firebase": "^13.4.0",
-    "leaflet": "^1.9.4",
     "lucide-react": "^0.546.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
@@ -33,7 +31,7 @@
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",
-    "@types/leaflet": "^1.9.22",
+    "@types/express": "^5.0.6",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -47,6 +45,9 @@
     "vitest": "^5.1.1"
   },
   "overrides": {
-    "@grpc/grpc-js": "^1.13.6"
+    "@grpc/grpc-js": "^1.13.6",
+    "cross-spawn": "^7.1.1",
+    "websocket-driver": "^0.8.3",
+    "minimatch": "^11.0.10"
   }
 }

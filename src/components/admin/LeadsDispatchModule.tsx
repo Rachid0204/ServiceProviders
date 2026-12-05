@@ -20,6 +20,8 @@ import {
   type VettedProvider,
 } from '../../utils/marketplace';
 import { buildAdminSosNudgeWhatsAppUrl } from '../../utils/adminDashboardHelpers';
+import { adminText } from '../../i18n/adminCopy';
+import { interpolateCopy } from '../../i18n/uiCopy';
 
 interface LeadsDispatchModuleProps {
   lang: LanguageCode;
@@ -31,19 +33,6 @@ interface LeadsDispatchModuleProps {
   onRefundLead: (leadId: string, reason?: string) => Promise<unknown>;
 }
 
-const URGENCY_LABELS: Record<string, string> = {
-  urgent: 'Urgent 24h',
-  this_week: 'Cette semaine',
-  flexible: 'Planifié',
-};
-
-const STATUS_LABELS: Record<string, string> = {
-  open: 'Ouvert',
-  closed_to_quotes: 'Complet (3/3)',
-  cancelled: 'Annulé',
-  refunded: 'Remboursé',
-};
-
 export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
   lang,
   leads,
@@ -53,7 +42,19 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
   onFetchPrivateContact,
   onRefundLead,
 }) => {
-  const isAr = lang === 'ar';
+  const copy = adminText(lang).leads;
+  const urgencyLabels: Record<string, string> = {
+    urgent: copy.urgencyUrgent,
+    this_week: copy.urgencyThisWeek,
+    flexible: copy.urgencyFlexible,
+  };
+  const statusLabels: Record<string, string> = {
+    open: copy.statusOpen,
+    closed_to_quotes: copy.statusClosedQuotes,
+    cancelled: copy.statusCancelled,
+    refunded: copy.statusRefunded,
+  };
+
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [urgencyFilter, setUrgencyFilter] = useState<string>('all');
   const [cityFilter, setCityFilter] = useState<string>('all');
@@ -63,7 +64,7 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(initialSelectedLeadId || null);
   const [contactByLeadId, setContactByLeadId] = useState<Record<string, LeadPrivateContact | null>>({});
   const [loadingContact, setLoadingContact] = useState<boolean>(false);
-  const [refundReason, setRefundReason] = useState<string>('Numéro client injoignable vérifié par l’équipe');
+  const [refundReason, setRefundReason] = useState<string>(copy.defaultRefundReason);
 
   const providerByUid = useMemo(
     () => new Map(providers.map((p) => [p.uid, p])),
@@ -119,12 +120,8 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
   return (
     <div className="space-y-5" data-testid="admin-leads-module">
       <div>
-        <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-          {isAr ? 'الطلبات والتوزيع الفوري' : 'Offres & Dispatch Live'}
-        </h1>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Suivi des déblocages (cap 3/3), relance SOS Urgent 24h et protection remboursement crédits.
-        </p>
+        <h1 className="text-xl font-bold text-slate-900 tracking-tight">{copy.title}</h1>
+        <p className="text-xs text-slate-500 mt-0.5">{copy.subtitle}</p>
       </div>
 
       {/* Filter Bar */}
@@ -132,36 +129,36 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          aria-label="Filtrer par statut"
+          aria-label={copy.filterStatusAria}
           className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-700"
         >
-          <option value="all">Tous statuts</option>
-          <option value="open">Ouvert</option>
-          <option value="closed_to_quotes">Complet (3/3)</option>
-          <option value="flagged">Signalé injoignable</option>
-          <option value="cancelled">Annulé</option>
-          <option value="refunded">Remboursé</option>
+          <option value="all">{copy.allStatuses}</option>
+          <option value="open">{copy.statusOpen}</option>
+          <option value="closed_to_quotes">{copy.statusClosedQuotes}</option>
+          <option value="flagged">{copy.statusFlagged}</option>
+          <option value="cancelled">{copy.statusCancelled}</option>
+          <option value="refunded">{copy.statusRefunded}</option>
         </select>
 
         <select
           value={urgencyFilter}
           onChange={(e) => setUrgencyFilter(e.target.value)}
-          aria-label="Filtrer par urgence"
+          aria-label={copy.filterUrgencyAria}
           className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-700"
         >
-          <option value="all">Toutes urgences</option>
-          <option value="urgent">Urgent 24h</option>
-          <option value="this_week">Cette semaine</option>
-          <option value="flexible">Planifié</option>
+          <option value="all">{copy.allUrgencies}</option>
+          <option value="urgent">{copy.urgencyUrgent}</option>
+          <option value="this_week">{copy.urgencyThisWeek}</option>
+          <option value="flexible">{copy.urgencyFlexible}</option>
         </select>
 
         <select
           value={cityFilter}
           onChange={(e) => setCityFilter(e.target.value)}
-          aria-label="Filtrer par ville"
+          aria-label={copy.filterCityAria}
           className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-700"
         >
-          <option value="all">Toutes villes</option>
+          <option value="all">{copy.allCities}</option>
           {MOROCCAN_CITIES.map((c) => (
             <option key={c} value={c}>
               {c}
@@ -172,10 +169,10 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
         <select
           value={tradeFilter}
           onChange={(e) => setTradeFilter(e.target.value)}
-          aria-label="Filtrer par métier"
+          aria-label={copy.filterTradeAria}
           className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-700"
         >
-          <option value="all">Tous métiers</option>
+          <option value="all">{copy.allTrades}</option>
           {SERVICE_CATEGORIES.map((t) => (
             <option key={t} value={t}>
               {t}
@@ -186,18 +183,18 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
         <select
           value={fillFilter}
           onChange={(e) => setFillFilter(e.target.value)}
-          aria-label="Filtrer par remplissage"
+          aria-label={copy.filterFillAria}
           className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white text-slate-700"
         >
-          <option value="all">Déblocages (tous)</option>
-          <option value="0">0/3 (Aucun)</option>
+          <option value="all">{copy.allFills}</option>
+          <option value="0">{copy.fillZero}</option>
           <option value="1">1/3</option>
           <option value="2">2/3</option>
-          <option value="3">3/3 (Complet)</option>
+          <option value="3">{copy.fillFull}</option>
         </select>
 
         <span className="ms-auto text-xs text-slate-500 tabular-nums">
-          {filteredLeads.length} demande(s)
+          {interpolateCopy(copy.requestsCount, { v0: filteredLeads.length })}
         </span>
       </div>
 
@@ -207,19 +204,19 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
           <table className="w-full text-xs">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-500">
-                <th className="px-4 py-3 text-start font-semibold">Réf & Demande</th>
-                <th className="px-4 py-3 text-start font-semibold">Zone & Métier</th>
-                <th className="px-4 py-3 text-start font-semibold">Urgence</th>
-                <th className="px-4 py-3 text-center font-semibold">Déblocages</th>
-                <th className="px-4 py-3 text-start font-semibold">Statut / Alertes</th>
-                <th className="px-4 py-3 text-end font-semibold">Inspecter</th>
+                <th className="px-4 py-3 text-start font-semibold">{copy.colRefLead}</th>
+                <th className="px-4 py-3 text-start font-semibold">{copy.colZoneTrade}</th>
+                <th className="px-4 py-3 text-start font-semibold">{copy.colUrgency}</th>
+                <th className="px-4 py-3 text-center font-semibold">{copy.colUnlocks}</th>
+                <th className="px-4 py-3 text-start font-semibold">{copy.colStatusAlerts}</th>
+                <th className="px-4 py-3 text-end font-semibold">{copy.colInspect}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredLeads.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
-                    Aucune demande ne correspond aux filtres sélectionnés.
+                    {copy.emptyLeads}
                   </td>
                 </tr>
               ) : (
@@ -253,7 +250,7 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                           {lead.urgency === 'urgent' && (
                             <Zap className="w-3 h-3 inline me-1 align-text-bottom" />
                           )}
-                          {URGENCY_LABELS[lead.urgency] || lead.urgency}
+                          {urgencyLabels[lead.urgency] || lead.urgency}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-center font-bold tabular-nums text-slate-900">
@@ -261,12 +258,12 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-slate-800">
-                          {STATUS_LABELS[lead.status] || lead.status}
+                          {statusLabels[lead.status] || lead.status}
                         </div>
                         {flagCount > 0 && (
                           <div className="text-xs font-semibold text-amber-700 mt-0.5">
                             <PhoneOff className="w-3 h-3 inline me-1" />
-                            {flagCount} signalement(s) injoignable
+                            {interpolateCopy(copy.unreachableFlagsCount, { v0: flagCount })}
                           </div>
                         )}
                       </td>
@@ -278,7 +275,7 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Ouvrir</span>
+                          <span>{copy.openBtn}</span>
                         </button>
                       </td>
                     </tr>
@@ -309,13 +306,13 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                 <h2 className="text-base font-bold text-slate-900 mt-1">{selectedLead.title}</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {selectedLead.city} ({selectedLead.neighborhood}) ·{' '}
-                  {URGENCY_LABELS[selectedLead.urgency]} · {selectedLead.preferredDate} ({selectedLead.preferredTimeSlot})
+                  {urgencyLabels[selectedLead.urgency] || selectedLead.urgency} · {selectedLead.preferredDate} ({selectedLead.preferredTimeSlot})
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedLeadId(null)}
-                aria-label="Fermer le panneau"
+                aria-label={copy.closePanelAria}
                 className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -325,7 +322,7 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
             {/* Description & Photos */}
             <div className="space-y-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Description & Photos
+                {copy.descPhotosTitle}
               </h3>
               <p className="text-xs text-slate-700 leading-relaxed bg-slate-50 border border-slate-200 rounded-lg p-3">
                 {selectedLead.description}
@@ -342,7 +339,7 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                     >
                       <img
                         src={url}
-                        alt={`Photo client ${idx + 1}`}
+                        alt={interpolateCopy(copy.clientPhotoAlt, { v0: idx + 1 })}
                         className="w-full h-full object-cover"
                       />
                     </a>
@@ -356,7 +353,7 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
                   <Phone className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Contact Client (Vue Admin)</span>
+                  <span>{copy.clientContactTitle}</span>
                 </h3>
                 <span
                   className={`text-xs font-semibold flex items-center gap-1 ${
@@ -364,34 +361,34 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                   }`}
                 >
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  {selectedLead.clientPhoneVerified ? 'Téléphone OTP vérifié' : 'Non vérifié'}
+                  {selectedLead.clientPhoneVerified ? copy.otpVerified : copy.notVerified}
                 </span>
               </div>
 
               {loadingContact ? (
-                <p className="text-xs text-slate-500">Chargement du contact protégé...</p>
+                <p className="text-xs text-slate-500">{copy.loadingContact}</p>
               ) : selectedContact ? (
                 <dl className="grid grid-cols-2 gap-2 text-xs pt-1">
                   <div>
-                    <dt className="text-slate-500">Nom</dt>
+                    <dt className="text-slate-500">{copy.nameLabel}</dt>
                     <dd className="font-semibold text-slate-900">{selectedContact.clientName}</dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500">Téléphone</dt>
-                    <dd className="font-mono font-semibold text-slate-900">
+                    <dt className="text-slate-500">{copy.phoneLabel}</dt>
+                    <dd className="font-mono font-semibold text-slate-900" dir="ltr">
                       {selectedContact.clientPhone}
                     </dd>
                   </div>
                   {selectedContact.exactAddress && (
                     <div className="col-span-2">
-                      <dt className="text-slate-500">Adresse</dt>
+                      <dt className="text-slate-500">{copy.addressLabel}</dt>
                       <dd className="text-slate-800">{selectedContact.exactAddress}</dd>
                     </div>
                   )}
                 </dl>
               ) : (
                 <p className="text-xs text-slate-500">
-                  Contact privé indisponible (lead ID : {selectedLead.id}).
+                  {interpolateCopy(copy.privateContactUnavailable, { v0: selectedLead.id })}
                 </p>
               )}
             </div>
@@ -399,10 +396,13 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
             {/* Unlocked Maâlems List */}
             <div className="space-y-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Maâlems ayant débloqué ({selectedLead.unlockedCount}/{selectedLead.maxUnlocks})
+                {interpolateCopy(copy.unlockedMaalemsTitle, {
+                  v0: selectedLead.unlockedCount,
+                  v1: selectedLead.maxUnlocks,
+                })}
               </h3>
               {selectedLead.unlockedBy.length === 0 ? (
-                <p className="text-xs text-slate-500">Aucun Maâlem n’a encore débloqué ce lead.</p>
+                <p className="text-xs text-slate-500">{copy.noUnlocksYet}</p>
               ) : (
                 <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
                   {selectedLead.unlockedBy.map((uid) => {
@@ -417,19 +417,19 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                             {prov?.fullNameFr || uid}
                           </div>
                           <div className="text-xs text-slate-500 tabular-nums">
-                            {unlockedAt ? unlockedAt.slice(0, 16).replace('T', ' ') : 'Horodatage indisponible'}
-                            {flagged ? ' · Signalé injoignable' : ''}
-                            {refunded ? ' · Remboursé' : ''}
+                            {unlockedAt ? unlockedAt.slice(0, 16).replace('T', ' ') : copy.timestampUnavailable}
+                            {flagged ? copy.flaggedSuffix : ''}
+                            {refunded ? copy.refundedSuffix : ''}
                           </div>
                         </div>
                         {refunded ? (
                           <span className="text-xs font-semibold text-emerald-700 inline-flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Remboursé
+                            <CheckCircle2 className="w-3.5 h-3.5" /> {copy.refundedTag}
                           </span>
                         ) : flagged ? (
-                          <span className="text-xs font-semibold text-amber-700">Signalé</span>
+                          <span className="text-xs font-semibold text-amber-700">{copy.flaggedTag}</span>
                         ) : (
-                          <span className="text-xs text-slate-500">Actif</span>
+                          <span className="text-xs text-slate-500">{copy.activeTag}</span>
                         )}
                       </div>
                     );
@@ -443,12 +443,14 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
               <div className="p-4 rounded-xl border border-rose-200 bg-rose-50/40 space-y-3">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-rose-900">
                   <Zap className="w-4 h-4 text-rose-600" />
-                  <span>Assistant Dispatch SOS — Maâlems « Disponible maintenant »</span>
+                  <span>{copy.sosTitle}</span>
                 </div>
                 {sosCandidateProviders.length === 0 ? (
                   <p className="text-xs text-rose-800">
-                    Aucun Maâlem vérifié en {selectedLead.trade} à {selectedLead.city} n’a activé
-                    « Disponible maintenant ».
+                    {interpolateCopy(copy.sosEmpty, {
+                      v0: selectedLead.trade,
+                      v1: selectedLead.city,
+                    })}
                   </p>
                 ) : (
                   <div className="space-y-2">
@@ -468,7 +470,7 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                           <div>
                             <div className="font-semibold text-slate-900">{prov.fullNameFr}</div>
                             <div className="text-xs text-slate-500">
-                              {prov.location.quartier} · {prov.phone || 'Sans téléphone'}
+                              {prov.location.quartier} · {prov.phone || copy.noPhone}
                             </div>
                           </div>
                           {nudgeUrl && (
@@ -479,7 +481,7 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shrink-0"
                             >
                               <MessageCircle className="w-3.5 h-3.5" />
-                              <span>Relancer WA</span>
+                              <span>{copy.nudgeWhatsappBtn}</span>
                               <ExternalLink className="w-3 h-3" />
                             </a>
                           )}
@@ -497,10 +499,12 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
                     <AlertTriangle className="w-4 h-4 text-amber-600" />
-                    <span>Protection Crédits & Remboursement</span>
+                    <span>{copy.refundTitle}</span>
                   </h3>
                   <span className="text-xs font-semibold text-amber-800 tabular-nums">
-                    {selectedLead.unreachableFlags?.length ?? 0} signalement(s)
+                    {interpolateCopy(copy.reportsCount, {
+                      v0: selectedLead.unreachableFlags?.length ?? 0,
+                    })}
                   </span>
                 </div>
                 <input
@@ -508,7 +512,7 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                   value={refundReason}
                   onChange={(e) => setRefundReason(e.target.value)}
                   className="w-full px-3 py-2 text-xs bg-white border border-amber-200 rounded-lg"
-                  placeholder="Motif du remboursement..."
+                  placeholder={copy.refundReasonPlaceholder}
                 />
                 <button
                   type="button"
@@ -518,7 +522,7 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                   className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white rounded-lg cursor-pointer disabled:opacity-50"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Clôturer &amp; Rembourser les Maâlems</span>
+                  <span>{copy.refundBtn}</span>
                 </button>
               </div>
             )}

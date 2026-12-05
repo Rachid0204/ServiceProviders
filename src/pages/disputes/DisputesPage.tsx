@@ -11,7 +11,11 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { uiText } from '../../i18n/uiCopy';
-import { useMarketplace } from '../../app/providers/MarketplaceContext';
+import { useLocale } from '../../app/providers/LocaleContext';
+import { useAuthSession } from '../../app/providers/AuthSessionContext';
+import { useBookingsDomain } from '../../app/providers/BookingsContext';
+import { useInboxNotifications } from '../../app/providers/InboxNotificationsContext';
+import { useProvidersDomain } from '../../app/providers/ProvidersContext';
 import {
   DISPUTE_REASONS,
   type DisputeReason,
@@ -45,17 +49,11 @@ export const DisputesPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const preselectedBookingId = searchParams.get('bookingId') ?? '';
 
-  const {
-    lang,
-    t,
-    isAr,
-    firebaseUser,
-    userProfile,
-    bookings,
-    disputes,
-    systemSettings,
-    openDispute,
-  } = useMarketplace();
+  const { lang, t, isAr } = useLocale();
+  const { firebaseUser, userProfile } = useAuthSession();
+  const { bookings } = useBookingsDomain();
+  const { disputes, openDispute } = useInboxNotifications();
+  const { systemSettings } = useProvidersDomain();
 
   const copy = uiText(isAr).disputes;
 

@@ -53,7 +53,7 @@ interface OnboardingFormProps {
   onOpenProviderWorkspace?: () => void;
   onGoogleSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
-  onDeleteAccount?: () => Promise<void>;
+  onDeleteAccount?: (password?: string) => Promise<void>;
   onSaveProfile: (profileData: {
     role: UserRole;
     fullName: string;
@@ -112,6 +112,8 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
   const [dangerZoneOpen, setDangerZoneOpen] = useState(false);
   const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [deleteReauthRequired, setDeleteReauthRequired] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
   const isUnverifiedAccount = Boolean(firebaseUser && !isVerifiedAuthUser(firebaseUser));
 
   useEffect(() => {
@@ -258,14 +260,26 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
   const handleConfirmAccountDelete = async () => {
     if (!onDeleteAccount) return;
     setAuthError(null);
+    if (deleteReauthRequired && !deletePassword.trim()) {
+      setAuthError(uiText(lang).common.deletePasswordRequired);
+      return;
+    }
     setIsDeletingAccount(true);
     try {
-      await onDeleteAccount();
+      await onDeleteAccount(deletePassword.trim() || undefined);
       setConfirmDeleteAccount(false);
+      setDeleteReauthRequired(false);
+      setDeletePassword('');
       setAuthInfoNotice(
         uiText(lang).publicUi.votreCompteAEteSupprimeAvec
       );
     } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+      const msg = err instanceof Error ? err.message : '';
+      if (code === 'auth/requires-recent-login' || msg.includes('requires-recent-login')) {
+        setDeleteReauthRequired(true);
+      }
       setAuthError(mapFirebaseAuthError(err, lang));
     } finally {
       setIsDeletingAccount(false);
@@ -830,31 +844,56 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
               </div>
 
               {confirmDeleteAccount && (
-                <div className="pt-3 border-t border-rose-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-rose-900 bg-rose-50 p-3 rounded-lg">
-                  <p className="leading-snug">
-                    {uiText(lang).publicUi.confirmerLaSuppressionDefinitiveDeVotre}
-                  </p>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteAccount(false)}
-                      className="px-3 py-1.5 font-medium bg-white border border-slate-300 text-slate-700 rounded-md hover:bg-slate-100 cursor-pointer"
-                    >
-                      {uiText(lang).common.annuler}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isDeletingAccount}
-                      onClick={() => {
-                        void handleConfirmAccountDelete();
-                      }}
-                      className="px-3 py-1.5 font-semibold bg-rose-700 text-white rounded-md hover:bg-rose-800 disabled:opacity-60 cursor-pointer"
-                    >
-                      {isDeletingAccount
-                        ? uiText(lang).publicUi.suppression
-                        : uiText(lang).publicUi.confirmerSuppression}
-                    </button>
+                <div className="pt-3 border-t border-rose-200 space-y-3 text-xs text-rose-900 bg-rose-50 p-3 rounded-lg">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <p className="leading-snug">
+                      {uiText(lang).publicUi.confirmerLaSuppressionDefinitiveDeVotre}
+                    </p>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmDeleteAccount(false);
+                          setDeleteReauthRequired(false);
+                          setDeletePassword('');
+                        }}
+                        className="px-3 py-1.5 font-medium bg-white border border-slate-300 text-slate-700 rounded-md hover:bg-slate-100 cursor-pointer"
+                      >
+                        {uiText(lang).common.annuler}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isDeletingAccount}
+                        onClick={() => {
+                          void handleConfirmAccountDelete();
+                        }}
+                        className="px-3 py-1.5 font-semibold bg-rose-700 text-white rounded-md hover:bg-rose-800 disabled:opacity-60 cursor-pointer"
+                      >
+                        {isDeletingAccount
+                          ? uiText(lang).publicUi.suppression
+                          : uiText(lang).publicUi.confirmerSuppression}
+                      </button>
+                    </div>
                   </div>
+                  {deleteReauthRequired && (
+                    <div className="pt-2 border-t border-rose-200/80 space-y-1.5">
+                      <label
+                        htmlFor="delete-account-reauth-password"
+                        className="block text-xs font-semibold text-rose-900"
+                      >
+                        {uiText(lang).common.deletePasswordLabel}
+                      </label>
+                      <input
+                        id="delete-account-reauth-password"
+                        type="password"
+                        autoComplete="current-password"
+                        value={deletePassword}
+                        onChange={(e) => setDeletePassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full max-w-xs px-3 py-2 text-xs bg-white border border-rose-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </div>

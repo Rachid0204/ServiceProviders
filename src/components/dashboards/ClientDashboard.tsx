@@ -1,5 +1,5 @@
 import { uiText, interpolateCopy } from '../../i18n/uiCopy';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   XCircle,
@@ -113,9 +113,21 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   const [activeTab, setActiveTab] = useState<ClientTab>(
     myClientJobPosts.length > 0 ? 'jobs' : 'bookings'
   );
+  const userSwitchedTabRef = useRef<boolean>(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [acceptedBanner, setAcceptedBanner] = useState<string | null>(null);
   const [completingBookingId, setCompletingBookingId] = useState<string | null>(null);
+
+  const handleSelectTab = (nextTab: ClientTab) => {
+    userSwitchedTabRef.current = true;
+    setActiveTab(nextTab);
+  };
+
+  useEffect(() => {
+    if (!userSwitchedTabRef.current && myClientJobPosts.length > 0 && activeTab !== 'jobs') {
+      setActiveTab('jobs');
+    }
+  }, [myClientJobPosts.length, activeTab]);
 
   const handleClientMarkCompleted = async (bookingId: string) => {
     if (!onUpdateBookingStatus || completingBookingId) return;
@@ -418,7 +430,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
           role="tab"
           data-testid="client-tab-jobs"
           aria-selected={activeTab === 'jobs'}
-          onClick={() => setActiveTab('jobs')}
+          onClick={() => handleSelectTab('jobs')}
           className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             activeTab === 'jobs'
               ? 'bg-emerald-700 text-white'
@@ -438,7 +450,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
           role="tab"
           data-testid="client-tab-bookings"
           aria-selected={activeTab === 'bookings'}
-          onClick={() => setActiveTab('bookings')}
+          onClick={() => handleSelectTab('bookings')}
           className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
             activeTab === 'bookings'
               ? 'bg-emerald-700 text-white'
@@ -469,7 +481,7 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
               v0: ref,
             });
             setAcceptedBanner(`${title} — ${uiText(isAr).devisExpress.acceptedBannerBody}`);
-            setActiveTab('bookings');
+            handleSelectTab('bookings');
           }}
         />
       )}

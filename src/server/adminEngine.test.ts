@@ -4,6 +4,7 @@ import {
   adjustProviderWalletTransaction,
   approveCinVerificationTransaction,
   approveTopupWithAudit,
+  fetchServerOverviewMetrics,
   refundLeadWithAudit,
   rejectCinVerificationTransaction,
   rejectTopupWithAudit,
@@ -11,6 +12,11 @@ import {
   updateUserAdminStatusTransaction,
   type AdminActorContext,
 } from './adminEngine.ts';
+import {
+  buildStructuredAggregationQuery,
+  buildStructuredQuery,
+  type FirestoreRestClient,
+} from './firestoreRestClient.ts';
 import {
   WalletEngineError,
   type WalletStoreAdapter,
@@ -20,6 +26,7 @@ import {
 
 class InMemoryWalletStore implements WalletStoreAdapter {
   readonly docs = new Map<string, Record<string, unknown>>();
+  txCount = 0;
 
   seed(path: string, data: Record<string, unknown>): void {
     this.docs.set(path, structuredClone(data));
@@ -31,6 +38,7 @@ class InMemoryWalletStore implements WalletStoreAdapter {
   }
 
   async runTransaction<T>(fn: (tx: WalletTxContext) => Promise<T>): Promise<T> {
+    this.txCount += 1;
     const pending: Array<{
       kind: 'create' | 'update' | 'set';
       docPath: string;
@@ -82,7 +90,7 @@ class InMemoryWalletStore implements WalletStoreAdapter {
 
 const SUPER_ADMIN: AdminActorContext = {
   uid: 'admin-super-1',
-  email: 'wahbi.rachid@gmail.com',
+  email: 'superadmin@moul-lkhedma.ma',
   role: 'super_admin',
 };
 
@@ -179,8 +187,12 @@ test('rejectCinVerificationTransaction stores structured reason + note and logs 
   assert.equal(res.cinStatus, 'rejected');
   const prov = (await store.getDocument('providers/prov-2')).data;
   assert.equal(prov?.cinStatus, 'rejected');
-  assert.equal(prov?.cinRejectionReason, 'Photo floue');
-  assert.equal(prov?.cinRejectionNote, 'Merci de reprendre le verso sans flash');
+  assert.equal(prov?.cinRejectionReason, undefined, 'cinRejectionReason must not be exposed on public /providers/{uid}');
+  assert.equal(prov?.cinRejectionNote, undefined, 'cinRejectionNote must not be exposed on public /providers/{uid}');
+
+  const privateProv = (await store.getDocument('providers/prov-2/private/profile')).data;
+  assert.equal(privateProv?.cinRejectionReason, 'Photo floue');
+  assert.equal(privateProv?.cinRejectionNote, 'Merci de reprendre le verso sans flash');
 
   const audits = store.findByPrefix('admin_audit_logs/');
   assert.equal(audits.length, 1);
@@ -382,19 +394,32 @@ test('approveTopupWithAudit, rejectTopupWithAudit, and refundLeadWithAudit write
     createdAt: '2026-06-15T08:00:00.000Z',
   });
 
+  const txBeforeApprove = store.txCount;
   const approved = await approveTopupWithAudit(store, {
     reqId: 'req-1',
     actor: FINANCE_ADMIN,
   });
   assert.equal(approved.newBalance, 12);
+  assert.equal(
+    store.txCount - txBeforeApprove,
+    1,
+    'approveTopupWithAudit must commit financial mutation + audit log in a single atomic transaction'
+  );
 
+  const txBeforeReject = store.txCount;
   const rejected = await rejectTopupWithAudit(store, {
     reqId: 'req-2',
     actor: FINANCE_ADMIN,
     reason: 'Reçu illisible',
   });
   assert.equal(rejected.status, 'rejected');
+  assert.equal(
+    store.txCount - txBeforeReject,
+    1,
+    'rejectTopupWithAudit must commit topup rejection + audit log in a single atomic transaction'
+  );
 
+  const txBeforeRefund = store.txCount;
   const refunded = await refundLeadWithAudit(store, {
     leadId: 'lead-5',
     actor: SUPER_ADMIN,
@@ -402,6 +427,11 @@ test('approveTopupWithAudit, rejectTopupWithAudit, and refundLeadWithAudit write
   });
   assert.equal(refunded.totalCreditsRefunded, 2);
   assert.equal(refunded.leadStatus, 'refunded');
+  assert.equal(
+    store.txCount - txBeforeRefund,
+    1,
+    'refundLeadWithAudit must commit lead refund + audit log in a single atomic transaction'
+  );
 
   const walletAfter = (await store.getDocument('provider_wallets/prov-5')).data;
   assert.equal(walletAfter?.balance, 14);
@@ -409,4 +439,69 @@ test('approveTopupWithAudit, rejectTopupWithAudit, and refundLeadWithAudit write
   const audits = store.findByPrefix('admin_audit_logs/');
   const types = audits.map((a) => a.data.actionType).sort();
   assert.deepEqual(types, ['lead_refunded', 'topup_approved', 'topup_rejected']);
+});
+
+test('fetchServerOverviewMetrics uses runAggregationQuery and runQuery with zero listDocuments calls', async () => {
+  const structured = buildStructuredQuery(
+    'providers',
+    [
+      { field: 'category', value: 'Plomberie' },
+      { field: 'location.city', value: 'Casablanca' },
+      { field: 'cinStatus', value: 'verified' },
+    ],
+    { limit: 30 }
+  );
+  assert.equal(structured.limit, 30);
+
+  const agg = buildStructuredAggregationQuery(
+    'topup_requests',
+    [
+      { alias: 'approvedCount', type: 'count' },
+      { alias: 'approvedSumMad', type: 'sum', field: 'amountMAD' },
+    ],
+    [{ field: 'status', value: 'approved' }]
+  );
+  assert.equal((agg.aggregations as unknown[]).length, 2);
+
+  let listDocumentsCalls = 0;
+  let aggCalls = 0;
+  let queryCalls = 0;
+
+  const fakeClient = {
+    listDocuments: async () => {
+      listDocumentsCalls += 1;
+      return [];
+    },
+    runAggregationQuery: async (_collection: string, aggregations: Array<{ alias: string }>) => {
+      aggCalls += 1;
+      const result: Record<string, number> = {};
+      for (const item of aggregations) {
+        if (item.alias === 'verifiedCount') result[item.alias] = 25;
+        else if (item.alias === 'availableCount') result[item.alias] = 9;
+        else if (item.alias === 'proPassActiveCount') result[item.alias] = 2;
+        else if (item.alias === 'approvedCount') result[item.alias] = 5;
+        else if (item.alias === 'approvedSumMad') result[item.alias] = 1250;
+        else if (item.alias === 'pendingCount') result[item.alias] = 3;
+        else if (item.alias === 'pendingCinCount') result[item.alias] = 4;
+        else if (item.alias === 'totalLeads') result[item.alias] = 40;
+      }
+      return result;
+    },
+    runQuery: async () => {
+      queryCalls += 1;
+      return [];
+    },
+  } as unknown as FirestoreRestClient;
+
+  const metrics = await fetchServerOverviewMetrics(fakeClient, 'all');
+  assert.equal(listDocumentsCalls, 0);
+  assert.equal(aggCalls, 7);
+  assert.ok(queryCalls >= 4);
+  assert.equal(metrics.kpis.verifiedProvidersCount, 25);
+  assert.equal(metrics.kpis.availableNowProvidersCount, 9);
+  assert.equal(metrics.kpis.proPassActiveCount, 2);
+  assert.equal(metrics.kpis.approvedTopupsCount, 5);
+  assert.equal(metrics.kpis.leadsPublished, 40);
+  assert.equal(metrics.sla.pendingTopupsTotal, 3);
+  assert.equal(metrics.sla.pendingCinTotal, 4);
 });

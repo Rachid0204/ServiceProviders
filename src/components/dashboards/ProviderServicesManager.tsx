@@ -29,6 +29,7 @@ interface ProviderServicesManagerProps {
   lang: LanguageCode;
   t: Translations;
   onGoToCardSetup?: () => void;
+  servicesState?: ReturnType<typeof useProviderServices>;
 }
 
 export function getPricingModelLabel(model: ServicePricingModel, isAr: boolean): string {
@@ -53,10 +54,12 @@ export const ProviderServicesManager: React.FC<ProviderServicesManagerProps> = (
   lang,
   t,
   onGoToCardSetup,
+  servicesState,
 }) => {
   const isAr = lang === 'ar';
+  const internalServices = useProviderServices(servicesState ? null : providerId, lang);
   const { services, loading, error, clearError, createService, toggleServiceActive, deleteService } =
-    useProviderServices(providerId, lang);
+    servicesState ?? internalServices;
 
   const [category, setCategory] = useState<ServiceCategory>(defaultCategory);
   const [titleFr, setTitleFr] = useState('');

@@ -462,7 +462,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             <p className="text-sm text-slate-600 max-w-md mx-auto">{t.requestSubmittedDesc}</p>
             <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 text-xs text-slate-700 max-w-md mx-auto space-y-1.5">
               <div className="font-mono-tabular font-bold text-emerald-800">
-                Réf: {submittedRef}
+                {uiText(lang).booking.refPrefix} {submittedRef}
               </div>
               <div className="font-semibold text-slate-900">
                 {providerDisplayName} — {serviceType}
@@ -751,7 +751,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     <div className="flex items-center gap-2">
                       <label className="inline-flex items-center gap-1.5 px-3 min-h-[38px] py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 cursor-pointer">
                         <Camera className="w-3.5 h-3.5 text-emerald-700" />
-                        <span>{isUploadingPhoto ? '...' : 'Upload'}</span>
+                        <span>{isUploadingPhoto ? '...' : uiText(lang).booking.uploadPhotoBtn}</span>
                         <input
                           type="file"
                           accept="image/*"
@@ -785,7 +785,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     <div className="pt-1 flex items-center gap-3">
                       <img
                         src={problemPhotoUrl}
-                        alt="Aperçu du problème"
+                        alt={uiText(lang).booking.problemPhotoPreviewAlt}
                         className="w-16 h-16 rounded-lg object-cover border border-slate-300"
                       />
                       <span className="text-xs text-emerald-700 font-medium">

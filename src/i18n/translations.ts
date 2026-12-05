@@ -1,13 +1,12 @@
 import type { LanguageCode, MoroccanCity, ServiceCategory } from '../utils/marketplace';
 import {
-  UI_COPY_FR,
-  UI_COPY_AR,
   uiText,
   interpolateCopy,
+  loadUiCopy,
   type UiCopyDictionary,
 } from './uiCopy';
 
-export { UI_COPY_FR, UI_COPY_AR, uiText, interpolateCopy, type UiCopyDictionary };
+export { uiText, interpolateCopy, loadUiCopy, type UiCopyDictionary };
 
 export interface Translations {
   brandName: string;
@@ -562,7 +561,9 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       Déménagement: 'Déménagement & Transport',
       Maçonnerie: 'Maçonnerie, Carrelage & Plâtre',
     },
-    ui: UI_COPY_FR,
+    get ui(): UiCopyDictionary {
+      return uiText('fr');
+    },
   },
   ar: {
     brandName: 'مول الخدمة',
@@ -857,6 +858,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       Déménagement: 'النقل والرحيل',
       Maçonnerie: 'البناء والزليج والجبص',
     },
-    ui: UI_COPY_AR,
+    get ui(): UiCopyDictionary {
+      return uiText('ar');
+    },
   },
 };

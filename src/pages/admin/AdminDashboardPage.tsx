@@ -1,29 +1,28 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AdminRoute } from '../../components/admin/AdminRoute';
-import { useMarketplace } from '../../app/providers/MarketplaceContext';
+import {
+  useAuthSession,
+  useBookingsDomain,
+  useLocale,
+  useProvidersDomain,
+} from '../../app/providers/MarketplaceContext';
 import { ROUTE_PATHS } from '../../app/routePaths';
 
 export const AdminDashboardPage: React.FC = () => {
   const navigate = useNavigate();
+  const { lang, t, toggleLanguage } = useLocale();
+  const { isPureProvider, firebaseUser, authReady, signInWithGoogle, signOutUser } =
+    useAuthSession();
   const {
-    lang,
-    t,
-    toggleLanguage,
-    isPureProvider,
-    firebaseUser,
-    authReady,
-    signInWithGoogle,
-    signOutUser,
     allProviders,
     firestoreProviders,
-    bookings,
     systemSettings,
     updateLocalSettings,
     applyAdminProviderOverride,
     removeProviderReview,
-    applyAdminBookingPatch,
-  } = useMarketplace();
+  } = useProvidersDomain();
+  const { bookings, applyAdminBookingPatch } = useBookingsDomain();
 
   return (
     <AdminRoute

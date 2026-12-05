@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  computeProviderReadiness,
   computeUnifiedProviderOnboarding,
   countAdvancedDiscoveryFilters,
   countAdvancedProviderLeadFilters,
@@ -14,13 +13,17 @@ import {
   getHomepageTrustMetrics,
   getJobPostPhotos,
   resolveActiveWorkspaceMode,
+  resolveCinVerificationState,
   resolveProviderCoreTab,
   validateBookingStep,
   validatePostJobStep,
   type BookingWizardValidationInput,
   type PostJobWizardValidationInput,
 } from './uxHelpers';
-import type { UserProfileRecord, VettedProvider } from './marketplace';
+import type { VettedProvider } from './marketplace';
+import { loadUiCopy } from '../i18n/uiCopy';
+
+await Promise.all([loadUiCopy('fr'), loadUiCopy('ar')]);
 
 function makeWizardInput(
   overrides: Partial<BookingWizardValidationInput> = {}
@@ -87,60 +90,33 @@ test('validateBookingStep validates Step 1, Step 2, and Step 3 independently', (
   assert.equal(s3Good.valid, true);
 });
 
-test('computeProviderReadiness calculates accurate completion score and target tabs', () => {
-  const incompleteProfile: UserProfileRecord = {
-    uid: 'p-1',
-    role: 'provider',
-    fullName: 'Hassan',
-    phone: '+212661112233',
-    city: 'Casablanca',
-    neighborhood: 'Maarif',
-    languagePref: 'fr',
-    specialty: 'Plomberie',
-    hourlyRateMad: 0,
-    bio: '',
-    verifiedBadge: false,
-  };
-
-  const partial = computeProviderReadiness(incompleteProfile, null);
-  assert.equal(partial.completedCount, 1); // skills/trade present
-  assert.equal(partial.totalCount, 4);
-  assert.equal(partial.percent, 25);
-  assert.equal(partial.isComplete, false);
-  assert.equal(partial.items.find((i) => i.id === 'cin')?.targetTab, 'account');
-
-  const completeProvider: VettedProvider = {
-    id: 'p-1',
-    uid: 'p-1',
-    fullNameFr: 'Hassan Benali',
-    fullNameAr: 'حسن بنعلي',
-    category: 'Plomberie',
-    hourlyRateMAD: 180,
-    fixedVisitFeeMAD: 80,
-    experienceYears: 8,
-    verifiedBadge: true,
-    cinVerified: true,
-    cinNumberMasked: 'BK****12',
-    isAvailableNow: true,
-    ratingAvg: 4.9,
-    reviewCount: 12,
-    completedJobs: 40,
-    phone: '+212661112233',
-    bioFr: 'Plombier certifié avec 8 ans d’expérience à Casablanca.',
-    bioAr: 'سباك معتمد بخبرة 8 سنوات في الدار البيضاء.',
-    diplomaFr: 'OFPPT',
-    diplomaAr: 'OFPPT',
-    skills: ['Plomberie', 'Chauffe-eau'],
-    skillsAr: ['سباكة'],
-    portfolioImages: [],
-    reviews: [],
-    location: { city: 'Casablanca', quartier: 'Maarif', lat: 33.58, lng: -7.63 },
-  };
-
-  const full = computeProviderReadiness(incompleteProfile, completeProvider);
-  assert.equal(full.completedCount, 4);
-  assert.equal(full.percent, 100);
-  assert.equal(full.isComplete, true);
+test('resolveCinVerificationState returns a single canonical state across provider and KYC docs', () => {
+  assert.equal(resolveCinVerificationState(null, null), 'not_submitted');
+  assert.equal(
+    resolveCinVerificationState({ verifiedBadge: false, cinStatus: 'pending' }, null),
+    'not_submitted'
+  );
+  assert.equal(
+    resolveCinVerificationState(
+      { verifiedBadge: false, cinStatus: 'pending' },
+      { status: 'submitted' }
+    ),
+    'pending_review'
+  );
+  assert.equal(
+    resolveCinVerificationState(
+      { verifiedBadge: false, cinStatus: 'rejected', cinRejectionReason: 'Photo floue' },
+      { status: 'rejected', rejectionReason: 'Photo floue' }
+    ),
+    'rejected'
+  );
+  assert.equal(
+    resolveCinVerificationState(
+      { verifiedBadge: true, cinStatus: 'verified' },
+      { status: 'verified' }
+    ),
+    'verified'
+  );
 });
 
 test('getCompactBookingStepState maps every booking status cleanly', () => {
@@ -317,7 +293,7 @@ test('computeUnifiedProviderOnboarding provides a single source of truth from 0%
   assert.equal(empty.completedCount, 0);
   assert.equal(empty.totalCount, 4);
   assert.equal(empty.isComplete, false);
-  assert.equal(empty.verificationState, 'unverified');
+  assert.equal(empty.verificationState, 'not_submitted');
 
   const mockProvider = {
     id: 'p-1',
@@ -347,6 +323,7 @@ test('computeUnifiedProviderOnboarding provides a single source of truth from 0%
     location: { city: 'Casablanca', quartier: 'Maarif', lat: 33.58, lng: -7.63 },
   } as VettedProvider;
 
+  // Pending review does NOT mark verification step done
   const halfway = computeUnifiedProviderOnboarding({
     profile: null,
     ownProvider: mockProvider,
@@ -354,11 +331,26 @@ test('computeUnifiedProviderOnboarding provides a single source of truth from 0%
     hasAvailabilityConfigured: false,
     hasKycSubmission: true,
   });
-  assert.equal(halfway.completedCount, 3);
-  assert.equal(halfway.percent, 75);
+  assert.equal(halfway.completedCount, 2);
+  assert.equal(halfway.percent, 50);
   assert.equal(halfway.isComplete, false);
   assert.equal(halfway.isCinVerified, false);
   assert.equal(halfway.verificationState, 'pending_review');
+
+  // Rejected CIN never hits 100% completion or auto-hides the checklist
+  const rejected = computeUnifiedProviderOnboarding({
+    profile: null,
+    ownProvider: { ...mockProvider, cinStatus: 'rejected', cinRejectionReason: 'Photo floue' },
+    activeServiceCount: 2,
+    hasAvailabilityConfigured: true,
+    kycDoc: { status: 'rejected', rejectionReason: 'Photo floue' },
+  });
+  assert.equal(rejected.completedCount, 3);
+  assert.equal(rejected.percent, 75);
+  assert.equal(rejected.isComplete, false);
+  assert.equal(rejected.isCinVerified, false);
+  assert.equal(rejected.verificationState, 'rejected');
+  assert.equal(rejected.cinRejectionReason, 'Photo floue');
 
   const done = computeUnifiedProviderOnboarding({
     profile: null,

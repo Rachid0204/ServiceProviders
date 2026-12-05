@@ -169,12 +169,11 @@
           "type": "boolean",
           "description": "Verified CIN badge status"
         },
-        "phone": {
+        "phoneMasked": {
           "type": "string",
-          "description": "Provider Moroccan contact phone number in +212 format for WhatsApp and booking coordination",
-          "minLength": 12,
-          "maxLength": 16,
-          "pattern": "^\\+212[5-7][0-9]{8}$"
+          "description": "Masked Moroccan phone number shown publicly (raw phone isolated in providers/{uid}/private/profile)",
+          "minLength": 6,
+          "maxLength": 32
         },
         "whatsappAlertsOptIn": {
           "type": "boolean",
@@ -1171,6 +1170,20 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["section", "updatedByUid", "updatedAt"]
+    },
+    "ProviderPrivateProfile": {
+      "title": "ProviderPrivateProfile",
+      "description": "Strictly private provider PII and financial fields stored in providers/{uid}/private/profile, readable only by owner or verified admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "phone": { "type": "string", "minLength": 12, "maxLength": 16, "pattern": "^\\+212[5-7][0-9]{8}$" },
+        "withdrawableBalanceMad": { "type": "number" },
+        "cinRejectionReason": { "type": "string", "maxLength": 140 },
+        "cinRejectionNote": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "updatedAt"]
     }
   },
   "firestore": {
@@ -1184,7 +1197,13 @@
       "schema": {
         "$ref": "#/entities/ProviderProfile"
       },
-      "description": "Stores publicly readable marketplace provider profiles linked to users/{uid}."
+      "description": "Stores publicly readable marketplace provider profiles (zero raw phone/balance PII) linked to users/{uid}."
+    },
+    "/providers/{uid}/private/profile": {
+      "schema": {
+        "$ref": "#/entities/ProviderPrivateProfile"
+      },
+      "description": "Stores private provider phone, withdrawableBalanceMad, and CIN rejection details readable only by owner or verified admins."
     },
     "/reviews/{reviewId}": {
       "schema": {

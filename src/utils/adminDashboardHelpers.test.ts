@@ -10,9 +10,11 @@ import {
   computeAdminOverviewKpis,
   computeAdminSlaAlerts,
   formatWalletLedgerCsv,
+  getAllowedAdminModules,
   normalizeAdminRole,
   runAdminGlobalQuickSearch,
 } from './adminDashboardHelpers.ts';
+import { ADMIN_COPY } from '../i18n/adminCopy.ts';
 import type {
   LeadRecord,
   ProviderWallet,
@@ -124,6 +126,15 @@ test('RBAC role matrix strictly scopes module and action permissions', () => {
   assert.equal(canAccessAdminModule('finance', 'settings'), false);
   assert.equal(canPerformAdminAction('finance', 'adjust_wallets'), true);
   assert.equal(canPerformAdminAction('finance', 'manage_verifications'), false);
+
+  // Fail-closed: null / undefined role has ZERO module or action access
+  assert.equal(canAccessAdminModule(null, 'overview'), false);
+  assert.equal(canAccessAdminModule(null, 'settings'), false);
+  assert.equal(canAccessAdminModule(undefined, 'finance'), false);
+  assert.equal(canPerformAdminAction(null, 'manage_settings'), false);
+  assert.equal(canPerformAdminAction(undefined, 'manage_users'), false);
+  assert.deepEqual(getAllowedAdminModules(null), []);
+  assert.deepEqual(getAllowedAdminModules(undefined), []);
 });
 
 test('computeAdminOverviewKpis aggregates MAD revenue, credit burn, refund %, unlock %, and range filters', () => {
@@ -535,4 +546,38 @@ test('resolvePostAuthTargetPath redirects authorized admins to /admin even with 
     }),
     '/provider/dashboard'
   );
+});
+
+test('runAdminGlobalQuickSearch fails closed when role is null', () => {
+  const hits = runAdminGlobalQuickSearch({
+    query: 'MK-7788',
+    providers: [makeProvider({ uid: 'p-1', phone: '+212661998877' })],
+    users: [],
+    walletsByUid: new Map(),
+    leads: [makeLead({ id: 'lead-1', jobRef: 'MLK-101' })],
+    topups: [],
+    role: null,
+  });
+  assert.deepEqual(hits, []);
+});
+
+test('ADMIN_COPY has 100% FR/AR namespace & key parity with non-empty strings', () => {
+  const frNamespaces = Object.keys(ADMIN_COPY.fr).sort();
+  const arNamespaces = Object.keys(ADMIN_COPY.ar).sort();
+  assert.deepEqual(frNamespaces, arNamespaces);
+  assert.equal(frNamespaces.length, 9);
+
+  for (const ns of frNamespaces as Array<keyof typeof ADMIN_COPY.fr>) {
+    const frKeys = Object.keys(ADMIN_COPY.fr[ns]).sort();
+    const arKeys = Object.keys(ADMIN_COPY.ar[ns]).sort();
+    assert.deepEqual(frKeys, arKeys, `Namespace ${String(ns)} key mismatch`);
+    for (const k of frKeys) {
+      const frVal = (ADMIN_COPY.fr[ns] as Record<string, string>)[k];
+      const arVal = (ADMIN_COPY.ar[ns] as Record<string, string>)[k];
+      assert.equal(typeof frVal, 'string');
+      assert.equal(typeof arVal, 'string');
+      assert.ok(frVal.trim().length > 0, `Empty FR value for ${String(ns)}.${k}`);
+      assert.ok(arVal.trim().length > 0, `Empty AR value for ${String(ns)}.${k}`);
+    }
+  }
 });

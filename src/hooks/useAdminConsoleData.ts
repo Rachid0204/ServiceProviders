@@ -104,7 +104,7 @@ export function useAdminConsoleData(params: {
 }) {
   const { enabled, isLiveAdmin, firebaseUser } = params;
 
-  const [adminRole, setAdminRole] = useState<AdminRole>('super_admin');
+  const [adminRole, setAdminRole] = useState<AdminRole | null>(null);
   const [roleResolved, setRoleResolved] = useState<boolean>(false);
   const [wallets, setWallets] = useState<ProviderWallet[]>([]);
   const [walletLedger, setWalletLedger] = useState<WalletLedgerEntry[]>([]);
@@ -142,13 +142,15 @@ export function useAdminConsoleData(params: {
     };
   }, []);
 
-  // Resolve verified RBAC AdminRole (super_admin | ops | finance) from token claim / server / admins doc
+  // Resolve verified RBAC AdminRole (super_admin | ops | finance) fail-closed from token claim / server / admins doc
   useEffect(() => {
     if (!enabled || !isLiveAdmin || !firebaseUser) {
+      setAdminRole(null);
       setRoleResolved(false);
       return;
     }
     let cancelled = false;
+    setRoleResolved(false);
     (async () => {
       try {
         const tokenRes = await firebaseUser.getIdTokenResult();
@@ -164,10 +166,13 @@ export function useAdminConsoleData(params: {
       }
       try {
         const me = await fetchAdminSessionMe(firebaseUser);
-        if (!cancelled && me.role) {
-          setAdminRole(me.role);
-          setRoleResolved(true);
-          return;
+        if (!cancelled) {
+          const serverRole = normalizeAdminRole(me.role);
+          if (serverRole) {
+            setAdminRole(serverRole);
+            setRoleResolved(true);
+            return;
+          }
         }
       } catch {
         // continue to Firestore fallback
@@ -176,17 +181,18 @@ export function useAdminConsoleData(params: {
         const snap = await getDoc(doc(db, 'admins', firebaseUser.uid));
         if (!cancelled && snap.exists()) {
           const data = snap.data();
-          const role =
-            normalizeAdminRole(data.adminRole) || normalizeAdminRole(data.role) || 'super_admin';
-          setAdminRole(role);
-          setRoleResolved(true);
-          return;
+          const role = normalizeAdminRole(data.adminRole) || normalizeAdminRole(data.role);
+          if (role) {
+            setAdminRole(role);
+            setRoleResolved(true);
+            return;
+          }
         }
       } catch {
-        // fallback to super_admin for bootstrapped admin
+        // fail closed
       }
       if (!cancelled) {
-        setAdminRole('super_admin');
+        setAdminRole(null);
         setRoleResolved(true);
       }
     })();
@@ -207,7 +213,7 @@ export function useAdminConsoleData(params: {
     }
 
     const unsubWallets = onSnapshot(
-      query(collection(db, 'provider_wallets'), limit(300)),
+      query(collection(db, 'provider_wallets'), orderBy('updatedAt', 'desc'), limit(300)),
       (snap) => {
         setWallets(
           snap.docs.map((d) => {
@@ -253,7 +259,7 @@ export function useAdminConsoleData(params: {
     );
 
     const unsubLeads = onSnapshot(
-      query(collection(db, 'leads'), limit(250)),
+      query(collection(db, 'leads'), orderBy('createdAt', 'desc'), limit(250)),
       (snap) => {
         const list: LeadRecord[] = snap.docs.map((d) => {
           const data = d.data();
@@ -309,7 +315,7 @@ export function useAdminConsoleData(params: {
     );
 
     const unsubProvidersMeta = onSnapshot(
-      query(collection(db, 'providers'), limit(300)),
+      query(collection(db, 'providers'), orderBy('createdAt', 'desc'), limit(300)),
       (snap) => {
         const nextMap = new Map<
           string,
@@ -698,7 +704,7 @@ export function useAdminConsoleData(params: {
         await setDoc(doc(db, 'admin_audit_logs', logId), {
           adminUid: firebaseUser.uid,
           adminEmail: firebaseUser.email || 'admin@moul-lkhedma.ma',
-          adminRole,
+          ...(adminRole ? { adminRole } : {}),
           actionType: 'support_ticket_updated',
           targetCollection: 'disputes',
           targetId: ticket.id,

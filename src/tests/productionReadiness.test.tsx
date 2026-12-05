@@ -366,17 +366,18 @@ describe('Phase 7 Production Readiness: Arabic RTL, Landmarks & Critical Journey
       expect(screen.getByTestId('admin-ready')).toHaveTextContent('ready');
     });
 
-    // 1. Empty supportWhatsAppPhone is accepted and persisted as ''
+    // 1. Empty supportWhatsAppPhone is accepted and persisted to system_config/topup_instructions
     await act(async () => {
       await latestApi!.saveSystemSettings({ supportWhatsAppPhone: '', platformFeePct: 5 });
     });
     expect(setDocMock).toHaveBeenCalledWith(
-      { path: 'systemSettings/global' },
+      { path: 'system_config/topup_instructions' },
       expect.objectContaining({
         platformFeePct: 5,
         minWithdrawalMad: DEFAULT_SYSTEM_SETTINGS.minWithdrawalMad,
         supportWhatsAppPhone: '',
-      })
+      }),
+      { merge: true }
     );
     expect(onUpdateLocalSettings).toHaveBeenLastCalledWith(
       expect.objectContaining({ supportWhatsAppPhone: '', platformFeePct: 5 })
@@ -388,10 +389,11 @@ describe('Phase 7 Production Readiness: Arabic RTL, Landmarks & Critical Journey
       await latestApi!.saveSystemSettings({ supportWhatsAppPhone: '06 61 23 45 67' });
     });
     expect(setDocMock).toHaveBeenCalledWith(
-      { path: 'systemSettings/global' },
+      { path: 'system_config/topup_instructions' },
       expect.objectContaining({
         supportWhatsAppPhone: '+212661234567',
-      })
+      }),
+      { merge: true }
     );
 
     // 3. Invalid non-empty number is rejected without writing to Firestore
@@ -638,11 +640,14 @@ describe('Phase 7 Production Readiness: Arabic RTL, Landmarks & Critical Journey
     ).toBe(true);
   });
 
-  it('AUD-016: ProviderCard masks phone numbers until explicit click-to-reveal and AdminSettingsSection displays App Check status', async () => {
+  it('AUD-016: ProviderCard masks phone numbers until explicit click-to-reveal and PlatformSettingsModule enforces super_admin gate', async () => {
     const user = userEvent.setup();
     const { ProviderCard } = await import('../components/ProviderCard');
-    const { AdminSettingsSection } = await import(
-      '../components/admin/AdminUsersReviewsSection'
+    const { PlatformSettingsModule } = await import(
+      '../components/admin/PlatformSettingsModule'
+    );
+    const { getDefaultSystemConfigBundle } = await import(
+      '../utils/adminDashboardHelpers'
     );
 
     const providerWithPhone = {
@@ -691,15 +696,17 @@ describe('Phase 7 Production Readiness: Arabic RTL, Landmarks & Critical Journey
     expect(screen.queryByRole('link', { name: /WhatsApp/i })).not.toBeInTheDocument();
     unmountEmpty();
 
-    // Admin settings displays read-only Firebase App Check readiness status
+    // PlatformSettingsModule fails closed for non-super_admin / null role
     render(
-      <AdminSettingsSection
+      <PlatformSettingsModule
         lang="fr"
-        settings={DEFAULT_SYSTEM_SETTINGS}
-        onSaveSettings={vi.fn().mockResolvedValue(undefined)}
+        adminRole={null}
+        config={getDefaultSystemConfigBundle()}
+        isBusy={false}
+        onSaveSection={vi.fn().mockResolvedValue(undefined)}
       />
     );
-    expect(screen.getByTestId('admin-app-check-status')).toHaveTextContent(/Firebase App Check/i);
+    expect(screen.getByTestId('settings-super-admin-only')).toBeInTheDocument();
   });
 
   it('AUD-017: recursively verifies 100% FR/AR key parity and non-empty values across all structured TRANSLATIONS.ui namespaces', () => {

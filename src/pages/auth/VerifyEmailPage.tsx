@@ -1,21 +1,25 @@
 import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { VerifyEmailView } from '../../components/VerifyEmailView';
-import { useMarketplace } from '../../app/providers/MarketplaceContext';
+import {
+  useAuthSession,
+  useLocale,
+  useWorkspaceNav,
+} from '../../app/providers/MarketplaceContext';
 import { ROUTE_PATHS } from '../../app/routePaths';
 import { getDefaultDashboardForRole } from '../../utils/authHelpers';
 
 export const VerifyEmailPage: React.FC = () => {
+  const { lang } = useLocale();
   const {
-    lang,
     firebaseUser,
     isVerified,
     userProfile,
     signupRoleIntent,
     refreshVerificationStatus,
-    handleEmailVerifiedRedirect,
     signOutUser,
-  } = useMarketplace();
+  } = useAuthSession();
+  const { handleEmailVerifiedRedirect } = useWorkspaceNav();
 
   if (!firebaseUser) {
     return <Navigate to={ROUTE_PATHS.LOGIN} replace />;

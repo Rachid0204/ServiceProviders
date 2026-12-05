@@ -517,9 +517,21 @@ export async function createTopupRequestTransaction(
  * Validates pending status & idempotency ledger key, credits provider_wallets/{uid},
  * increments totalPurchasedMAD, and appends an immutable wallet_ledger entry.
  */
+export interface AtomicAuditWrite {
+  docPath: string;
+  data: Record<string, unknown>;
+}
+
 export async function approveTopupTransaction(
   store: WalletStoreAdapter,
-  params: { reqId: string; adminUid: string }
+  params: {
+    reqId: string;
+    adminUid: string;
+    auditHook?: (ctx: {
+      req: Record<string, unknown>;
+      result: TopupDecisionResult;
+    }) => AtomicAuditWrite | null;
+  }
 ): Promise<TopupDecisionResult> {
   const reqId = assertValidId(params.reqId, 'reqId');
   const adminUid = assertValidId(params.adminUid, 'adminUid');
@@ -593,13 +605,20 @@ export async function approveTopupTransaction(
       ['createdAt']
     );
 
-    return {
+    const decisionResult: TopupDecisionResult = {
       reqId,
       status: 'approved',
       uid,
       creditsGranted: creditsToGrant,
       newBalance: nextBalance,
     };
+
+    const auditWrite = params.auditHook?.({ req, result: decisionResult });
+    if (auditWrite) {
+      tx.create(auditWrite.docPath, auditWrite.data, ['createdAt']);
+    }
+
+    return decisionResult;
   });
 }
 
@@ -608,7 +627,15 @@ export async function approveTopupTransaction(
  */
 export async function rejectTopupTransaction(
   store: WalletStoreAdapter,
-  params: { reqId: string; adminUid: string; reason?: string }
+  params: {
+    reqId: string;
+    adminUid: string;
+    reason?: string;
+    auditHook?: (ctx: {
+      req: Record<string, unknown>;
+      result: TopupDecisionResult;
+    }) => AtomicAuditWrite | null;
+  }
 ): Promise<TopupDecisionResult> {
   const reqId = assertValidId(params.reqId, 'reqId');
   const adminUid = assertValidId(params.adminUid, 'adminUid');
@@ -639,12 +666,19 @@ export async function rejectTopupTransaction(
 
     tx.update(`topup_requests/${reqId}`, updatedReq, ['reviewedAt']);
 
-    return {
+    const decisionResult: TopupDecisionResult = {
       reqId,
       status: 'rejected',
       uid: String(req.uid || ''),
       creditsGranted: 0,
     };
+
+    const auditWrite = params.auditHook?.({ req, result: decisionResult });
+    if (auditWrite) {
+      tx.create(auditWrite.docPath, auditWrite.data, ['createdAt']);
+    }
+
+    return decisionResult;
   });
 }
 
@@ -787,6 +821,10 @@ export async function refundLeadTransaction(
     adminUid: string;
     reason?: string;
     targetProviderUids?: string[];
+    auditHook?: (ctx: {
+      lead: Record<string, unknown>;
+      result: LeadRefundResult;
+    }) => AtomicAuditWrite | null;
   }
 ): Promise<LeadRefundResult> {
   const leadId = assertValidId(params.leadId, 'leadId');
@@ -873,11 +911,18 @@ export async function refundLeadTransaction(
 
     tx.update(`leads/${leadId}`, updatedLead, ['updatedAt']);
 
-    return {
+    const refundResult: LeadRefundResult = {
       leadId,
       refundedProviderUids,
       totalCreditsRefunded: refundedProviderUids.length * creditCost,
       leadStatus: 'refunded',
     };
+
+    const auditWrite = params.auditHook?.({ lead, result: refundResult });
+    if (auditWrite) {
+      tx.create(auditWrite.docPath, auditWrite.data, ['createdAt']);
+    }
+
+    return refundResult;
   });
 }

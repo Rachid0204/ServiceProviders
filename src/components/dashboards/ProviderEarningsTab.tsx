@@ -208,18 +208,18 @@ export const ProviderEarningsTab: React.FC<ProviderEarningsTabProps> = ({
     const withdrawalId = buildWithdrawalRequestId(firebaseUser.uid);
     const withdrawalRef = doc(db, 'withdrawals', withdrawalId);
     const lockRef = doc(db, 'withdrawalLocks', firebaseUser.uid);
-    const providerRef = doc(db, 'providers', firebaseUser.uid);
+    const providerPrivateRef = doc(db, 'providers', firebaseUser.uid, 'private', 'profile');
 
     setIsSubmittingWithdrawal(true);
     try {
       await runTransaction(db, async (tx) => {
-        const [providerSnap, lockSnap] = await Promise.all([
-          tx.get(providerRef),
+        const [providerPrivateSnap, lockSnap] = await Promise.all([
+          tx.get(providerPrivateRef),
           tx.get(lockRef),
         ]);
 
-        const serverWithdrawableMad = providerSnap.exists()
-          ? Number(providerSnap.data().withdrawableBalanceMad ?? 0)
+        const serverWithdrawableMad = providerPrivateSnap.exists()
+          ? Number(providerPrivateSnap.data().withdrawableBalanceMad ?? 0)
           : 0;
         if (roundedAmount > serverWithdrawableMad || serverWithdrawableMad < minAllowed) {
           throw new Error(

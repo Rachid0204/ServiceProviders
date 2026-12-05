@@ -64,7 +64,16 @@ test('index.html has non-empty pre-rendered SEO shell, WhatsApp/OG link previews
   assert.ok(indexHtml.includes('name="twitter:image"'));
   assert.ok(indexHtml.includes('rel="canonical"'));
   assert.ok(indexHtml.includes('type="application/ld+json"'));
-  assert.ok(indexHtml.includes('rel="preload"'));
+  assert.equal(
+    indexHtml.includes('rel="preload"'),
+    false,
+    'index.html must not unconditionally preload the hero JPEG on non-home routes'
+  );
+  assert.equal(
+    indexHtml.toLowerCase().includes('séquestre cmi'),
+    false,
+    'index.html must not contain outdated séquestre CMI claims'
+  );
 
   // Non-empty pre-rendered shell inside <div id="root">
   const rootMatch = indexHtml.match(/<div id="root">([\s\S]*?)<\/div>\s*<script/);

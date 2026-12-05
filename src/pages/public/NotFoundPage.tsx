@@ -1,11 +1,12 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Compass, Home, SearchX } from 'lucide-react';
-import { useMarketplace } from '../../app/providers/MarketplaceContext';
+import { useAuthSession, useLocale } from '../../app/providers/MarketplaceContext';
 import { ROUTE_PATHS } from '../../app/routePaths';
 
 export const NotFoundPage: React.FC = () => {
-  const { t, isPureProvider } = useMarketplace();
+  const { t } = useLocale();
+  const { isPureProvider } = useAuthSession();
 
   return (
     <section className="max-w-2xl mx-auto px-4 py-16 sm:py-24 text-center space-y-6">

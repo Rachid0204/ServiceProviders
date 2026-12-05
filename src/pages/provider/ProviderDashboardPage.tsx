@@ -4,7 +4,14 @@ import {
   ProviderDashboard,
   type ProviderTab,
 } from '../../components/dashboards/ProviderDashboard';
-import { useMarketplace } from '../../app/providers/MarketplaceContext';
+import {
+  useAuthSession,
+  useBookingsDomain,
+  useJobsDomain,
+  useLocale,
+  useModalsState,
+  useProvidersDomain,
+} from '../../app/providers/MarketplaceContext';
 import {
   buildMessageThreadPath,
   getPathForProviderTab,
@@ -15,17 +22,12 @@ export const ProviderDashboardPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { lang, t } = useLocale();
+  const { firebaseUser, userProfile, signupRoleIntent, saveFullProviderCard } = useAuthSession();
+  const { ownProvider, systemSettings, toggleProviderAvailability } = useProvidersDomain();
+  const { bookings, bookingActionError, clearBookingActionError, updateBookingStatus } =
+    useBookingsDomain();
   const {
-    lang,
-    t,
-    firebaseUser,
-    userProfile,
-    signupRoleIntent,
-    ownProvider,
-    systemSettings,
-    bookingActionError,
-    clearBookingActionError,
-    bookings,
     openJobPosts,
     myProposalsByJobId,
     jobActionError,
@@ -36,13 +38,8 @@ export const ProviderDashboardPage: React.FC = () => {
     markLeadAlertStatus,
     toggleProviderWhatsappAlerts,
     sendTestWhatsAppAlert,
-    toggleProviderAvailability,
-    saveFullProviderCard,
-    setAuthModalIntent,
-    setDetailBooking,
-    setCancellingBooking,
-    updateBookingStatus,
-  } = useMarketplace();
+  } = useJobsDomain();
+  const { setAuthModalIntent, setDetailBooking, setCancellingBooking } = useModalsState();
 
   const activeTab = getProviderTabFromPathname(location.pathname);
   const highlightedJobId = searchParams.get('jobId');

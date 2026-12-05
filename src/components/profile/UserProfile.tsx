@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Clock,
+  IdCard,
   ShieldCheck,
   LogIn,
   User as UserIcon,
@@ -13,6 +16,7 @@ import type {
   BookingRecord,
   LanguageCode,
   MoroccanCity,
+  ProviderKycDocumentRecord,
   ServiceCategory,
   UserProfileRecord,
   UserRole,
@@ -29,6 +33,8 @@ import {
   type UserProfileTabId,
 } from '../../utils/profileLogic';
 import { uiText } from '../../i18n/uiCopy';
+import { useProviderVerification } from '../../hooks/useProviderVerification';
+import { resolveCinVerificationState } from '../../utils/uxHelpers';
 
 export interface UserProfileProps {
   lang: LanguageCode;
@@ -39,11 +45,12 @@ export interface UserProfileProps {
   allProviders: VettedProvider[];
   bookings: BookingRecord[];
   isPureProvider: boolean;
+  kycDoc?: ProviderKycDocumentRecord | null;
   initialTab?: string | null;
   onTabChange?: (tab: UserProfileTabId) => void;
   onGoogleSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
-  onDeleteAccount: () => Promise<void>;
+  onDeleteAccount: (password?: string) => Promise<void>;
   onSaveProfile: (profileData: {
     role: UserRole;
     fullName: string;
@@ -80,6 +87,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
   allProviders,
   bookings,
   isPureProvider,
+  kycDoc: providedKycDoc,
   initialTab,
   onTabChange,
   onGoogleSignIn,
@@ -108,6 +116,12 @@ export const UserProfile: React.FC<UserProfileProps> = ({
   const effectiveRole: UserRole = currentProfile?.role || (isPureProvider ? 'provider' : 'client');
   const isMaalem = effectiveRole === 'provider' || effectiveRole === 'both' || Boolean(ownProvider);
   const isClient = effectiveRole === 'client' || effectiveRole === 'both';
+
+  const { kycDoc: fetchedKycDoc } = useProviderVerification(
+    providedKycDoc === undefined && isMaalem ? firebaseUser?.uid : undefined,
+    lang
+  );
+  const effectiveKycDoc = providedKycDoc !== undefined ? providedKycDoc : fetchedKycDoc;
 
   const availableTabs = useMemo(
     () => getAvailableProfileTabs(effectiveRole),
@@ -183,7 +197,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
       ? copy.roleMaalem
       : copy.roleClient;
 
-  const isCinVerified = Boolean(ownProvider?.verifiedBadge || currentProfile?.verifiedBadge);
+  const cinState = resolveCinVerificationState(ownProvider, effectiveKycDoc, currentProfile);
   const cityLabel = currentProfile?.city ? t.cities[currentProfile.city] : '';
 
   const tabMeta: Record<
@@ -265,14 +279,36 @@ export const UserProfile: React.FC<UserProfileProps> = ({
                     ·
                   </span>
                   <span
+                    data-testid="profile-cin-status"
+                    data-cin-state={cinState}
                     className={
-                      isCinVerified
+                      cinState === 'verified'
                         ? 'inline-flex items-center gap-1 font-semibold text-emerald-700'
-                        : 'inline-flex items-center gap-1 text-amber-700 font-medium'
+                        : cinState === 'rejected'
+                        ? 'inline-flex items-center gap-1 font-semibold text-rose-700'
+                        : cinState === 'pending_review'
+                        ? 'inline-flex items-center gap-1 text-amber-700 font-medium'
+                        : 'inline-flex items-center gap-1 text-slate-600 font-medium'
                     }
                   >
-                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                    <span>{isCinVerified ? copy.cinStatutVerifie : copy.cinStatutEnCours}</span>
+                    {cinState === 'verified' ? (
+                      <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    ) : cinState === 'rejected' ? (
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    ) : cinState === 'pending_review' ? (
+                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <IdCard className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>
+                      {cinState === 'verified'
+                        ? copy.cinStatutVerifie
+                        : cinState === 'rejected'
+                        ? copy.cinStatutRefuse
+                        : cinState === 'pending_review'
+                        ? copy.cinStatutEnCours
+                        : copy.cinStatutNonSoumis}
+                    </span>
                   </span>
                 </>
               )}

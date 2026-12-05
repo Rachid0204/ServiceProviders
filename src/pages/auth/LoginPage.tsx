@@ -9,7 +9,11 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { SharedAuthFields } from '../../components/SharedAuthFields';
-import { useMarketplace } from '../../app/providers/MarketplaceContext';
+import {
+  useAuthSession,
+  useLocale,
+  useWorkspaceNav,
+} from '../../app/providers/MarketplaceContext';
 import { ROUTE_PATHS, sanitizeRedirectPath } from '../../app/routePaths';
 import {
   mapFirebaseAuthError,
@@ -29,7 +33,9 @@ function getRedirectBannerCopy(redirectTarget: string, isAr: boolean): string | 
 }
 
 export const LoginPage: React.FC = () => {
-  const { lang, t, isAr, signInWithGoogle, handleAuthSuccess } = useMarketplace();
+  const { lang, t, isAr } = useLocale();
+  const { signInWithGoogle } = useAuthSession();
+  const { handleAuthSuccess } = useWorkspaceNav();
   const [searchParams] = useSearchParams();
   const redirectTarget = sanitizeRedirectPath(searchParams.get('redirect'), '');
   const redirectNotice = getRedirectBannerCopy(redirectTarget, isAr);
