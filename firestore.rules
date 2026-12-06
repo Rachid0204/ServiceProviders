@@ -352,6 +352,19 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidProviderCompletionUpdate(data) {
+      return data.completedJobs is int && data.completedJobs >= 0 && data.completedJobs <= 100000 &&
+        isValidId(data.lastCompletedBookingId) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProviderReviewStatsUpdate(data) {
+      return data.ratingAvg is number && data.ratingAvg >= 1 && data.ratingAvg <= 5 &&
+        data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 100000 &&
+        isValidId(data.lastReviewBookingId) &&
+        data.updatedAt is timestamp;
+    }
+
     // 5. Validation Blueprint: Review (/reviews/{reviewId})
     function isValidReview(data) {
       return data.keys().hasAll([
@@ -539,20 +552,13 @@ service cloud.firestore {
       return data.preferredDate is string && data.preferredDate.size() >= 8 && data.preferredDate.size() <= 32 &&
         data.preferredTimeSlot in ['09:00 - 12:00', '14:00 - 17:00', '18:00 - 20:00'] &&
         data.estimatedMad is int && data.estimatedMad >= 50 && data.estimatedMad <= 200000 &&
-        (
-          data.paymentStatus == 'unpaid_cod' ||
-          data.paymentStatus == 'pending_cash' ||
-          data.paymentStatus == 'escrow_held' ||
-          data.paymentStatus == 'paid' ||
-          data.paymentStatus == 'refunded' ||
-          data.paymentStatus == 'disputed_split'
-        ) &&
+        data.paymentStatus in ['unpaid_cod', 'pending_cash', 'escrow_held', 'paid', 'refunded', 'disputed_split'] &&
         (!('revisedQuote' in data) || isValidRevisedQuote(data.revisedQuote)) &&
         (!('providerPayoutMad' in data) || (data.providerPayoutMad is int && data.providerPayoutMad >= 0 && data.providerPayoutMad <= 200000)) &&
         (!('platformFeeMad' in data) || (data.platformFeeMad is int && data.platformFeeMad >= 0 && data.platformFeeMad <= 200000)) &&
         (!('refundedClientMad' in data) || (data.refundedClientMad is int && data.refundedClientMad >= 0 && data.refundedClientMad <= 200000)) &&
         (!('cancellationReason' in data) || (data.cancellationReason is string && data.cancellationReason.size() <= 400)) &&
-        (!('cancelledBy' in data) || (data.cancelledBy == 'client' || data.cancelledBy == 'provider' || data.cancelledBy == 'admin')) &&
+        (!('cancelledBy' in data) || data.cancelledBy in ['client', 'provider', 'admin']) &&
         (!('rescheduleNote' in data) || (data.rescheduleNote is string && data.rescheduleNote.size() <= 300)) &&
         data.status in ['pending', 'accepted', 'in_progress', 'completed', 'reviewed', 'cancelled'] &&
         (!('reviewRating' in data) || (data.reviewRating is int && data.reviewRating >= 1 && data.reviewRating <= 5)) &&
@@ -822,7 +828,6 @@ service cloud.firestore {
 
       allow update: if isActiveVerifiedUser() &&
         isValidId(uid) &&
-        isValidProviderProfile(incoming()) &&
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
@@ -856,22 +861,21 @@ service cloud.firestore {
               'responseMinutes',
               'location',
               'updatedAt'
-            ])
+            ]) &&
+            isValidProviderProfile(incoming())
           ) ||
           // Action 1B: Provider atomically increments completedJobs inside the same batch as completing a booking
           (
             request.auth.uid == uid &&
-            incoming().verifiedBadge == existing().verifiedBadge &&
-            incoming().ratingAvg == existing().ratingAvg &&
-            incoming().reviewCount == existing().reviewCount &&
             ('lastCompletedBookingId' in incoming()) &&
-            incoming().lastCompletedBookingId != existing().get('lastCompletedBookingId', '') &&
             incoming().completedJobs == existing().get('completedJobs', 0) + 1 &&
+            incoming().lastCompletedBookingId != existing().get('lastCompletedBookingId', '') &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'completedJobs',
               'lastCompletedBookingId',
               'updatedAt'
             ]) &&
+            isValidProviderCompletionUpdate(incoming()) &&
             get(/databases/$(database)/documents/bookings/$(incoming().lastCompletedBookingId)).data.providerId == uid &&
             get(/databases/$(database)/documents/bookings/$(incoming().lastCompletedBookingId)).data.status == 'in_progress' &&
             getAfter(/databases/$(database)/documents/bookings/$(incoming().lastCompletedBookingId)).data.status == 'completed'
@@ -879,17 +883,15 @@ service cloud.firestore {
           // Action 2: Client atomic rating aggregation inside the same batch as creating /reviews/{bookingId}
           (
             request.auth.uid != uid &&
-            incoming().verifiedBadge == existing().verifiedBadge &&
-            incoming().reviewCount == existing().reviewCount + 1 &&
-            incoming().ratingAvg >= 1 &&
-            incoming().ratingAvg <= 5 &&
             ('lastReviewBookingId' in incoming()) &&
+            incoming().reviewCount == existing().reviewCount + 1 &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'ratingAvg',
               'reviewCount',
               'lastReviewBookingId',
               'updatedAt'
             ]) &&
+            isValidProviderReviewStatsUpdate(incoming()) &&
             !exists(/databases/$(database)/documents/reviews/$(incoming().lastReviewBookingId)) &&
             existsAfter(/databases/$(database)/documents/reviews/$(incoming().lastReviewBookingId)) &&
             getAfter(/databases/$(database)/documents/reviews/$(incoming().lastReviewBookingId)).data.clientId == request.auth.uid &&
@@ -903,7 +905,7 @@ service cloud.firestore {
               (existing().ratingAvg * existing().reviewCount + getAfter(/databases/$(database)/documents/reviews/$(incoming().lastReviewBookingId)).data.rating)
             ) <= 0.1 * incoming().reviewCount
           ) ||
-          isAdmin()
+          (isAdmin() && isValidProviderProfile(incoming()))
         );
 
       allow delete: if isVerifiedUser() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
@@ -1014,14 +1016,14 @@ service cloud.firestore {
         incoming().paymentMethod == existing().paymentMethod &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          isAdmin() || (
+          (
             existing().status != 'cancelled' &&
             existing().status != 'reviewed' && (
               // Action 1 & 5b: Client or Provider cancels a pending or accepted cash_on_completion booking
               (
-                incoming().estimatedMad == existing().estimatedMad &&
                 incoming().status == 'cancelled' &&
                 (existing().status == 'pending' || existing().status == 'accepted') &&
+                incoming().estimatedMad == existing().estimatedMad &&
                 (
                   (request.auth.uid == existing().clientId && incoming().cancelledBy == 'client') ||
                   (request.auth.uid == existing().providerId && incoming().cancelledBy == 'provider')
@@ -1044,10 +1046,10 @@ service cloud.firestore {
               ) ||
               // Action 3: Client or Provider reschedules a pending or accepted booking
               (
+                incoming().status == existing().status &&
+                (existing().status == 'pending' || existing().status == 'accepted') &&
                 incoming().estimatedMad == existing().estimatedMad &&
                 (request.auth.uid == existing().clientId || request.auth.uid == existing().providerId) &&
-                (existing().status == 'pending' || existing().status == 'accepted') &&
-                incoming().status == existing().status &&
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'preferredDate',
                   'preferredTimeSlot',
@@ -1057,10 +1059,10 @@ service cloud.firestore {
               ) ||
               // Action 4: Client submits 1-5 star review on completed booking (atomically creating /reviews/{bookingId}; no payment tampering)
               (
-                incoming().estimatedMad == existing().estimatedMad &&
-                request.auth.uid == existing().clientId &&
-                existing().status == 'completed' &&
                 incoming().status == 'reviewed' &&
+                existing().status == 'completed' &&
+                request.auth.uid == existing().clientId &&
+                incoming().estimatedMad == existing().estimatedMad &&
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'status',
                   'reviewRating',
@@ -1071,12 +1073,12 @@ service cloud.firestore {
               ) ||
               // Action 5a & 6: Provider accepts a pending booking or starts an accepted booking (status only)
               (
-                incoming().estimatedMad == existing().estimatedMad &&
-                request.auth.uid == existing().providerId &&
                 (
                   (existing().status == 'pending' && incoming().status == 'accepted') ||
                   (existing().status == 'accepted' && incoming().status == 'in_progress')
                 ) &&
+                request.auth.uid == existing().providerId &&
+                incoming().estimatedMad == existing().estimatedMad &&
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'status',
                   'updatedAt'
@@ -1084,10 +1086,10 @@ service cloud.firestore {
               ) ||
               // Action 7: Provider or Client marks an in_progress booking completed (COD settles to paid; legacy CMI preserves paymentStatus)
               (
+                incoming().status == 'completed' &&
+                existing().status == 'in_progress' &&
                 incoming().estimatedMad == existing().estimatedMad &&
                 (request.auth.uid == existing().providerId || request.auth.uid == existing().clientId) &&
-                existing().status == 'in_progress' &&
-                incoming().status == 'completed' &&
                 (
                   (existing().paymentMethod == 'cash_on_completion' && incoming().paymentStatus == 'paid') ||
                   (existing().paymentMethod == 'cmi_escrow' && incoming().paymentStatus == existing().paymentStatus)
@@ -1100,10 +1102,10 @@ service cloud.firestore {
               ) ||
               // Action 8: Provider submits a post-visit on-site revised quote on an accepted booking
               (
-                incoming().estimatedMad == existing().estimatedMad &&
-                request.auth.uid == existing().providerId &&
                 existing().status == 'accepted' &&
                 incoming().status == 'accepted' &&
+                request.auth.uid == existing().providerId &&
+                incoming().estimatedMad == existing().estimatedMad &&
                 'revisedQuote' in incoming() &&
                 incoming().revisedQuote.status == 'pending' &&
                 !('respondedAtIso' in incoming().revisedQuote) &&
@@ -1114,8 +1116,8 @@ service cloud.firestore {
               ) ||
               // Action 9: Client approves (updating estimatedMad & starting work) or declines a pending revised quote
               (
-                request.auth.uid == existing().clientId &&
                 existing().status == 'accepted' &&
+                request.auth.uid == existing().clientId &&
                 'revisedQuote' in existing() &&
                 existing().revisedQuote.status == 'pending' &&
                 'revisedQuote' in incoming() &&
@@ -1146,7 +1148,8 @@ service cloud.firestore {
                 )
               )
             )
-          )
+          ) ||
+          isAdmin()
         );
 
       allow delete: if isVerifiedUser() && isValidId(bookingId) && isAdmin();
