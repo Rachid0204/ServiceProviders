@@ -836,12 +836,23 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
       reviewCount: 0,
       isAvailableNow: true,
       verifiedBadge: true,
-      phone: '+212661987654',
+      phoneMasked: '+212 661 ••• •54',
       location: { lat: 33.5883, lng: -7.6325, city: 'Casablanca', quartier: 'Maârif' },
     },
     rawTimestampFields: { createdAt: fixedCreatedIso, updatedAt: fixedCreatedIso },
   });
   assert.equal(seedProvider.status, 200);
+
+  const seedProviderPrivate = await commitWrite({
+    token: 'owner',
+    docPath: 'providers/prov1/private/profile',
+    data: {
+      uid: 'prov1',
+      phone: '+212661987654',
+    },
+    rawTimestampFields: { updatedAt: fixedCreatedIso },
+  });
+  assert.equal(seedProviderPrivate.status, 200);
 
   // --- AUD-001 (All 7 Conditions): Complete Live Emulator Withdrawal Lifecycle ---
   // Condition 5 & 6: COD provider (prov1, withdrawableBalanceMad unset/0) rejected when attempting payout
@@ -879,7 +890,7 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
     'AUD-001 (Cond 5 & 6): COD provider without platform-held withdrawableBalanceMad must be rejected'
   );
 
-  // Condition 4: Provider cannot self-modify withdrawableBalanceMad on /providers/{uid}
+  // Condition 4: Provider cannot self-modify withdrawableBalanceMad on /providers/{uid} or /providers/{uid}/private/profile
   const selfInflateBalanceAttempt = await commitWrite({
     token: providerToken,
     docPath: 'providers/prov1',
@@ -899,7 +910,7 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
       reviewCount: 0,
       isAvailableNow: true,
       verifiedBadge: true,
-      phone: '+212661987654',
+      phoneMasked: '+212 661 ••• •54',
       withdrawableBalanceMad: 5000,
       location: { lat: 33.5883, lng: -7.6325, city: 'Casablanca', quartier: 'Maârif' },
     },
@@ -910,7 +921,24 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
   assert.equal(
     selfInflateBalanceAttempt.status,
     403,
-    'AUD-001 (Cond 4): Provider must not be able to modify their own withdrawableBalanceMad'
+    'AUD-001 (Cond 4): Provider must not be able to modify their own withdrawableBalanceMad on /providers'
+  );
+
+  const selfInflatePrivateBalanceAttempt = await commitWrite({
+    token: providerToken,
+    docPath: 'providers/prov1/private/profile',
+    data: {
+      uid: 'prov1',
+      phone: '+212661987654',
+      withdrawableBalanceMad: 5000,
+    },
+    requestTimeFields: ['updatedAt'],
+    currentDocumentExists: true,
+  });
+  assert.equal(
+    selfInflatePrivateBalanceAttempt.status,
+    403,
+    'AUD-001 (Cond 4): Provider must not be able to modify their own withdrawableBalanceMad on /providers/{uid}/private/profile'
   );
 
   // Seed systemSettings/global (minWithdrawalMad: 250) and prov2 with server-assigned withdrawableBalanceMad: 900
@@ -964,11 +992,20 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
       reviewCount: 0,
       isAvailableNow: true,
       verifiedBadge: true,
-      phone: '+212661112233',
-      withdrawableBalanceMad: 900,
+      phoneMasked: '+212 661 ••• •33',
       location: { lat: 34.0209, lng: -6.8416, city: 'Rabat', quartier: 'Agdal' },
     },
     rawTimestampFields: { createdAt: fixedCreatedIso, updatedAt: fixedCreatedIso },
+  });
+  await commitWrite({
+    token: 'owner',
+    docPath: 'providers/prov2/private/profile',
+    data: {
+      uid: 'prov2',
+      phone: '+212661112233',
+      withdrawableBalanceMad: 900,
+    },
+    rawTimestampFields: { updatedAt: fixedCreatedIso },
   });
 
   // Condition 7a: Below minWithdrawalMad (150 < 250) rejected by Firestore rules
@@ -1451,7 +1488,7 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
       reviewCount: 0,
       isAvailableNow: true,
       verifiedBadge: true,
-      phone: '+212661987654',
+      phoneMasked: '+212 661 ••• •54',
       completedJobs: 0,
       location: { lat: 33.5883, lng: -7.6325, city: 'Casablanca', quartier: 'Maârif' },
     },
@@ -1495,6 +1532,7 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
     data: {
       userId: 'prov1',
       actorId: 'client1',
+      bookingId: 'bk_cod_1',
       type: 'booking_created',
       titleFr: 'Nouvelle demande',
       titleAr: 'طلب حجز جديد',
@@ -1960,7 +1998,7 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
       jobRef: 'JOB-101',
       clientId: 'client1',
       clientName: 'Salma Bennani',
-      clientPhone: '+212661234567',
+      clientPhoneMasked: '+212 661 ••• •67',
       category: 'Plomberie',
       title: 'Installation chauffe-eau',
       description: 'Installation complète chauffe-eau électrique 50L.',
@@ -1968,9 +2006,8 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
       neighborhood: 'Maârif',
       preferredDate: '2026-11-30',
       preferredTimeSlot: '09:00 - 12:00',
-      urgency: 'normal',
-      budgetMinMad: 250,
-      budgetMaxMad: 500,
+      urgency: 'this_week',
+      budgetMad: 400,
       status: 'open',
       proposalCount: 1,
     },
@@ -2267,7 +2304,7 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
           reviewCount: 4,
           isAvailableNow: true,
           verifiedBadge: true,
-          phone: '+212662112233',
+          phoneMasked: '+212 662 ••• •33',
           location: { lat: 33.5883, lng: -7.6325, city: 'Casablanca', quartier: 'Anfa' },
         },
         rawTimestampFields: { createdAt: fixedCreatedIso, updatedAt: fixedCreatedIso },
@@ -2280,7 +2317,7 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
     jobRef: 'JOB-AUD013',
     clientId: 'client1',
     clientName: 'Salma Client',
-    clientPhone: '+212661234567',
+    clientPhoneMasked: '+212 661 ••• •67',
     title: 'Remplacement robinetterie cuisine',
     category: 'Plomberie',
     city: 'Casablanca',
@@ -2607,15 +2644,15 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
         docPath: 'providers/prov1',
         data: {
           uid: 'prov1',
-          fullNameFr: 'Maâlem Karim',
+          fullNameFr: 'Maâlem Karim Pro',
           fullNameAr: 'المعلم كريم',
           category: 'Plomberie',
           bioFr: 'Plombier professionnel certifié à Casablanca Maârif.',
           bioAr: 'سباك محترف ومعتمد في الدار البيضاء المعاريف.',
-          hourlyRateMAD: 150,
+          hourlyRateMAD: 180,
           fixedVisitFeeMAD: 70,
-          experienceYears: 8,
-          skills: ['Plomberie'],
+          experienceYears: 9,
+          skills: ['Plomberie', 'Chauffe-eau'],
           portfolioImages: ['/src/assets/images/service_plumbing_repair_1794980477189.jpg'],
           ratingAvg: 5,
           reviewCount: 0,
@@ -2623,7 +2660,7 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
           lastCompletedBookingId: 'bk_life_1',
           isAvailableNow: true,
           verifiedBadge: true,
-          phone: '+212661987654',
+          phoneMasked: '+212 661 ••• •54',
           location: { lat: 33.5883, lng: -7.6325, city: 'Casablanca', quartier: 'Maârif' },
         },
         rawTimestampFields: { createdAt: fixedCreatedIso },
@@ -2661,7 +2698,8 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
           bookingId: 'bk_life_1',
           providerId: 'prov1',
           clientId: 'client1',
-          clientName: 'Salma Bennani',
+          authorName: 'Salma Bennani',
+          quartier: 'Maârif',
           rating: 5,
           comment: 'Excellent travail rapide et propre, je recommande.',
         },
@@ -2672,24 +2710,24 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
         docPath: 'providers/prov1',
         data: {
           uid: 'prov1',
-          fullNameFr: 'Maâlem Karim',
+          fullNameFr: 'Maâlem Karim Pro',
           fullNameAr: 'المعلم كريم',
           category: 'Plomberie',
           bioFr: 'Plombier professionnel certifié à Casablanca Maârif.',
           bioAr: 'سباك محترف ومعتمد في الدار البيضاء المعاريف.',
-          hourlyRateMAD: 150,
+          hourlyRateMAD: 180,
           fixedVisitFeeMAD: 70,
-          experienceYears: 8,
-          skills: ['Plomberie'],
+          experienceYears: 9,
+          skills: ['Plomberie', 'Chauffe-eau'],
           portfolioImages: ['/src/assets/images/service_plumbing_repair_1794980477189.jpg'],
           ratingAvg: 5,
           reviewCount: 1,
           completedJobs: 1,
           lastCompletedBookingId: 'bk_life_1',
-          lastReviewedBookingId: 'bk_life_1',
+          lastReviewBookingId: 'bk_life_1',
           isAvailableNow: true,
           verifiedBadge: true,
-          phone: '+212661987654',
+          phoneMasked: '+212 661 ••• •54',
           location: { lat: 33.5883, lng: -7.6325, city: 'Casablanca', quartier: 'Maârif' },
         },
         rawTimestampFields: { createdAt: fixedCreatedIso },
