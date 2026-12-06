@@ -6,13 +6,14 @@
   "scripts": {
     "dev": "tsx server.ts",
     "build:client": "vite build",
+    "build:webp": "tsx scripts/webpAssets.ts",
     "build": "vite build",
     "start": "node server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "lint:rules": "eslint firestore.rules",
-    "test:unit": "tsx --test src/utils/marketplace.test.ts src/utils/bookingModeRules.test.ts src/utils/operatingHours.test.ts src/utils/walletEngine.test.ts src/utils/portfolioGallery.test.ts src/utils/serviceZones.test.ts src/utils/whatsappLeadAlerts.test.ts src/utils/adminMetrics.test.ts src/utils/authHelpers.test.ts src/utils/tradeMeta.test.ts src/utils/bookingLogic.test.ts src/utils/profileLogic.test.ts src/utils/uxHelpers.test.ts buildConfig.test.ts firestore.rules.test.ts",
+    "test:unit": "tsx --test src/utils/marketplace.test.ts src/utils/bookingModeRules.test.ts src/utils/operatingHours.test.ts src/utils/walletEngine.test.ts src/utils/portfolioGallery.test.ts src/utils/serviceZones.test.ts src/utils/whatsappLeadAlerts.test.ts src/utils/adminMetrics.test.ts src/utils/authHelpers.test.ts src/utils/tradeMeta.test.ts src/utils/bookingLogic.test.ts src/utils/profileLogic.test.ts src/utils/uxHelpers.test.ts src/utils/imageSources.test.ts scripts/webpAssets.test.ts buildConfig.test.ts firestore.rules.test.ts",
     "test:routes": "vitest run",
     "test:e2e": "node scripts/e2e-smoke.mjs",
     "test": "npm run test:unit && npm run test:routes"
@@ -38,6 +39,7 @@
     "@vitejs/plugin-react": "^6.1.1",
     "eslint": "^10.15.0",
     "jsdom": "^31.0.1",
+    "sharp": "^0.35.6",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",

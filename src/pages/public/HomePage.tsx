@@ -30,6 +30,7 @@ import { useModalsState } from '../../app/providers/ModalsStateContext';
 import { buildHomePageMeta, usePageMeta } from '../../hooks/usePageMeta';
 import { ROUTE_PATHS, buildServiceCategoryPath } from '../../app/routePaths';
 import { ProviderDiscoverySection } from '../../components/ProviderDiscoverySection';
+import { OptimizedPicture } from '../../components/OptimizedPicture';
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
@@ -264,7 +265,7 @@ export const HomePage: React.FC = () => {
 
             <div className="lg:col-span-5">
               <div className="relative h-full min-h-[240px] sm:min-h-[280px] rounded-xl overflow-hidden bg-slate-900 border border-slate-200">
-                <img
+                <OptimizedPicture
                   src="/src/assets/images/hero_moroccan_craftsman_1794980476857.jpg"
                   alt={t.heroTitle}
                   width={1200}
@@ -272,6 +273,7 @@ export const HomePage: React.FC = () => {
                   fetchPriority="high"
                   decoding="async"
                   referrerPolicy="no-referrer"
+                  pictureClassName="block w-full h-full"
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent flex flex-col justify-end p-5 sm:p-6 text-white">

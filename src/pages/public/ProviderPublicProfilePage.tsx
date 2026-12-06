@@ -41,6 +41,7 @@ import {
   type VettedProvider,
   type WeekdayKey,
 } from '../../utils/marketplace';
+import { OptimizedPicture } from '../../components/OptimizedPicture';
 import {
   getLocalizedNeighborhoodName,
   getProviderCoveredNeighborhoods,
@@ -316,13 +317,14 @@ export const ProviderPublicProfilePage: React.FC = () => {
           {/* Portfolio Image */}
           <div className="lg:col-span-5 bg-slate-100 flex flex-col">
             <div className="relative h-64 lg:flex-1 lg:min-h-[320px] overflow-hidden bg-slate-200">
-              <img
+              <OptimizedPicture
                 src={
                   provider.portfolioImages[activeImageIndex] ||
                   provider.portfolioImages[0] ||
                   DEFAULT_CATEGORY_IMAGE[provider.category]
                 }
                 alt={displayName}
+                pictureClassName="block w-full h-full"
                 className="w-full h-full object-cover"
                 referrerPolicy="no-referrer"
                 onError={(e) => {
@@ -345,9 +347,12 @@ export const ProviderPublicProfilePage: React.FC = () => {
                       idx === activeImageIndex ? 'border-emerald-700' : 'border-transparent'
                     }`}
                   >
-                    <img
+                    <OptimizedPicture
                       src={imgUrl}
                       alt={`${displayName} ${idx + 1}`}
+                      loading="lazy"
+                      decoding="async"
+                      pictureClassName="block w-full h-full"
                       className="w-full h-full object-cover"
                       referrerPolicy="no-referrer"
                     />

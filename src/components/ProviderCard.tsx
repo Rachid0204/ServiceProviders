@@ -33,6 +33,7 @@ import {
 import { getPortfolioGalleryStats } from '../utils/portfolioGallery';
 import type { Translations } from '../i18n/translations';
 import { useToast } from './ToastProvider';
+import { OptimizedPicture } from './OptimizedPicture';
 
 interface ProviderCardProps {
   provider: VettedProvider;
@@ -131,7 +132,7 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
             aria-label={`${ux.openProviderProfileAria} ${displayName}`}
             className="block w-full h-full text-start cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
           >
-            <img
+            <OptimizedPicture
               src={imgSrc}
               alt={displayName}
               width={800}
@@ -143,6 +144,7 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
                 const fallback = DEFAULT_CATEGORY_IMAGE[provider.category];
                 if (imgSrc !== fallback) setImgSrc(fallback);
               }}
+              pictureClassName="block w-full h-full"
               className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />

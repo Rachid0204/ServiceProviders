@@ -114,6 +114,26 @@ test('Marketplace JPEG images include all 6 category assets optimized under 200 
       `Expected ${file} to be <= 200 KB for mobile performance, got ${Math.round(bytes / 1024)} KB`
     );
   }
+
+  const distImgDir = path.join(ROOT, 'dist/src/assets/images');
+  if (fs.existsSync(distImgDir)) {
+    let totalJpg = 0;
+    let totalWebp = 0;
+    for (const file of files) {
+      const jpgPath = path.join(distImgDir, file);
+      const webpPath = path.join(distImgDir, file.replace(/\.jpg$/i, '.webp'));
+      assert.equal(fs.existsSync(webpPath), true, `Missing build-generated WebP asset: ${webpPath}`);
+      const header = fs.readFileSync(webpPath).subarray(0, 12);
+      assert.equal(header.subarray(0, 4).toString('ascii'), 'RIFF');
+      assert.equal(header.subarray(8, 12).toString('ascii'), 'WEBP');
+      totalJpg += fs.statSync(jpgPath).size;
+      totalWebp += fs.statSync(webpPath).size;
+    }
+    assert.ok(
+      totalWebp < totalJpg,
+      `Expected built WebP bundle (${totalWebp} B) to be smaller than JPEG bundle (${totalJpg} B)`
+    );
+  }
 });
 
 test('Public FR/AR translations contain zero internal database, auth, or schema developer jargon', () => {

@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import { defineConfig } from 'vite';
+import { createWebpAssetsVitePlugin } from './scripts/webpAssets';
 
 const rootDir = import.meta.dirname;
 const DEFAULT_SITE_ORIGIN = 'https://servicepro-one.vercel.app';
@@ -42,6 +43,13 @@ export default defineConfig(() => {
           }
         },
       },
+      // Generates WebP siblings for hero images & service icons/imagery in dist/
+      // during `vite build` and serves them on-the-fly in local dev.
+      createWebpAssetsVitePlugin({
+        rootDir,
+        sourceRelativeDir: 'src/assets/images',
+        distRelativeDir: 'src/assets/images',
+      }),
     ],
     build: {
       rolldownOptions: {
