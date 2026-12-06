@@ -91,8 +91,13 @@ test('getInitialOnboardingFormState clears previous PII on sign-out and restores
   assert.equal(newGoogleUser.phone, '+2126');
 });
 
-test('hasAdminCustomClaim strictly checks boolean admin: true claim', () => {
+test('hasAdminCustomClaim strictly checks boolean admin: true or valid adminRole claim', () => {
   assert.equal(hasAdminCustomClaim({ admin: true }), true);
+  assert.equal(hasAdminCustomClaim({ adminRole: 'super_admin' }), true);
+  assert.equal(hasAdminCustomClaim({ adminRole: 'ops' }), true);
+  assert.equal(hasAdminCustomClaim({ adminRole: 'finance' }), true);
+  assert.equal(hasAdminCustomClaim({ adminRole: 'client' }), false);
+  assert.equal(hasAdminCustomClaim({ adminRole: 'admin' }), false);
   assert.equal(hasAdminCustomClaim({ admin: false }), false);
   assert.equal(hasAdminCustomClaim({ admin: 'true' }), false);
   assert.equal(hasAdminCustomClaim({}), false);

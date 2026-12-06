@@ -42,7 +42,7 @@ export const INITIAL_AUTH_SESSION_VALUE: AuthSessionContextValue = {
   isPureProvider: false,
   canExplore: true,
   hasAdminAccess: false,
-  isCheckingAdmin: false,
+  isCheckingAdmin: true,
   hydrateUserProfile: () => {},
   refreshVerificationStatus: async () => false,
   signInWithGoogle: async () => null,

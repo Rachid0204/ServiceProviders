@@ -200,7 +200,7 @@ async function resolveVerifiedAdminRole(
   user: VerifiedFirebaseUser,
   client: FirestoreRestClient
 ): Promise<AdminRole | null> {
-  if (user.isAdminClaim) {
+  if (user.isAdminClaim || user.adminRoleClaim) {
     return user.adminRoleClaim || 'super_admin';
   }
   if (

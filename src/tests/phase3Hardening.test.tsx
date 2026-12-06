@@ -208,6 +208,19 @@ describe('Phase 3 Hardening — Deferred Photo Uploads, Zero Read Churn & Server
     expect(mockGetDoc).not.toHaveBeenCalled();
     expect(mockGetDocs).not.toHaveBeenCalled();
 
+    // Custom Claim admin (`adminRole: 'super_admin'`) also resolves immediately without hitting Firestore
+    mockGetDoc.mockClear();
+    const roleClaimAdmin = createFakeUser({
+      uid: 'role-claim-admin-1',
+      getIdTokenResult: vi.fn().mockResolvedValue({ claims: { adminRole: 'super_admin' } }),
+    });
+    rerender(<Probe user={roleClaimAdmin} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('admin-probe').textContent).toBe('admin');
+    });
+    expect(mockGetDoc).not.toHaveBeenCalled();
+
     // /admins/{uid} doc hit also resolves admin without probing admin_audit_logs
     mockGetDoc.mockResolvedValueOnce({ exists: () => true });
     const docAdmin = createFakeUser({
@@ -221,6 +234,40 @@ describe('Phase 3 Hardening — Deferred Photo Uploads, Zero Read Churn & Server
     });
     expect(mockGetDoc).toHaveBeenCalledWith({ __path: 'admins/doc-admin-1' });
     expect(mockGetDocs).not.toHaveBeenCalled();
+  });
+
+  it('useAdminAccess does not flash non-admin when transitioning from signed-out to signed-in admin', async () => {
+    const states: string[] = [];
+    let resolveToken!: (val: { claims: Record<string, unknown> }) => void;
+    const pendingTokenPromise = new Promise<{ claims: Record<string, unknown> }>((resolve) => {
+      resolveToken = resolve;
+    });
+
+    function TransitionProbe({ user }: { user: User | null }) {
+      const { hasAdminAccess, isCheckingAdmin } = useAdminAccess(user, true);
+      const label = isCheckingAdmin ? 'checking' : hasAdminAccess ? 'admin' : 'non-admin';
+      states.push(label);
+      return <div data-testid="transition-probe">{label}</div>;
+    }
+
+    const { rerender } = render(<TransitionProbe user={null} />);
+    expect(screen.getByTestId('transition-probe').textContent).toBe('non-admin');
+    states.length = 0;
+
+    const incomingAdmin = createFakeUser({
+      uid: 'transition-admin-1',
+      getIdTokenResult: vi.fn().mockReturnValue(pendingTokenPromise),
+    });
+    rerender(<TransitionProbe user={incomingAdmin} />);
+
+    // Must synchronously enter 'checking' before async claim check completes (never flash 'non-admin')
+    expect(screen.getByTestId('transition-probe').textContent).toBe('checking');
+    expect(states).not.toContain('non-admin');
+
+    resolveToken({ claims: { admin: true } });
+    await waitFor(() => {
+      expect(screen.getByTestId('transition-probe').textContent).toBe('admin');
+    });
   });
 
   it('useProviderWallet does not call setDoc inside onSnapshot and caches unlocked private contact reads across snapshots', async () => {

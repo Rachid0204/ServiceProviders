@@ -184,10 +184,17 @@ export function getInitialOnboardingFormState(
 }
 
 /**
- * Checks whether a decoded Firebase ID token carries the signed `admin: true` custom claim.
+ * Checks whether a decoded Firebase ID token carries a signed admin custom claim
+ * (`admin: true` or `adminRole` in `'super_admin' | 'ops' | 'finance'`), matching firestore.rules.
  */
 export function hasAdminCustomClaim(claims: Record<string, unknown> | null | undefined): boolean {
-  return Boolean(claims && claims.admin === true);
+  if (!claims) return false;
+  if (claims.admin === true) return true;
+  return (
+    claims.adminRole === 'super_admin' ||
+    claims.adminRole === 'ops' ||
+    claims.adminRole === 'finance'
+  );
 }
 
 /**

@@ -155,7 +155,9 @@ export function useAdminConsoleData(params: {
       try {
         const tokenRes = await firebaseUser.getIdTokenResult();
         if (cancelled) return;
-        const claimRole = normalizeAdminRole(tokenRes.claims?.adminRole);
+        const claimRole =
+          normalizeAdminRole(tokenRes.claims?.adminRole) ||
+          (tokenRes.claims?.admin === true ? 'super_admin' : null);
         if (claimRole) {
           setAdminRole(claimRole);
           setRoleResolved(true);
@@ -180,13 +182,12 @@ export function useAdminConsoleData(params: {
       try {
         const snap = await getDoc(doc(db, 'admins', firebaseUser.uid));
         if (!cancelled && snap.exists()) {
-          const data = snap.data();
-          const role = normalizeAdminRole(data.adminRole) || normalizeAdminRole(data.role);
-          if (role) {
-            setAdminRole(role);
-            setRoleResolved(true);
-            return;
-          }
+          const data = snap.data() || {};
+          const role =
+            normalizeAdminRole(data.adminRole) || normalizeAdminRole(data.role) || 'super_admin';
+          setAdminRole(role);
+          setRoleResolved(true);
+          return;
         }
       } catch {
         // fail closed

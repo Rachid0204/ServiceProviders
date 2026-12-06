@@ -16,31 +16,27 @@ export interface AdminAccessState {
  * 2) `/admins/{uid}` document lookup — explicitly readable by any verified user in firestore.rules
  */
 export function useAdminAccess(firebaseUser: User | null, authReady: boolean): AdminAccessState {
-  const [hasAdminAccess, setHasAdminAccess] = useState(false);
-  const [isCheckingAdmin, setIsCheckingAdmin] = useState(true);
+  const [resolution, setResolution] = useState<{
+    uid: string | null;
+    isAdmin: boolean;
+  }>({ uid: null, isAdmin: false });
+
+  const eligibleUid =
+    authReady && firebaseUser && isVerifiedAuthUser(firebaseUser) ? firebaseUser.uid : null;
 
   useEffect(() => {
-    if (!authReady) {
-      setIsCheckingAdmin(true);
-      return;
-    }
-
-    if (!firebaseUser || !isVerifiedAuthUser(firebaseUser)) {
-      setHasAdminAccess(false);
-      setIsCheckingAdmin(false);
+    if (!authReady || !firebaseUser || !eligibleUid) {
       return;
     }
 
     let cancelled = false;
-    setIsCheckingAdmin(true);
 
     (async () => {
       try {
         const tokenResult = await firebaseUser.getIdTokenResult();
         if (cancelled) return;
         if (hasAdminCustomClaim(tokenResult.claims)) {
-          setHasAdminAccess(true);
-          setIsCheckingAdmin(false);
+          setResolution({ uid: eligibleUid, isAdmin: true });
           return;
         }
       } catch {
@@ -48,11 +44,10 @@ export function useAdminAccess(firebaseUser: User | null, authReady: boolean): A
       }
 
       try {
-        const adminSnap = await getDoc(doc(db, 'admins', firebaseUser.uid));
+        const adminSnap = await getDoc(doc(db, 'admins', eligibleUid));
         if (cancelled) return;
         if (adminSnap.exists()) {
-          setHasAdminAccess(true);
-          setIsCheckingAdmin(false);
+          setResolution({ uid: eligibleUid, isAdmin: true });
           return;
         }
       } catch {
@@ -60,15 +55,26 @@ export function useAdminAccess(firebaseUser: User | null, authReady: boolean): A
       }
 
       if (!cancelled) {
-        setHasAdminAccess(false);
-        setIsCheckingAdmin(false);
+        setResolution({ uid: eligibleUid, isAdmin: false });
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [authReady, firebaseUser]);
+  }, [authReady, firebaseUser, eligibleUid]);
 
-  return { hasAdminAccess, isCheckingAdmin };
+  if (!authReady) {
+    return { hasAdminAccess: false, isCheckingAdmin: true };
+  }
+
+  if (!eligibleUid) {
+    return { hasAdminAccess: false, isCheckingAdmin: false };
+  }
+
+  if (resolution.uid !== eligibleUid) {
+    return { hasAdminAccess: false, isCheckingAdmin: true };
+  }
+
+  return { hasAdminAccess: resolution.isAdmin, isCheckingAdmin: false };
 }
