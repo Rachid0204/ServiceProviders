@@ -49,6 +49,13 @@ export const ProviderDashboardPage: React.FC = () => {
     navigate(getPathForProviderTab(nextTab));
   };
 
+  const handleMarkLeadAlertOpened = React.useCallback(
+    (jobId: string) => {
+      void markLeadAlertStatus?.(jobId, 'opened');
+    },
+    [markLeadAlertStatus]
+  );
+
   return (
     <ProviderDashboard
       lang={lang}
@@ -71,12 +78,10 @@ export const ProviderDashboardPage: React.FC = () => {
       onWithdrawJobProposal={withdrawJobProposal}
       highlightedJobId={highlightedJobId}
       autoOpenQuote={autoOpenQuote}
-      providerLeadAlerts={providerLeadAlerts ?? []}
+      providerLeadAlerts={providerLeadAlerts}
       onToggleWhatsappAlerts={toggleProviderWhatsappAlerts}
       onTestWhatsappAlert={sendTestWhatsAppAlert}
-      onMarkLeadAlertOpened={(jobId) => {
-        void markLeadAlertStatus?.(jobId, 'opened');
-      }}
+      onMarkLeadAlertOpened={handleMarkLeadAlertOpened}
       onToggleProviderAvailability={toggleProviderAvailability}
       onSaveFullProviderCard={saveFullProviderCard}
       onOpenAuth={() => setAuthModalIntent('provider')}

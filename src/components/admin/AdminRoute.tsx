@@ -191,18 +191,20 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
     ]
   );
 
-  const handleSelectSearchResult = useCallback(
-    (item: AdminQuickSearchResult) => {
-      setSearchQuery('');
-      if (item.targetModule === 'leads') {
-        setFocusedLeadId(item.targetEntityId);
-      } else if (item.targetModule === 'users') {
-        setFocusedUserUid(item.targetEntityId);
-      }
-      handleNavigateModule(item.targetModule);
-    },
-    [handleNavigateModule, setSearchQuery]
-  );
+  const selectSearchHandlerRef = React.useRef<(item: AdminQuickSearchResult) => void>(() => {});
+  selectSearchHandlerRef.current = (item: AdminQuickSearchResult) => {
+    setSearchQuery('');
+    if (item.targetModule === 'leads') {
+      setFocusedLeadId(item.targetEntityId);
+    } else if (item.targetModule === 'users') {
+      setFocusedUserUid(item.targetEntityId);
+    }
+    handleNavigateModule(item.targetModule);
+  };
+
+  const handleSelectSearchResult = useCallback((item: AdminQuickSearchResult) => {
+    selectSearchHandlerRef.current(item);
+  }, []);
 
   const activeToast = consoleData.consoleToast || walletToast || moderationToast || adminToast;
 

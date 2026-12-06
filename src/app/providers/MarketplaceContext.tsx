@@ -148,7 +148,7 @@ const WorkspaceNavProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     if (effectiveRole !== 'both') return;
     if (location.pathname.startsWith(ROUTE_PATHS.PROVIDER_ROOT)) {
-      setPreferredWorkspaceMode('provider');
+      setPreferredWorkspaceMode((prev) => (prev === 'provider' ? prev : 'provider'));
       try {
         window.localStorage.setItem(WORKSPACE_MODE_STORAGE_KEY, 'provider');
       } catch {
@@ -158,7 +158,7 @@ const WorkspaceNavProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       location.pathname === ROUTE_PATHS.CUSTOMER_DASHBOARD ||
       location.pathname === ROUTE_PATHS.CUSTOMER_REQUESTS
     ) {
-      setPreferredWorkspaceMode('client');
+      setPreferredWorkspaceMode((prev) => (prev === 'client' ? prev : 'client'));
       try {
         window.localStorage.setItem(WORKSPACE_MODE_STORAGE_KEY, 'client');
       } catch {
@@ -221,7 +221,9 @@ const WorkspaceNavProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         (isOnAuthOrLanding || isAdminOnDefaultClientDashboard))
     ) {
       redirectedUidRef.current = firebaseUser.uid;
-      navigate(targetPath, { replace: true });
+      if (location.pathname !== targetPath || returnedFromVerification) {
+        navigate(targetPath, { replace: true });
+      }
     }
   }, [
     authReady,
@@ -327,6 +329,19 @@ const MarketplaceCompatibilityFacade: React.FC<{ children: React.ReactNode }> = 
   return <MarketplaceContext.Provider value={value}>{children}</MarketplaceContext.Provider>;
 };
 
+function isShallowEqualRecord<T extends object>(prev: T, next: T): boolean {
+  if (Object.is(prev, next)) return true;
+  const prevKeys = Object.keys(prev) as Array<keyof T>;
+  const nextKeys = Object.keys(next) as Array<keyof T>;
+  if (prevKeys.length !== nextKeys.length) return false;
+  for (const key of prevKeys) {
+    if (!Object.is(prev[key], next[key])) {
+      return false;
+    }
+  }
+  return true;
+}
+
 const DomainProvidersShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [authState, setAuthState] = useState<AuthSessionContextValue>(INITIAL_AUTH_SESSION_VALUE);
   const [providersState, setProvidersState] =
@@ -338,6 +353,22 @@ const DomainProvidersShell: React.FC<{ children: React.ReactNode }> = ({ childre
   const [inboxState, setInboxState] = useState<InboxNotificationsContextValue>(
     EMPTY_INBOX_NOTIFICATIONS_CONTEXT_VALUE
   );
+
+  const handleAuthChange = useCallback((next: AuthSessionContextValue) => {
+    setAuthState((prev) => (isShallowEqualRecord(prev, next) ? prev : next));
+  }, []);
+  const handleProvidersChange = useCallback((next: ProvidersContextValue) => {
+    setProvidersState((prev) => (isShallowEqualRecord(prev, next) ? prev : next));
+  }, []);
+  const handleBookingsChange = useCallback((next: BookingsContextValue) => {
+    setBookingsState((prev) => (isShallowEqualRecord(prev, next) ? prev : next));
+  }, []);
+  const handleJobsChange = useCallback((next: JobsContextValue) => {
+    setJobsState((prev) => (isShallowEqualRecord(prev, next) ? prev : next));
+  }, []);
+  const handleInboxChange = useCallback((next: InboxNotificationsContextValue) => {
+    setInboxState((prev) => (isShallowEqualRecord(prev, next) ? prev : next));
+  }, []);
 
   return (
     <AuthSessionContext.Provider value={authState}>
@@ -354,11 +385,11 @@ const DomainProvidersShell: React.FC<{ children: React.ReactNode }> = ({ childre
           </WorkspaceNavProvider>
           <Suspense fallback={null}>
             <LiveFirebaseBridge
-              onAuthChange={setAuthState}
-              onProvidersChange={setProvidersState}
-              onBookingsChange={setBookingsState}
-              onJobsChange={setJobsState}
-              onInboxChange={setInboxState}
+              onAuthChange={handleAuthChange}
+              onProvidersChange={handleProvidersChange}
+              onBookingsChange={handleBookingsChange}
+              onJobsChange={handleJobsChange}
+              onInboxChange={handleInboxChange}
             />
           </Suspense>
         </ProvidersContext.Provider>

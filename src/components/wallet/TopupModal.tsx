@@ -63,17 +63,20 @@ export const TopupModal: React.FC<TopupModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<'code' | 'rib' | null>(null);
 
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!open) return;
     setSubmitted(false);
     setErrorMsg(null);
     setReceiptUrl(null);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open, pack?.id, onClose]);
+  }, [open, pack?.id]);
 
   if (!open || !pack) return null;
 

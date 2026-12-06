@@ -290,6 +290,16 @@ describe('UI/UX Upgrades & Cleanup Quick Wins', () => {
     fireEvent.click(screen.getByTestId('booking-wizard-next-btn'));
     expect(screen.getByTestId('booking-wizard-step-2')).toBeInTheDocument();
 
+    const dateInput = document.getElementById('booking-date') as HTMLInputElement | null;
+    if (dateInput) {
+      const candidate = new Date();
+      candidate.setDate(candidate.getDate() + (candidate.getDay() === 0 ? 1 : 0));
+      const isoWeekday = `${candidate.getFullYear()}-${String(candidate.getMonth() + 1).padStart(
+        2,
+        '0'
+      )}-${String(candidate.getDate()).padStart(2, '0')}`;
+      fireEvent.change(dateInput, { target: { value: isoWeekday } });
+    }
     const addressInput = screen.getByPlaceholderText(TRANSLATIONS.fr.addressPinPlaceholder);
     fireEvent.change(addressInput, { target: { value: '14 Rue Ibnou Batouta, Appt 3' } });
     fireEvent.click(screen.getByTestId('booking-wizard-next-btn'));

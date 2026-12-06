@@ -1,5 +1,6 @@
 import React, {
   createContext,
+  use,
   useCallback,
   useContext,
   useMemo,
@@ -27,6 +28,8 @@ import {
   X,
 } from 'lucide-react';
 import { MarketplaceContext } from '../app/providers/MarketplaceContext';
+import { LocaleContext } from '../app/providers/LocaleContext';
+import { AuthSessionContext } from '../app/providers/AuthSessionContext';
 import { ROUTE_PATHS, getAdminModuleFromPathname } from '../app/routePaths';
 import type {
   AdminModuleId,
@@ -190,7 +193,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   initialBadges,
   children,
 }) => {
-  const marketplace = useContext(MarketplaceContext);
+  const localeCtx = useContext(LocaleContext);
+  const authCtx = useContext(AuthSessionContext);
+  // Only fall back to legacy MarketplaceContext when rendered in isolated tests without focused providers
+  const legacyMarketplace = !localeCtx && !authCtx ? use(MarketplaceContext) : null;
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -203,17 +209,67 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const [bridgeState, setBridgeState] = useState<AdminLayoutBridgeState>({});
 
   const syncBridgeState = useCallback((patch: AdminLayoutBridgeState) => {
-    setBridgeState((prev) => ({ ...prev, ...patch }));
+    setBridgeState((prev) => {
+      const nextRole = patch.adminRole !== undefined ? patch.adminRole : prev.adminRole;
+      const nextBadges = patch.badges !== undefined ? patch.badges : prev.badges;
+      const nextToast = patch.toast !== undefined ? patch.toast : prev.toast;
+      const nextSearchResults =
+        patch.searchResults !== undefined ? patch.searchResults : prev.searchResults;
+      const nextSelectHandler =
+        patch.onSelectSearchResult !== undefined
+          ? patch.onSelectSearchResult
+          : prev.onSelectSearchResult;
+
+      const sameBadges =
+        prev.badges === nextBadges ||
+        (Boolean(prev.badges && nextBadges) &&
+          prev.badges!.cin === nextBadges!.cin &&
+          prev.badges!.topups === nextBadges!.topups &&
+          prev.badges!.leads === nextBadges!.leads &&
+          prev.badges!.support === nextBadges!.support);
+
+      const sameToast =
+        prev.toast === nextToast ||
+        (Boolean(prev.toast && nextToast) &&
+          prev.toast!.fr === nextToast!.fr &&
+          prev.toast!.ar === nextToast!.ar &&
+          prev.toast!.variant === nextToast!.variant);
+
+      const sameSearchResults =
+        prev.searchResults === nextSearchResults ||
+        (Array.isArray(prev.searchResults) &&
+          Array.isArray(nextSearchResults) &&
+          prev.searchResults.length === nextSearchResults.length &&
+          prev.searchResults.every((item, idx) => item.id === nextSearchResults[idx]?.id));
+
+      if (
+        prev.adminRole === nextRole &&
+        sameBadges &&
+        sameToast &&
+        sameSearchResults &&
+        prev.onSelectSearchResult === nextSelectHandler
+      ) {
+        return prev;
+      }
+
+      return {
+        ...prev,
+        ...patch,
+      };
+    });
   }, []);
 
-  const lang: LanguageCode = marketplace?.lang ?? localLang;
+  const lang: LanguageCode = localeCtx?.lang ?? legacyMarketplace?.lang ?? localLang;
   const isAr = lang === 'ar';
   const copy = adminText(lang).layout;
 
   // Fail closed: remain null until explicit prop or verified bridge state resolves the role.
   const adminRole: AdminRole | null =
     propAdminRole !== undefined ? propAdminRole : (bridgeState.adminRole ?? null);
-  const adminEmail = marketplace?.firebaseUser?.email || 'admin@moul-lkhedma.ma';
+  const adminEmail =
+    authCtx?.firebaseUser?.email ||
+    legacyMarketplace?.firebaseUser?.email ||
+    'admin@moul-lkhedma.ma';
   const activeModule = getAdminModuleFromPathname(location.pathname);
 
   const roleDisplayLabel =
@@ -294,16 +350,18 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const toast = bridgeState.toast ?? null;
 
   const handleToggleLanguage = () => {
-    if (marketplace?.toggleLanguage) {
-      marketplace.toggleLanguage();
+    const toggle = localeCtx?.toggleLanguage ?? legacyMarketplace?.toggleLanguage;
+    if (toggle) {
+      toggle();
     } else {
       setLocalLang((prev) => (prev === 'fr' ? 'ar' : 'fr'));
     }
   };
 
   const handleSignOut = async () => {
-    if (marketplace?.signOutUser) {
-      await marketplace.signOutUser();
+    const signOutFn = authCtx?.signOutUser ?? legacyMarketplace?.signOutUser;
+    if (signOutFn) {
+      await signOutFn();
     }
     navigate(ROUTE_PATHS.HOME, { replace: true });
   };
