@@ -37,13 +37,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: '22'
-          cache: 'npm'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
 
       - name: Validate JSON config & indexes
         run: |
@@ -53,7 +55,7 @@ jobs:
 
       - name: Lint Firestore Security Rules
         run: |
-          npm ci --ignore-scripts
+          bun install --frozen-lockfile --ignore-scripts
           npm run lint:rules
 
       - name: Check FIREBASE_SERVICE_ACCOUNT secret

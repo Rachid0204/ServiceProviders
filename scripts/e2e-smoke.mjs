@@ -41,6 +41,7 @@ function findChromeBinary() {
     '/usr/bin/google-chrome',
     '/usr/bin/chromium',
     '/usr/bin/chromium-browser',
+    '/ms-playwright/chrome-headless-shell-linux64/chrome-headless-shell',
   ].filter(Boolean);
   for (const bin of candidates) {
     if (fs.existsSync(bin)) return bin;
