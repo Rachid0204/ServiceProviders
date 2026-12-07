@@ -15,12 +15,6 @@ import { UnauthorizedPage } from '../pages/public/UnauthorizedPage';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 
 // Lazy-loaded layouts & pages keep the initial landing bundle lean on mobile connections
-const CustomerLayout = lazy(() =>
-  import('../layouts/CustomerLayout').then((m) => ({ default: m.CustomerLayout }))
-);
-const ProviderLayout = lazy(() =>
-  import('../layouts/ProviderLayout').then((m) => ({ default: m.ProviderLayout }))
-);
 const AdminLayout = lazy(() =>
   import('../layouts/AdminLayout').then((m) => ({ default: m.AdminLayout }))
 );
@@ -142,7 +136,7 @@ export const AppRouter: React.FC = () => {
 
         {/* 2. Customer Workspace Routes (Customer & Double Accounts only) */}
         <Route element={<RequireRole allowedRoles={['client', 'both']} />}>
-          <Route element={<CustomerLayout />}>
+          <Route element={<PublicLayout layoutVariant="customer" />}>
             <Route element={<RouteGroupBoundary />}>
               <Route path={ROUTE_PATHS.CUSTOMER_DASHBOARD} element={<CustomerDashboardPage />} />
               <Route path={ROUTE_PATHS.CUSTOMER_ALT_DASHBOARD} element={<CustomerDashboardPage />} />
@@ -152,22 +146,23 @@ export const AppRouter: React.FC = () => {
           </Route>
         </Route>
 
-        {/* 3. Shared Authenticated Routes (All Verified Roles: Profile, Messages, Notifications, Disputes) */}
+        {/* 3. Shared Authenticated Routes (All Verified Roles: Profile, Messages, Notifications, Disputes, Maâlem Upgrade Gate) */}
         <Route element={<RequireAuth requireVerified={true} />}>
-          <Route element={<CustomerLayout />}>
+          <Route element={<PublicLayout layoutVariant="customer" />}>
             <Route element={<RouteGroupBoundary />}>
               <Route path={ROUTE_PATHS.CUSTOMER_PROFILE} element={<ProfileSettingsPage />} />
               <Route path={ROUTE_PATHS.MESSAGES} element={<MessagesInboxPage />} />
               <Route path={ROUTE_PATHS.MESSAGES_THREAD} element={<MessagesInboxPage />} />
               <Route path={ROUTE_PATHS.NOTIFICATIONS} element={<NotificationsPage />} />
               <Route path={ROUTE_PATHS.DISPUTES} element={<DisputesPage />} />
+              <Route path={ROUTE_PATHS.BECOME_PROVIDER} element={<ProviderDashboardPage />} />
             </Route>
           </Route>
         </Route>
 
         {/* 4. Service Provider Workspace Routes (Maâlem & Double Accounts only) */}
         <Route element={<RequireRole allowedRoles={['provider', 'both']} />}>
-          <Route element={<ProviderLayout />}>
+          <Route element={<PublicLayout layoutVariant="provider" />}>
             <Route element={<RouteGroupBoundary />}>
               <Route path={ROUTE_PATHS.PROVIDER_ROOT} element={<ProviderDashboardPage />} />
               <Route path={ROUTE_PATHS.PROVIDER_DASHBOARD} element={<ProviderDashboardPage />} />

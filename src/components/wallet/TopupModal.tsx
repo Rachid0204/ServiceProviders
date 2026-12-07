@@ -165,7 +165,7 @@ export const TopupModal: React.FC<TopupModalProps> = ({
             </h2>
             <p className="text-xs text-slate-600 mt-0.5">
               {packTitle} · <strong className="text-emerald-700">{pack.credits} {copy.creditsUnit}</strong> ·{' '}
-              <strong className="tabular-nums">{pack.priceMad} DH</strong>
+              <strong className="tabular-nums">{pack.priceMad} {common.dhUnit}</strong>
             </p>
           </div>
           <button

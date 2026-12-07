@@ -46,6 +46,12 @@ service firebase.storage {
         );
     }
 
+    function isBookingClient(bookingId) {
+      return isVerifiedUser() &&
+        firestore.exists(/databases/ai-studio-721fde67-a110-4e25-bcc2-2f011a526460/documents/bookings/$(bookingId)) &&
+        firestore.get(/databases/ai-studio-721fde67-a110-4e25-bcc2-2f011a526460/documents/bookings/$(bookingId)).data.clientId == request.auth.uid;
+    }
+
     function isDisputeParticipant(disputeId) {
       return isVerifiedUser() &&
         firestore.exists(/databases/ai-studio-721fde67-a110-4e25-bcc2-2f011a526460/documents/disputes/$(disputeId)) && (
@@ -124,10 +130,11 @@ service firebase.storage {
     }
 
     // 9. Public Verified Review Photos (/reviews/{bookingId}/{userId}/{fileName})
-    // Publicly readable alongside provider reviews; only the verified booking client can upload (<= 5 MB image/*).
+    // Publicly readable alongside provider reviews; only the verified booking client can upload (<= 5 MB image/*), and client or admin can delete.
     match /reviews/{bookingId}/{userId}/{fileName} {
       allow read: if true;
-      allow write: if isOwner(userId) && isBookingParticipant(bookingId) && isValidImageUpload();
+      allow create, update: if isOwner(userId) && isBookingClient(bookingId) && isValidImageUpload();
+      allow delete: if (isOwner(userId) && isBookingClient(bookingId)) || isAdmin();
     }
 
     // 10. Private Dispute Evidence Uploads (/disputes/{disputeId}/{userId}/{fileName})

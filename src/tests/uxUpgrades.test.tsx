@@ -606,11 +606,14 @@ describe('UI/UX Upgrades & Cleanup Quick Wins', () => {
     expect(screen.getByTestId('provider-subtab-leads')).toBeInTheDocument();
     expect(screen.getByTestId('provider-subtab-missions')).toBeInTheDocument();
 
-    // Agenda includes instant availability toggle + weekly calendar
-    fireEvent.click(screen.getByTestId('provider-core-tab-calendar'));
-    const availBtn = screen.getByTestId('agenda-availability-toggle');
-    fireEvent.click(availBtn);
+    // Single deduplicated availability toggle lives in the provider header (none duplicated in Agenda)
+    const headerAvailBtn = screen.getByTestId('provider-header-availability-toggle');
+    fireEvent.click(headerAvailBtn);
     expect(onToggleAvailability).toHaveBeenCalledWith(MOCK_PROVIDER);
+
+    // Agenda renders weekly calendar without a duplicate availability toggle
+    fireEvent.click(screen.getByTestId('provider-core-tab-calendar'));
+    expect(screen.queryByTestId('agenda-availability-toggle')).toBeNull();
     expect(screen.getByTestId('mock-availability-calendar')).toBeInTheDocument();
 
     // Ma Fiche groups Profil & Tarifs, Services, and Vérification CIN
@@ -701,8 +704,8 @@ describe('UI/UX Upgrades & Cleanup Quick Wins', () => {
     expect(screen.getByText('Tableau électrique Agdal')).toBeInTheDocument();
   });
 
-  it('renders sticky MobileBottomNav for Client (Accueil, Explorer, + Besoin, Demandes, Profil) and Maâlem (Offres, Missions, Agenda, Portefeuille)', () => {
-    const { rerender } = render(
+  it('renders sticky MobileBottomNav for Client (Accueil, Explorer, + Besoin, Demandes, Profil) and Maâlem (Offres, Agenda, Ma Fiche, Portefeuille) with accurate active states', () => {
+    const { unmount } = render(
       <MemoryRouter initialEntries={['/']}>
         <MarketplaceContext.Provider
           value={createMockContext({
@@ -720,24 +723,39 @@ describe('UI/UX Upgrades & Cleanup Quick Wins', () => {
     expect(screen.getByTestId('mobile-nav-post-need').textContent).toContain('Besoin');
     expect(screen.getByTestId('mobile-nav-requests').textContent).toContain('Demandes');
     expect(screen.getByTestId('mobile-nav-profile').textContent).toContain('Profil');
+    unmount();
 
-    rerender(
-      <MemoryRouter initialEntries={['/provider/dashboard']}>
-        <MarketplaceContext.Provider
-          value={createMockContext({
-            activeWorkspaceMode: 'provider',
-          })}
-        >
-          <MobileBottomNav />
-        </MarketplaceContext.Provider>
-      </MemoryRouter>
-    );
+    const routeExpectations: Array<{ route: string; activeTestId: string }> = [
+      { route: '/provider/dashboard', activeTestId: 'mobile-nav-offers' },
+      { route: '/provider/missions', activeTestId: 'mobile-nav-offers' },
+      { route: '/provider/calendar', activeTestId: 'mobile-nav-agenda' },
+      { route: '/provider/card', activeTestId: 'mobile-nav-card' },
+      { route: '/provider/verification', activeTestId: 'mobile-nav-card' },
+      { route: '/provider/wallet', activeTestId: 'mobile-nav-wallet' },
+      { route: '/provider/earnings', activeTestId: 'mobile-nav-wallet' },
+    ];
 
-    expect(screen.getByTestId('mobile-bottom-nav')).toHaveAttribute('data-mode', 'provider');
-    expect(screen.getByTestId('mobile-nav-offers').textContent).toContain('Offres');
-    expect(screen.getByTestId('mobile-nav-missions').textContent).toContain('Missions');
-    expect(screen.getByTestId('mobile-nav-agenda').textContent).toContain('Agenda');
-    expect(screen.getByTestId('mobile-nav-wallet').textContent).toContain('Portefeuille');
+    for (const { route, activeTestId } of routeExpectations) {
+      const { unmount: unmountRoute } = render(
+        <MemoryRouter initialEntries={[route]}>
+          <MarketplaceContext.Provider
+            value={createMockContext({
+              activeWorkspaceMode: 'provider',
+            })}
+          >
+            <MobileBottomNav />
+          </MarketplaceContext.Provider>
+        </MemoryRouter>
+      );
+
+      expect(screen.getByTestId('mobile-bottom-nav')).toHaveAttribute('data-mode', 'provider');
+      expect(screen.getByTestId('mobile-nav-offers').textContent).toContain('Offres');
+      expect(screen.getByTestId('mobile-nav-agenda').textContent).toContain('Agenda');
+      expect(screen.getByTestId('mobile-nav-card').textContent).toContain('Ma Fiche');
+      expect(screen.getByTestId('mobile-nav-wallet').textContent).toContain('Portefeuille');
+      expect(screen.getByTestId(activeTestId)).toHaveAttribute('data-active', 'true');
+      unmountRoute();
+    }
   });
 
   it('guides clients through the 3-step PostJobModal wizard (Trade icons -> Urgency & 1-3 Photos -> WhatsApp Phone)', async () => {
@@ -931,6 +949,81 @@ describe('UI/UX Upgrades & Cleanup Quick Wins', () => {
     expect(waToggle.checked).toBe(true);
     fireEvent.click(waToggle);
     expect(waToggle.checked).toBe(false);
+  });
+
+  it('displays unified onboarding completion percentage across header and Ma Fiche, and renders OFPPT Verified badge on ProviderCard', () => {
+    const ofpptProvider: VettedProvider = {
+      ...MOCK_PROVIDER,
+      ofpptVerified: true,
+    };
+
+    const { unmount } = render(
+      <ToastProvider>
+        <ProviderCard
+          provider={ofpptProvider}
+          lang="fr"
+          t={TRANSLATIONS.fr}
+          onViewDetails={vi.fn()}
+          onBookProvider={vi.fn()}
+        />
+      </ToastProvider>
+    );
+    expect(screen.getByTestId('ofppt-verified-badge')).toBeInTheDocument();
+    expect(screen.getByTestId('ofppt-verified-badge').textContent).toContain('OFPPT');
+    unmount();
+
+    const { unmount: unmountNoOfppt } = render(
+      <ToastProvider>
+        <ProviderCard
+          provider={{ ...MOCK_PROVIDER, ofpptVerified: false }}
+          lang="fr"
+          t={TRANSLATIONS.fr}
+          onViewDetails={vi.fn()}
+          onBookProvider={vi.fn()}
+        />
+      </ToastProvider>
+    );
+    expect(screen.queryByTestId('ofppt-verified-badge')).toBeNull();
+    unmountNoOfppt();
+
+    render(
+      <ToastProvider>
+        <ProviderDashboard
+          lang="fr"
+          t={TRANSLATIONS.fr}
+          firebaseUser={MOCK_USER}
+          userProfile={MOCK_MAALEM_PROFILE}
+          signupRoleIntent={null}
+          ownProvider={{ ...MOCK_PROVIDER, verifiedBadge: false }}
+          systemSettings={DEFAULT_SYSTEM_SETTINGS}
+          bookingActionError={null}
+          onDismissError={vi.fn()}
+          bookings={MOCK_BOOKINGS}
+          openJobPosts={[]}
+          myProposalsByJobId={{}}
+          jobActionError={null}
+          onDismissJobError={vi.fn()}
+          onSubmitJobProposal={vi.fn()}
+          onWithdrawJobProposal={vi.fn()}
+          onToggleProviderAvailability={vi.fn()}
+          onSaveFullProviderCard={vi.fn()}
+          onOpenAuth={vi.fn()}
+          onOpenChat={vi.fn()}
+          onOpenBookingDetail={vi.fn()}
+          onOpenCancel={vi.fn()}
+          onUpdateBookingStatus={vi.fn()}
+        />
+      </ToastProvider>
+    );
+
+    const headerBannerText = screen.getByTestId('provider-header-completion-percent').textContent ?? '';
+    const headerPctMatch = headerBannerText.match(/(\d+)%/);
+    expect(headerPctMatch).not.toBeNull();
+
+    fireEvent.click(screen.getByTestId('provider-core-tab-card'));
+    expect(screen.getByTestId('card-studio-completion-percent').textContent).toBe(
+      `${headerPctMatch?.[1]}%`
+    );
   });
 });
 

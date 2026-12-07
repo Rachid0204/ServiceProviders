@@ -125,10 +125,35 @@ export class FirestoreRestError extends Error {
   }
 }
 
-export function resolveFirestoreRestConfig(): FirestoreRestConfig {
-  let projectId = process.env.VITE_FIREBASE_PROJECT_ID?.trim() || '';
-  let databaseId = process.env.VITE_FIREBASE_DATABASE_ID?.trim() || '';
+const DEFAULT_FIREBASE_PROJECT_ID = 'serviceproviders-530c4';
+const DEFAULT_FIRESTORE_DATABASE_ID = 'ai-studio-721fde67-a110-4e25-bcc2-2f011a526460';
 
+function sanitizeEnvValue(raw: string | undefined): string {
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+  if (!trimmed || trimmed.startsWith('YOUR_')) return '';
+  return trimmed;
+}
+
+function sanitizeDatabaseId(raw: string | undefined): string {
+  const trimmed = sanitizeEnvValue(raw);
+  if (!trimmed) return '';
+  // Guard against misconfigured "DEFAULT" (missing parentheses) or invalid uppercase strings
+  if (trimmed === 'DEFAULT' || trimmed === 'default') return '';
+  return trimmed;
+}
+
+export function resolveFirestoreRestConfig(
+  env: Record<string, string | undefined> = process.env
+): FirestoreRestConfig {
+  let projectId =
+    sanitizeEnvValue(env.FIREBASE_PROJECT_ID) || sanitizeEnvValue(env.VITE_FIREBASE_PROJECT_ID);
+  let databaseId =
+    sanitizeDatabaseId(env.FIREBASE_FIRESTORE_DATABASE_ID) ||
+    sanitizeDatabaseId(env.VITE_FIREBASE_FIRESTORE_DATABASE_ID) ||
+    sanitizeDatabaseId(env.VITE_FIREBASE_DATABASE_ID);
+
+  let configProjectId = '';
+  let configDatabaseId = '';
   try {
     const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
     if (fs.existsSync(cfgPath)) {
@@ -136,16 +161,29 @@ export function resolveFirestoreRestConfig(): FirestoreRestConfig {
         projectId?: string;
         firestoreDatabaseId?: string;
       };
-      if (!projectId && parsed.projectId) projectId = parsed.projectId;
-      if (!databaseId && parsed.firestoreDatabaseId) databaseId = parsed.firestoreDatabaseId;
+      configProjectId = sanitizeEnvValue(parsed.projectId);
+      configDatabaseId = sanitizeDatabaseId(parsed.firestoreDatabaseId);
     }
   } catch {
     // fallback below
   }
 
+  const resolvedProjectId = projectId || configProjectId || DEFAULT_FIREBASE_PROJECT_ID;
+  let resolvedDatabaseId = databaseId || configDatabaseId || DEFAULT_FIRESTORE_DATABASE_ID;
+
+  // Prevent accidentally routing the provisioned project to "(default)" when its named DB is required
+  if (
+    resolvedProjectId === DEFAULT_FIREBASE_PROJECT_ID &&
+    resolvedDatabaseId === '(default)' &&
+    !sanitizeDatabaseId(env.FIREBASE_FIRESTORE_DATABASE_ID) &&
+    !sanitizeDatabaseId(env.VITE_FIREBASE_FIRESTORE_DATABASE_ID)
+  ) {
+    resolvedDatabaseId = configDatabaseId || DEFAULT_FIRESTORE_DATABASE_ID;
+  }
+
   return {
-    projectId: projectId || 'serviceproviders-530c4',
-    databaseId: databaseId || '(default)',
+    projectId: resolvedProjectId,
+    databaseId: resolvedDatabaseId,
     baseOrigin: 'https://firestore.googleapis.com',
   };
 }

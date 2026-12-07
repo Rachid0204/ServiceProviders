@@ -591,7 +591,7 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
                     >
                       <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
                       <span>{interpolateCopy(copy.notifyWhatsapp, { v0: selected.phone })}</span>
-                      <ExternalLink className="w-3 h-3 text-slate-400" />
+                      <ExternalLink className="w-3 h-3 text-slate-400 rtl:-scale-x-100" />
                     </a>
                   )}
                 </div>

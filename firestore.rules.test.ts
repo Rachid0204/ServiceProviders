@@ -201,9 +201,10 @@ test('Open Client Job Board & Proposal Privacy Rules: validated jobPosts, isolat
 });
 
 test('Phase 2 Security & Indexes: 12 categories, /services catalog, strictly private /providerDocuments KYC (Firestore + Storage), /favorites, and firestore.indexes.json', () => {
-  // 12 categories validated in Firestore rules
+  const categoryFnMatch = rulesContent.match(/function isValidCategory\(cat\)\s*\{[\s\S]*?\}/);
+  assert.ok(categoryFnMatch, 'Missing isValidCategory function in firestore.rules');
   for (const cat of ['Menuiserie', 'Serrurerie', 'Électroménager', 'Jardinage', 'Déménagement', 'Maçonnerie']) {
-    assert.ok(rulesContent.includes(`cat == '${cat}'`), `Missing category ${cat} in firestore.rules`);
+    assert.ok(categoryFnMatch[0].includes(`'${cat}'`), `Missing category ${cat} in firestore.rules`);
   }
 
   // Services catalog rules
@@ -537,16 +538,20 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
   const http = await import('node:http');
   const os = await import('node:os');
 
-  const jarPath = path.join(
-    os.homedir(),
-    '.cache',
-    'firebase',
-    'emulators',
-    'cloud-firestore-emulator-v1.19.8.jar'
-  );
+  const emulatorDir = path.join(os.homedir(), '.cache', 'firebase', 'emulators');
+  const emulatorJars = fs.existsSync(emulatorDir)
+    ? fs
+        .readdirSync(emulatorDir)
+        .filter((f) => /^cloud-firestore-emulator-v.*\.jar$/.test(f))
+        .sort()
+    : [];
+  const jarPath =
+    emulatorJars.length > 0
+      ? path.join(emulatorDir, emulatorJars[emulatorJars.length - 1])
+      : path.join(emulatorDir, 'cloud-firestore-emulator-v1.19.8.jar');
   assert.ok(
     fs.existsSync(jarPath),
-    `Firestore Emulator JAR missing at ${jarPath}; live Firestore rules verification cannot be skipped`
+    `Firestore Emulator JAR missing in ${emulatorDir}; live Firestore rules verification cannot be skipped`
   );
 
   const port = 8091;
@@ -727,9 +732,13 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
   }
 
   async function getDocument(params: {
-    token: string;
+    token?: string;
     docPath: string;
   }): Promise<{ status: number; body: string }> {
+    const headers: Record<string, string> = {};
+    if (params.token) {
+      headers.Authorization = `Bearer ${params.token}`;
+    }
     return new Promise((resolve, reject) => {
       const req = http.request(
         {
@@ -737,9 +746,7 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
           port,
           path: `${dbBase}/${params.docPath}`,
           method: 'GET',
-          headers: {
-            Authorization: `Bearer ${params.token}`,
-          },
+          headers,
         },
         (res) => {
           let body = '';
@@ -2799,6 +2806,360 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
     200,
     `Legacy CMI escrow in_progress -> completed preserving escrow_held must succeed: ${cmiCompleteRes.body}`
   );
+
+  // =========================================================================
+  // Security, Firebase Rules & Data Integrity Hardening Regression Suite
+  // =========================================================================
+
+  // 1. Lock cinStatus ('not_submitted') and ofpptVerified (false) on non-admin /providers/{uid} create
+  const newProvToken = makeJwt({ uid: 'prov_new_sec' });
+  const seedNewProvUser = await commitWrite({
+    token: 'owner',
+    docPath: 'users/prov_new_sec',
+    data: {
+      uid: 'prov_new_sec',
+      role: 'provider',
+      fullName: 'Maâlem Nouveau',
+      phone: '+212661778899',
+      city: 'Casablanca',
+      neighborhood: 'Anfa',
+      languagePref: 'fr',
+      verifiedBadge: false,
+      accountStatus: 'active',
+    },
+    rawTimestampFields: { createdAt: fixedCreatedIso },
+  });
+  assert.equal(seedNewProvUser.status, 200);
+
+  const baseNewProviderCard = {
+    uid: 'prov_new_sec',
+    fullNameFr: 'Maâlem Nouveau',
+    fullNameAr: 'المعلم الجديد',
+    category: 'Plomberie',
+    bioFr: 'Plombier expérimenté disponible à Casablanca Anfa.',
+    bioAr: 'سباك ذو خبرة متوفر في الدار البيضاء أنفا.',
+    hourlyRateMAD: 150,
+    fixedVisitFeeMAD: 70,
+    experienceYears: 5,
+    skills: ['Plomberie'],
+    portfolioImages: ['/src/assets/images/service_plumbing_repair_1794980477189.jpg'],
+    ratingAvg: 5,
+    reviewCount: 0,
+    isAvailableNow: true,
+    verifiedBadge: false,
+    phoneMasked: '+212 661 ••• •99',
+    location: { lat: 33.5883, lng: -7.6325, city: 'Casablanca', quartier: 'Anfa' },
+  };
+
+  const spoofCinVerifiedCreate = await commitWrite({
+    token: newProvToken,
+    docPath: 'providers/prov_new_sec',
+    data: { ...baseNewProviderCard, cinStatus: 'verified', ofpptVerified: false },
+    requestTimeFields: ['createdAt', 'updatedAt'],
+    currentDocumentExists: false,
+  });
+  assert.equal(
+    spoofCinVerifiedCreate.status,
+    403,
+    'Non-admin provider creation with cinStatus: "verified" must be denied'
+  );
+
+  const spoofOfpptTrueCreate = await commitWrite({
+    token: newProvToken,
+    docPath: 'providers/prov_new_sec',
+    data: { ...baseNewProviderCard, cinStatus: 'not_submitted', ofpptVerified: true },
+    requestTimeFields: ['createdAt', 'updatedAt'],
+    currentDocumentExists: false,
+  });
+  assert.equal(
+    spoofOfpptTrueCreate.status,
+    403,
+    'Non-admin provider creation with ofpptVerified: true must be denied'
+  );
+
+  const legitNewProviderCreate = await commitWrite({
+    token: newProvToken,
+    docPath: 'providers/prov_new_sec',
+    data: { ...baseNewProviderCard, cinStatus: 'not_submitted', ofpptVerified: false },
+    requestTimeFields: ['createdAt', 'updatedAt'],
+    currentDocumentExists: false,
+  });
+  assert.equal(
+    legitNewProviderCreate.status,
+    200,
+    `Legitimate provider creation with cinStatus: 'not_submitted' and ofpptVerified: false must succeed: ${legitNewProviderCreate.body}`
+  );
+
+  const newProvCreatedIso =
+    JSON.parse(legitNewProviderCreate.body).writeResults?.[0]?.transformResults?.[0]?.timestampValue ??
+    fixedCreatedIso;
+
+  // 1B. Action 1C: Provider cannot flip cinStatus to 'pending' without an atomic providerDocuments/{uid} submission,
+  // nor escalate to 'verified', but CAN atomically submit providerDocuments/{uid} + set cinStatus: 'pending'.
+  const standaloneCinPendingAttempt = await commitWrite({
+    token: newProvToken,
+    docPath: 'providers/prov_new_sec',
+    data: { ...baseNewProviderCard, cinStatus: 'pending', ofpptVerified: false },
+    rawTimestampFields: { createdAt: newProvCreatedIso },
+    requestTimeFields: ['updatedAt'],
+    currentDocumentExists: true,
+  });
+  assert.equal(
+    standaloneCinPendingAttempt.status,
+    403,
+    'Provider updating cinStatus to pending without an atomic providerDocuments submission must be denied'
+  );
+
+  const atomicKycSubmitBatch = await commitBatch({
+    token: newProvToken,
+    ops: [
+      {
+        type: 'update',
+        docPath: 'providerDocuments/prov_new_sec',
+        data: {
+          uid: 'prov_new_sec',
+          cinNumberMasked: 'BK••••56',
+          cinFrontUrl: 'https://firebasestorage.googleapis.com/v0/b/test/o/kyc%2Ffront.jpg?alt=media',
+          cinBackUrl: 'https://firebasestorage.googleapis.com/v0/b/test/o/kyc%2Fback.jpg?alt=media',
+          status: 'submitted',
+        },
+        requestTimeFields: ['submittedAt', 'updatedAt'],
+        currentDocumentExists: false,
+      },
+      {
+        type: 'update',
+        docPath: 'providers/prov_new_sec',
+        data: { ...baseNewProviderCard, cinStatus: 'pending', ofpptVerified: false },
+        rawTimestampFields: { createdAt: newProvCreatedIso },
+        requestTimeFields: ['updatedAt'],
+        currentDocumentExists: true,
+      },
+    ],
+  });
+  assert.equal(
+    atomicKycSubmitBatch.status,
+    200,
+    `Atomic KYC writeBatch (providerDocuments + providers.cinStatus='pending') must succeed: ${atomicKycSubmitBatch.body}`
+  );
+
+  // 2. Booking create must verify exists(/providers/$(incoming().providerId))
+  const orphanProviderBooking = await commitWrite({
+    token: clientToken,
+    docPath: 'bookings/bk_ghost_provider',
+    data: {
+      ...baseBookingData,
+      bookingRef: 'MK-GHOST1',
+      providerId: 'non_existent_provider_uid',
+      paymentMethod: 'cash_on_completion',
+      paymentStatus: 'unpaid_cod',
+    },
+    requestTimeFields: ['createdAt', 'updatedAt'],
+    currentDocumentExists: false,
+  });
+  assert.equal(
+    orphanProviderBooking.status,
+    403,
+    'Booking creation targeting a non-existent providerId must be denied'
+  );
+
+  // 3. Proposals on jobPosts require isVerifiedCinProvider() AND monetized lead unlock verification
+  const seedMonetizedJobPost = await commitWrite({
+    token: 'owner',
+    docPath: 'jobPosts/job_monetized_1',
+    data: {
+      jobRef: 'JOB-M01',
+      clientId: 'client1',
+      clientName: 'Salma Bennani',
+      clientPhoneMasked: '+212 661 ••• •67',
+      category: 'Plomberie',
+      title: 'Fuite tuyau principal',
+      description: 'Intervention rapide demandée pour fuite importante dans la salle de bain.',
+      city: 'Casablanca',
+      neighborhood: 'Maârif',
+      preferredDate: '2026-11-30',
+      preferredTimeSlot: '09:00 - 12:00',
+      urgency: 'urgent',
+      budgetMad: 600,
+      status: 'open',
+      proposalCount: 0,
+    },
+    rawTimestampFields: { createdAt: fixedCreatedIso, updatedAt: fixedCreatedIso },
+  });
+  assert.equal(seedMonetizedJobPost.status, 200);
+
+  const seedMonetizedLead = await commitWrite({
+    token: 'owner',
+    docPath: 'leads/job_monetized_1',
+    data: {
+      clientId: 'client1',
+      jobRef: 'MLK-M1',
+      title: 'Fuite tuyau principal',
+      trade: 'Plomberie',
+      city: 'Casablanca',
+      neighborhood: 'Maârif',
+      creditCost: 2,
+      unlockedCount: 1,
+      maxUnlocks: 3,
+      unlockedBy: ['prov1'],
+      unreachableFlags: [],
+      refundedUids: [],
+      status: 'open',
+      clientPhoneVerified: true,
+    },
+    rawTimestampFields: { createdAt: fixedCreatedIso, updatedAt: fixedCreatedIso },
+  });
+  assert.equal(seedMonetizedLead.status, 200);
+
+  // 3a. Unverified provider (prov_new_sec, verifiedBadge: false) cannot submit proposal
+  const unverifiedProposalAttempt = await commitWrite({
+    token: newProvToken,
+    docPath: 'jobPosts/job_monetized_1/proposals/prov_new_sec',
+    data: {
+      ...baseProposalData,
+      jobId: 'job_monetized_1',
+      providerId: 'prov_new_sec',
+      providerName: 'Maâlem Nouveau',
+      providerPhone: '+212661778899',
+      providerVerified: false,
+    },
+    requestTimeFields: ['createdAt', 'updatedAt'],
+    currentDocumentExists: false,
+  });
+  assert.equal(
+    unverifiedProposalAttempt.status,
+    403,
+    'Unverified provider must not be allowed to submit proposals'
+  );
+
+  // 3b. Verified provider (prov2) who has NOT unlocked leads/job_monetized_1 cannot submit a free proposal
+  const nonUnlockingProposalAttempt = await commitWrite({
+    token: provider2Token,
+    docPath: 'jobPosts/job_monetized_1/proposals/prov2',
+    data: {
+      ...baseProposalData,
+      jobId: 'job_monetized_1',
+      providerId: 'prov2',
+      providerName: 'Maâlem Youssef',
+      providerPhone: '+212661112233',
+      providerCategory: 'Électricité',
+      providerCity: 'Rabat',
+      providerVerified: true,
+    },
+    requestTimeFields: ['createdAt', 'updatedAt'],
+    currentDocumentExists: false,
+  });
+  assert.equal(
+    nonUnlockingProposalAttempt.status,
+    403,
+    'Verified provider who did not unlock the monetized lead must be denied free proposal submission'
+  );
+
+  // 3c. Verified provider (prov1) who HAS unlocked leads/job_monetized_1 CAN submit a proposal
+  const unlockedProposalAttempt = await commitWrite({
+    token: providerToken,
+    docPath: 'jobPosts/job_monetized_1/proposals/prov1',
+    data: {
+      ...baseProposalData,
+      jobId: 'job_monetized_1',
+      providerId: 'prov1',
+      providerName: 'Maâlem Karim Pro',
+      providerVerified: true,
+    },
+    requestTimeFields: ['createdAt', 'updatedAt'],
+    currentDocumentExists: false,
+  });
+  assert.equal(
+    unlockedProposalAttempt.status,
+    200,
+    `Verified provider who unlocked the monetized lead must be able to submit proposal: ${unlockedProposalAttempt.body}`
+  );
+
+  // 4. system_config/topup_instructions: anonymous & regular clients denied; registered provider & admin allowed; schema enforced
+  const seedTopupConfig = await commitWrite({
+    token: 'owner',
+    docPath: 'system_config/topup_instructions',
+    data: {
+      bankName: 'CIH Bank',
+      rib: '230 780 0001234567890123 45',
+      supportWhatsAppPhone: '+212661234567',
+      platformFeePct: 0,
+    },
+    rawTimestampFields: { updatedAt: fixedCreatedIso },
+  });
+  assert.equal(seedTopupConfig.status, 200);
+
+  const anonTopupRead = await getDocument({ docPath: 'system_config/topup_instructions' });
+  assert.equal(
+    anonTopupRead.status,
+    403,
+    'Anonymous unauthenticated GET to system_config/topup_instructions must be denied'
+  );
+
+  const clientTopupRead = await getDocument({
+    token: clientToken,
+    docPath: 'system_config/topup_instructions',
+  });
+  assert.equal(
+    clientTopupRead.status,
+    403,
+    'Regular non-provider client GET to system_config/topup_instructions must be denied'
+  );
+
+  const providerTopupRead = await getDocument({
+    token: providerToken,
+    docPath: 'system_config/topup_instructions',
+  });
+  assert.equal(
+    providerTopupRead.status,
+    200,
+    `Registered provider GET to system_config/topup_instructions must succeed: ${providerTopupRead.body}`
+  );
+
+  const adminTopupRead = await getDocument({
+    token: adminToken,
+    docPath: 'system_config/topup_instructions',
+  });
+  assert.equal(
+    adminTopupRead.status,
+    200,
+    `Admin GET to system_config/topup_instructions must succeed: ${adminTopupRead.body}`
+  );
+
+  const superAdminInvalidConfigWrite = await commitWrite({
+    token: adminToken,
+    docPath: 'system_config/topup_instructions',
+    data: {
+      bankName: 'CIH Bank',
+      injectedShadowKey: 'not_allowed',
+    },
+    requestTimeFields: ['updatedAt'],
+    currentDocumentExists: true,
+  });
+  assert.equal(
+    superAdminInvalidConfigWrite.status,
+    403,
+    'system_config write with unexpected schema keys must be denied'
+  );
+
+  const superAdminValidConfigWrite = await commitWrite({
+    token: adminToken,
+    docPath: 'system_config/topup_instructions',
+    data: {
+      bankName: 'Attijariwafa Bank',
+      rib: '007 780 0001234567890123 45',
+      supportWhatsAppPhone: '+212661000000',
+      platformFeePct: 0,
+      updatedByUid: 'admin1',
+      updatedByEmail: 'admin1@test.ma',
+    },
+    requestTimeFields: ['updatedAt'],
+    currentDocumentExists: true,
+  });
+  assert.equal(
+    superAdminValidConfigWrite.status,
+    200,
+    `Valid system_config/topup_instructions update by Super Admin must succeed: ${superAdminValidConfigWrite.body}`
+  );
 });
 
 test('Lead Credit Monetization Rules, Storage Receipts & Composite Indexes: provider_wallets, wallet_ledger, topup_requests, leads, private/contact', () => {
@@ -2826,5 +3187,32 @@ test('Lead Credit Monetization Rules, Storage Receipts & Composite Indexes: prov
   }
 });
 
+test('Storage rules review photo lock & Law 09-08 pre-Auth Storage erasure order', () => {
+  assert.ok(storageRulesContent.includes('function isBookingClient(bookingId)'));
+  assert.ok(
+    storageRulesContent.includes(
+      'allow create, update: if isOwner(userId) && isBookingClient(bookingId) && isValidImageUpload();'
+    ),
+    'storage.rules must restrict /reviews/{bookingId}/{userId}/{fileName} uploads to the booking client'
+  );
+  assert.ok(
+    storageRulesContent.includes(
+      'allow delete: if (isOwner(userId) && isBookingClient(bookingId)) || isAdmin();'
+    ),
+    'storage.rules must allow booking client or admin to delete review photos'
+  );
 
+  const authHookSrc = fs.readFileSync(
+    path.resolve(import.meta.dirname, 'src/hooks/useMarketplaceAuth.ts'),
+    'utf8'
+  );
+  const storageEraseIdx = authHookSrc.indexOf('collectAccountStorageUrlsToDelete');
+  const deleteObjectIdx = authHookSrc.indexOf('deleteObject(storageRef(storageInstance, url))');
+  const serverDeleteIdx = authHookSrc.indexOf("fetch('/api/account/delete'");
+  const authDeleteIdx = authHookSrc.indexOf('deleteCurrentAuthUser(');
 
+  assert.ok(storageEraseIdx > 0, 'useMarketplaceAuth.ts must collect Storage URLs via collectAccountStorageUrlsToDelete');
+  assert.ok(deleteObjectIdx > 0, 'useMarketplaceAuth.ts must delete collected Storage objects');
+  assert.ok(serverDeleteIdx > deleteObjectIdx, 'Storage erasure must run strictly BEFORE /api/account/delete');
+  assert.ok(authDeleteIdx > deleteObjectIdx, 'Storage erasure must run strictly BEFORE deleteCurrentAuthUser');
+});

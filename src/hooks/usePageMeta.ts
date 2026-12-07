@@ -190,7 +190,11 @@ export function buildProviderProfileMeta(params: {
   }
 
   const locationText = [cityLabel, quartier].filter(Boolean).join(' – ');
-  const rateText = hourlyRateMAD ? `${hourlyRateMAD} DH/h` : '';
+  const rateText = hourlyRateMAD
+    ? lang === 'ar'
+      ? `${hourlyRateMAD} د.م./ساعة`
+      : `${hourlyRateMAD} DH/h`
+    : '';
 
   if (lang === 'ar') {
     return {

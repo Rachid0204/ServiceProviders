@@ -136,7 +136,7 @@ export const AuditLogsModule: React.FC<AuditLogsModuleProps> = ({ lang, logs }) 
                             {isOpen ? (
                               <ChevronDown className="w-3.5 h-3.5" />
                             ) : (
-                              <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                              <ChevronRight className="w-3.5 h-3.5 rtl:-scale-x-100" />
                             )}
                           </button>
                         </td>

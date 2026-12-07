@@ -30,6 +30,7 @@ export const ADMIN_COPY = {
       roleLoadingBody: 'Validation de votre rôle administrateur en cours.',
       ofpptGrantReason: 'Attribution badge Diplômé OFPPT/ISTA',
       ofpptRevokeReason: 'Retrait badge Diplômé OFPPT/ISTA',
+      toggleLangLabel: 'AR',
     },
     overview: {
       title: "Vue d'ensemble",
@@ -448,6 +449,7 @@ export const ADMIN_COPY = {
       roleLoadingBody: 'يتم الآن تأكيد صلاحيات حسابك الإداري.',
       ofpptGrantReason: 'منح شارة خريج OFPPT/ISTA',
       ofpptRevokeReason: 'سحب شارة خريج OFPPT/ISTA',
+      toggleLangLabel: 'FR',
     },
     overview: {
       title: 'النظرة العامة التنفيذية',

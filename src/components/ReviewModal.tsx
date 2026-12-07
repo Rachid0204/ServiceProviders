@@ -1,4 +1,4 @@
-import { uiText } from '../i18n/uiCopy';
+import { interpolateCopy, uiText } from '../i18n/uiCopy';
 import React, { useState } from 'react';
 import { X, Star, CheckCircle2, ChevronDown, ChevronUp, Camera, AlertCircle } from 'lucide-react';
 import type {
@@ -141,7 +141,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                   key={star}
                   type="button"
                   onClick={() => setRating(star)}
-                  aria-label={`${star} stars`}
+                  aria-label={interpolateCopy(uiText(isAr).ux.ratingStarsAria, { v0: star })}
                   className={`p-2 rounded-lg border transition-colors cursor-pointer flex items-center gap-1 ${
                     star <= rating
                       ? 'bg-amber-50 border-amber-300 text-amber-600'

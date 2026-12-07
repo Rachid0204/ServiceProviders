@@ -34,7 +34,10 @@ import {
   clearTermsAcceptedIntent,
   preserveProtectedUserFields,
   preserveProtectedProviderFields,
+  collectAccountStorageUrlsToDelete,
+  getAccountStoragePrefixesToSweep,
 } from '../utils/authHelpers';
+export { collectAccountStorageUrlsToDelete, getAccountStoragePrefixesToSweep };
 import {
   sanitizeServiceNeighborhoods,
   sanitizeServiceRadiusKm,
@@ -769,28 +772,113 @@ export function useMarketplaceAuth(onLanguageSync: (lang: LanguageCode) => void)
     const uid = firebaseUser.uid;
     const trimmedPassword = typeof password === 'string' ? password : '';
 
-    // If caller supplied a password for re-authentication, refresh credentials first so auth_time is recent
+    // 1. Ensure recent authentication BEFORE erasing any Storage objects so failed re-auth never causes partial deletion
     if (trimmedPassword) {
       await reauthenticateCurrentUser(trimmedPassword);
+    } else if (typeof firebaseUser.getIdTokenResult === 'function') {
+      try {
+        const tokenRes = await firebaseUser.getIdTokenResult();
+        const authTimeRaw = tokenRes?.claims?.auth_time;
+        const authTimeSec =
+          typeof authTimeRaw === 'number'
+            ? authTimeRaw
+            : typeof authTimeRaw === 'string'
+              ? Number(authTimeRaw)
+              : tokenRes?.authTime
+                ? Math.floor(Date.parse(tokenRes.authTime) / 1000)
+                : NaN;
+        const nowSec = Math.floor(Date.now() / 1000);
+        if (Number.isFinite(authTimeSec) && nowSec - authTimeSec > 270) {
+          const hasGoogleProvider = firebaseUser.providerData.some(
+            (p) => p.providerId === 'google.com'
+          );
+          if (hasGoogleProvider) {
+            await reauthenticateCurrentUser();
+          } else {
+            const reauthErr = new Error('auth/requires-recent-login') as Error & {
+              code?: string;
+            };
+            reauthErr.code = 'auth/requires-recent-login';
+            throw reauthErr;
+          }
+        }
+      } catch (err) {
+        const code =
+          err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+        if (code === 'auth/requires-recent-login') {
+          throw err;
+        }
+        // Proceed and let backend/Auth enforce freshness if token inspection is unavailable
+      }
     }
 
-    // Collect any Storage KYC/document URLs prior to Firestore document deletion (best-effort Law 09-08 cleanup)
-    const storageUrlsToDelete: string[] = [];
+    // 2. Law 09-08 Storage Erasure: collect all KYC, portfolio & user Storage URLs and erase them
+    //    WHILE the user's Auth token is still valid (strictly PRIOR to Auth account deletion / revocation).
+    let kycData: Record<string, unknown> | null = null;
+    let providerData: Record<string, unknown> | null = null;
     try {
       const kycSnap = await getDoc(doc(db, 'providerDocuments', uid));
       if (kycSnap.exists()) {
-        const kycData = kycSnap.data();
-        for (const field of ['cinRectoUrl', 'cinVersoUrl', 'selfieUrl', 'diplomaUrl']) {
-          const val = kycData?.[field];
-          if (typeof val === 'string' && val.startsWith('https://')) {
-            storageUrlsToDelete.push(val);
-          }
-        }
+        kycData = kycSnap.data() as Record<string, unknown>;
       }
     } catch {
       // Non-blocking if providerDocuments does not exist
     }
+    try {
+      const providerSnap = await getDoc(doc(db, 'providers', uid));
+      if (providerSnap.exists()) {
+        providerData = providerSnap.data() as Record<string, unknown>;
+      }
+    } catch {
+      // Non-blocking if providers doc does not exist
+    }
 
+    const storageUrlsToDelete = collectAccountStorageUrlsToDelete(kycData, providerData);
+    const storagePrefixesToSweep = getAccountStoragePrefixesToSweep(uid);
+
+    try {
+      const { getStorage, ref: storageRef, deleteObject, listAll } = await import('firebase/storage');
+      const storageInstance = getStorage(app);
+
+      // Delete every referenced HTTPS Storage URL from providerDocuments and providers
+      for (const url of storageUrlsToDelete) {
+        try {
+          await deleteObject(storageRef(storageInstance, url));
+        } catch {
+          // Ignore already-deleted or external non-bucket URLs
+        }
+      }
+
+      // Sweep all owner-scoped Storage prefixes (KYC subfolders, portfolio, user profile files)
+      const sweepPrefix = async (prefixPath: string, depth = 0): Promise<void> => {
+        if (depth > 2) return;
+        try {
+          const listing = await listAll(storageRef(storageInstance, prefixPath));
+          await Promise.all(
+            listing.items.map(async (itemRef) => {
+              try {
+                await deleteObject(itemRef);
+              } catch {
+                // Best-effort per-object deletion
+              }
+            })
+          );
+          for (const subPrefix of listing.prefixes) {
+            await sweepPrefix(subPrefix.fullPath, depth + 1);
+          }
+        } catch {
+          // Ignore missing folders or unauthorized prefixes
+        }
+      };
+
+      for (const prefixPath of storagePrefixesToSweep) {
+        await sweepPrefix(prefixPath);
+      }
+    } catch {
+      // Non-blocking if Storage is unavailable in offline/test environments
+    }
+
+    // 3. Delete Firestore documents & Auth account via server endpoint (with offline fallback)
     const invokeServerDelete = async (forceRefresh = true): Promise<Response | null> => {
       if (typeof fetch !== 'function' || typeof firebaseUser.getIdToken !== 'function') {
         return null;
@@ -852,19 +940,6 @@ export function useMarketplaceAuth(onLanguageSync: (lang: LanguageCode) => void)
         throw err;
       }
       // Network/offline fallback handled below
-    }
-
-    // Best-effort Storage KYC object cleanup while session or token is still valid (or before fallback delete)
-    if (storageUrlsToDelete.length > 0) {
-      const { getStorage, ref: storageRef, deleteObject } = await import('firebase/storage');
-      const storageInstance = getStorage(app);
-      for (const url of storageUrlsToDelete) {
-        try {
-          await deleteObject(storageRef(storageInstance, url));
-        } catch {
-          // Ignore already-deleted or permission-expired storage objects
-        }
-      }
     }
 
     if (!serverHandled) {

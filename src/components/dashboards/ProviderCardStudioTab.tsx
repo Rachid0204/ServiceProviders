@@ -17,12 +17,19 @@ import {
   ProviderCardSkillsSection,
 } from './ProviderCardMediaSkills';
 import { ProviderServiceZonesPicker } from './ProviderServiceZonesPicker';
+import {
+  computeUnifiedProviderOnboarding,
+  type UnifiedProviderOnboardingSummary,
+} from '../../utils/uxHelpers';
+import type { ProviderTab } from './ProviderDashboard';
 
 interface ProviderCardStudioTabProps {
   lang: LanguageCode;
   t: Translations;
   ownProvider: VettedProvider | null;
   studio: ReturnType<typeof useProviderCardStudio>;
+  onboarding?: UnifiedProviderOnboardingSummary;
+  onSelectTab?: (tab: ProviderTab) => void;
 }
 
 export const ProviderCardStudioTab: React.FC<ProviderCardStudioTabProps> = ({
@@ -30,8 +37,18 @@ export const ProviderCardStudioTab: React.FC<ProviderCardStudioTabProps> = ({
   t,
   ownProvider,
   studio,
+  onboarding: passedOnboarding,
+  onSelectTab,
 }) => {
   const isAr = lang === 'ar';
+  const dhUnit = uiText(isAr).common.dhUnit;
+  const onboarding =
+    passedOnboarding ??
+    computeUnifiedProviderOnboarding({
+      ownProvider,
+      activeServiceCount: 0,
+      hasAvailabilityConfigured: false,
+    });
   const {
     cardFullName,
     setCardFullName,
@@ -56,8 +73,6 @@ export const ProviderCardStudioTab: React.FC<ProviderCardStudioTabProps> = ({
     setCardHourlyRate,
     cardVisitFee,
     setCardVisitFee,
-    cardAvailableNow,
-    setCardAvailableNow,
     cardWhatsappAlertsOptIn,
     setCardWhatsappAlertsOptIn,
     cardBio,
@@ -73,7 +88,6 @@ export const ProviderCardStudioTab: React.FC<ProviderCardStudioTabProps> = ({
     cardFieldErrors,
     cardNotice,
     livePreviewProvider,
-    completeness,
     handleUseGpsForCard,
     handleAddSkill,
     handleCardPhotoUpload,
@@ -92,46 +106,60 @@ export const ProviderCardStudioTab: React.FC<ProviderCardStudioTabProps> = ({
         noValidate
         className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-6 shadow-2xs"
       >
-        {/* Completeness Meter */}
-        <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
+        {/* Unified Onboarding Completeness Meter (matches ProviderDashboard header & checklist) */}
+        <div
+          data-testid="card-studio-onboarding-meter"
+          className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5"
+        >
           <div className="flex items-center justify-between text-xs">
             <span className="font-bold text-slate-900">
               {uiText(isAr).provider.completudeDeVotreFicheMaalem}
             </span>
-            <span className="font-bold text-emerald-700 tabular-nums">{completeness.percent}%</span>
+            <span
+              data-testid="card-studio-completion-percent"
+              className="font-bold text-emerald-700 tabular-nums"
+            >
+              {onboarding.percent}%
+            </span>
           </div>
           <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
             <div
               className="h-full bg-emerald-600 rounded-full transition-all duration-300"
-              style={{ width: `${completeness.percent}%` }}
+              style={{ width: `${onboarding.percent}%` }}
             />
           </div>
           <div className="flex flex-wrap gap-2 text-[11px]">
-            {(
-              [
-                { ok: completeness.checks.hasIdentity, fr: 'Nom & Tél', ar: 'الاسم والهاتف' },
-                { ok: completeness.checks.hasLocation, fr: 'Ville & Quartier', ar: 'المدينة والحي' },
-                {
-                  ok: completeness.checks.hasExperienceAndBio,
-                  fr: 'Expérience & Bio',
-                  ar: 'الخبرة والنبذة',
-                },
-                { ok: completeness.checks.hasCustomPhoto, fr: 'Photo réelle', ar: 'صورة حقيقية' },
-                { ok: completeness.checks.hasSkills, fr: 'Compétences (2+)', ar: 'المهارات (+2)' },
-              ] as const
-            ).map((item) => (
-              <span
-                key={item.fr}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-medium ${
-                  item.ok
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : 'bg-white border border-slate-200 text-slate-500'
-                }`}
-              >
-                <CheckCircle2 className="w-3 h-3" />
-                <span>{isAr ? item.ar : item.fr}</span>
-              </span>
-            ))}
+            {onboarding.steps.map((step) => {
+              const labelMap = {
+                card: uiText(isAr).ux.providerSubtabProfilePricing,
+                services: uiText(isAr).ux.providerSubtabServices,
+                calendar: uiText(isAr).ux.providerTabAgenda,
+                verification: uiText(isAr).ux.providerSubtabCin,
+              } as const;
+              const label = labelMap[step.id];
+              const isActionable = !step.done && step.id !== 'card' && Boolean(onSelectTab);
+              const pillClasses = `inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-medium ${
+                step.done
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : 'bg-white border border-slate-200 text-slate-600'
+              }`;
+              return isActionable ? (
+                <button
+                  key={step.id}
+                  type="button"
+                  onClick={() => onSelectTab?.(step.id)}
+                  className={`${pillClasses} hover:border-emerald-300 hover:text-emerald-800 cursor-pointer transition-colors`}
+                >
+                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                  <span>{label}</span>
+                </button>
+              ) : (
+                <span key={step.id} className={pillClasses}>
+                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                  <span>{label}</span>
+                </span>
+              );
+            })}
           </div>
         </div>
 
@@ -301,8 +329,8 @@ export const ProviderCardStudioTab: React.FC<ProviderCardStudioTabProps> = ({
         </div>
 
         {/* Section D: Diploma & Rates */}
-        <div className="pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="sm:col-span-3">
+        <div className="pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
               <Award className="w-3.5 h-3.5 text-amber-600" />
               <span>
@@ -323,7 +351,7 @@ export const ProviderCardStudioTab: React.FC<ProviderCardStudioTabProps> = ({
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              {t.hourlyRateLabel} (DH) <span className="text-rose-600">*</span>
+              {t.hourlyRateLabel} ({dhUnit}) <span className="text-rose-600">*</span>
             </label>
             <input
               type="number"
@@ -337,7 +365,7 @@ export const ProviderCardStudioTab: React.FC<ProviderCardStudioTabProps> = ({
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              {t.calloutFeeLabel} (DH)
+              {t.calloutFeeLabel} ({dhUnit})
             </label>
             <input
               type="number"
@@ -349,20 +377,8 @@ export const ProviderCardStudioTab: React.FC<ProviderCardStudioTabProps> = ({
             />
           </div>
 
-          <div className="flex items-end">
-            <label className="w-full px-3 py-2 min-h-[42px] bg-slate-50 border border-slate-200 rounded-lg flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cardAvailableNow}
-                onChange={(e) => setCardAvailableNow(e.target.checked)}
-                className="w-4 h-4 rounded text-emerald-700"
-              />
-              <span>{t.availableNowText}</span>
-            </label>
-          </div>
-
           {/* WhatsApp & Voice-First Alerts Opt-in */}
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-2">
             <label
               data-testid="whatsapp-alerts-optin-card"
               className={`w-full p-3.5 rounded-xl border flex items-start gap-3 transition-colors cursor-pointer ${

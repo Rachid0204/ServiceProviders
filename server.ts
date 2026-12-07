@@ -65,8 +65,11 @@ const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
 
 function resolveFirebaseProjectId(): string {
-  const fromEnv = process.env.VITE_FIREBASE_PROJECT_ID?.trim();
-  if (fromEnv) return fromEnv;
+  const candidates = [process.env.FIREBASE_PROJECT_ID, process.env.VITE_FIREBASE_PROJECT_ID];
+  for (const raw of candidates) {
+    const trimmed = raw?.trim();
+    if (trimmed && !trimmed.startsWith('YOUR_')) return trimmed;
+  }
   try {
     const cfgPath = path.resolve(ROOT_DIR, 'firebase-applet-config.json');
     const raw = fs.readFileSync(cfgPath, 'utf8');

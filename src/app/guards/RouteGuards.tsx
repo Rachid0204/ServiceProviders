@@ -1,6 +1,7 @@
 import React from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { ShieldAlert, LogOut } from 'lucide-react';
+import { uiText } from '../../i18n/uiCopy';
 import type { UserRole } from '../../utils/marketplace';
 import { isSuspendedUserProfile } from '../../utils/authHelpers';
 import { useAuthSession, useLocale } from '../providers/MarketplaceContext';
@@ -18,6 +19,7 @@ const RouteLoadingFallback: React.FC<{ label: string }> = ({ label }) => (
 const SuspendedAccountScreen: React.FC = () => {
   const { isAr } = useLocale();
   const { signOutUser } = useAuthSession();
+  const authCopy = uiText(isAr).auth;
   return (
     <div
       role="alert"
@@ -29,12 +31,10 @@ const SuspendedAccountScreen: React.FC = () => {
           <ShieldAlert className="w-6 h-6" />
         </div>
         <h1 className="text-lg font-bold text-slate-900">
-          {isAr ? 'تم تعليق حسابك مؤقتاً' : 'Compte temporairement suspendu'}
+          {authCopy.suspendedTitle}
         </h1>
         <p className="text-xs text-slate-600 leading-relaxed">
-          {isAr
-            ? 'تم تعليق صلاحيات هذا الحساب من طرف إدارة مول الخدمة لمراجعة الامتثال لشروط الاستخدام. يرجى التواصل مع فريق الدعم للمزيد من المعلومات.'
-            : 'L’accès à votre espace Moul L’Khedma a été suspendu par l’administration. Veuillez contacter le support pour toute réclamation.'}
+          {authCopy.suspendedBody}
         </p>
         <div className="pt-2">
           <button
@@ -42,8 +42,8 @@ const SuspendedAccountScreen: React.FC = () => {
             onClick={() => void signOutUser()}
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-rose-700 hover:bg-rose-800 rounded-xl transition-colors cursor-pointer"
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>{isAr ? 'تسجيل الخروج' : 'Se déconnecter'}</span>
+            <LogOut className="w-3.5 h-3.5 rtl:-scale-x-100" />
+            <span>{authCopy.suspendedSignOut}</span>
           </button>
         </div>
       </div>
@@ -125,7 +125,12 @@ export const RequireRole: React.FC<{ allowedRoles: UserRole[] }> = ({ allowedRol
   }
 
   const resolvedRole: UserRole = effectiveRole ?? 'client';
-  if (allowedRoles.includes(resolvedRole) || hasAdminAccess) {
+  const isClientUpgradeIntent =
+    resolvedRole === 'client' &&
+    allowedRoles.includes('provider') &&
+    new URLSearchParams(location.search).get('upgrade') === '1';
+
+  if (allowedRoles.includes(resolvedRole) || hasAdminAccess || isClientUpgradeIntent) {
     return <Outlet />;
   }
 

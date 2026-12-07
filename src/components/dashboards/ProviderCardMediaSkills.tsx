@@ -283,7 +283,7 @@ export const ProviderCardSkillsSection: React.FC<ProviderCardSkillsSectionProps>
               type="button"
               onClick={() => setCardSkills((prev) => prev.filter((s) => s !== skill))}
               className="text-emerald-700 hover:text-rose-600 cursor-pointer"
-              aria-label={`Remove ${skill}`}
+              aria-label={interpolateCopy(uiText(isAr).ux.removeSkillAria, { v0: skill })}
             >
               ×
             </button>

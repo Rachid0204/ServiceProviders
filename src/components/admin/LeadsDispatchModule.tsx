@@ -482,7 +482,7 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                             >
                               <MessageCircle className="w-3.5 h-3.5" />
                               <span>{copy.nudgeWhatsappBtn}</span>
-                              <ExternalLink className="w-3 h-3" />
+                              <ExternalLink className="w-3 h-3 rtl:-scale-x-100" />
                             </a>
                           )}
                         </div>

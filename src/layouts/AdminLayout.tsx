@@ -481,9 +481,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               {sidebarCollapsed ? (
-                <PanelLeftOpen className="w-4 h-4 rtl:rotate-180" />
+                <PanelLeftOpen className="w-4 h-4 rtl:-scale-x-100" />
               ) : (
-                <PanelLeftClose className="w-4 h-4 rtl:rotate-180" />
+                <PanelLeftClose className="w-4 h-4 rtl:-scale-x-100" />
               )}
             </button>
           </div>
@@ -497,7 +497,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               title={copy.backToSite}
               className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
-              <ArrowLeft className="w-4 h-4 shrink-0 rtl:rotate-180" />
+              <ArrowLeft className="w-4 h-4 shrink-0 rtl:-scale-x-100" />
               {!sidebarCollapsed && <span>{copy.backToSite}</span>}
             </Link>
             <button
@@ -506,7 +506,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               title={copy.signOut}
               className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm font-medium text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
             >
-              <LogOut className="w-4 h-4 shrink-0" />
+              <LogOut className="w-4 h-4 shrink-0 rtl:-scale-x-100" />
               {!sidebarCollapsed && <span>{copy.signOut}</span>}
             </button>
           </div>
@@ -542,7 +542,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                   onClick={() => setMobileMenuOpen(false)}
                   className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-lg"
                 >
-                  <ArrowLeft className="w-4 h-4 shrink-0 rtl:rotate-180" />
+                  <ArrowLeft className="w-4 h-4 shrink-0 rtl:-scale-x-100" />
                   <span>{copy.backToSite}</span>
                 </Link>
               </div>
@@ -716,7 +716,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer"
               >
                 <Globe className="w-4 h-4 text-emerald-600" />
-                <span>{isAr ? 'FR' : 'AR'}</span>
+                <span>{copy.toggleLangLabel}</span>
               </button>
             </div>
           </header>

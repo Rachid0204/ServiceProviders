@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { CheckCircle2, Info, AlertCircle, X } from 'lucide-react';
+import { uiText } from '../i18n/uiCopy';
 
 export type ToastTone = 'success' | 'info' | 'error';
 
@@ -83,7 +84,10 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 <button
                   type="button"
                   onClick={() => dismissToast(toast.id)}
-                  aria-label="Close"
+                  aria-label={
+                    uiText(typeof document !== 'undefined' && document.documentElement.lang === 'ar')
+                      .ux.toastCloseAria
+                  }
                   className="p-1 text-slate-300 hover:text-white rounded cursor-pointer shrink-0"
                 >
                   <X className="w-3.5 h-3.5" />

@@ -198,6 +198,10 @@ export interface VettedProvider {
   isAvailableNow: boolean;
   verifiedBadge: boolean;
   cinVerified: boolean;
+  cinStatus?: 'not_submitted' | 'pending' | 'verified' | 'rejected';
+  ofpptVerified?: boolean;
+  cinRejectionReason?: string;
+  cinRejectionNote?: string;
   cinNumberMasked: string;
   diplomaFr: string;
   diplomaAr: string;

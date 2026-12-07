@@ -5,7 +5,7 @@ import {
   Compass,
   ClipboardList,
   Briefcase,
-  Wrench,
+  IdCard,
   Calendar,
   User as UserIcon,
   Plus,
@@ -26,7 +26,7 @@ import { resolveActiveWorkspaceMode } from '../utils/uxHelpers';
 /**
  * Sticky mobile bottom navigation bar (< 768px) replacing top-bar links:
  * - Client mode: Accueil, Explorer, + Besoin (primary action), Demandes, Profil
- * - Maâlem mode: Offres, Missions, Agenda, Portefeuille (account settings remain in top-right avatar menu)
+ * - Maâlem mode: Offres, Agenda, Ma Fiche, Portefeuille (account settings remain in top-right avatar menu)
  */
 export const MobileBottomNav: React.FC = () => {
   const { isAr } = useLocale();
@@ -69,18 +69,12 @@ export const MobileBottomNav: React.FC = () => {
       to: ROUTE_PATHS.PROVIDER_DASHBOARD,
       label: copy.mobileNavJobs,
       Icon: Briefcase,
-      badge: openJobsCount,
+      badge: openJobsCount + providerPendingCount,
       active:
+        location.pathname === ROUTE_PATHS.PROVIDER_ROOT ||
         location.pathname === ROUTE_PATHS.PROVIDER_DASHBOARD ||
-        location.pathname === ROUTE_PATHS.PROVIDER_JOBS,
-    },
-    {
-      id: 'missions',
-      to: ROUTE_PATHS.PROVIDER_MISSIONS,
-      label: copy.mobileNavMissions,
-      Icon: Wrench,
-      badge: providerPendingCount,
-      active: location.pathname === ROUTE_PATHS.PROVIDER_MISSIONS,
+        location.pathname === ROUTE_PATHS.PROVIDER_JOBS ||
+        location.pathname === ROUTE_PATHS.PROVIDER_MISSIONS,
     },
     {
       id: 'agenda',
@@ -91,16 +85,25 @@ export const MobileBottomNav: React.FC = () => {
       active: location.pathname === ROUTE_PATHS.PROVIDER_CALENDAR,
     },
     {
+      id: 'card',
+      to: ROUTE_PATHS.PROVIDER_CARD,
+      label: copy.mobileNavCard,
+      Icon: IdCard,
+      badge: 0,
+      active:
+        location.pathname === ROUTE_PATHS.PROVIDER_CARD ||
+        location.pathname === ROUTE_PATHS.PROVIDER_SERVICES ||
+        location.pathname === ROUTE_PATHS.PROVIDER_VERIFICATION,
+    },
+    {
       id: 'wallet',
-      to: ROUTE_PATHS.PROVIDER_EARNINGS,
+      to: ROUTE_PATHS.PROVIDER_WALLET,
       label: copy.mobileNavWallet,
       Icon: Wallet,
       badge: 0,
       active:
         location.pathname === ROUTE_PATHS.PROVIDER_EARNINGS ||
-        location.pathname === ROUTE_PATHS.PROVIDER_CARD ||
-        location.pathname === ROUTE_PATHS.PROVIDER_SERVICES ||
-        location.pathname === ROUTE_PATHS.PROVIDER_VERIFICATION,
+        location.pathname === ROUTE_PATHS.PROVIDER_WALLET,
     },
   ];
 
@@ -169,6 +172,8 @@ export const MobileBottomNav: React.FC = () => {
       key={id}
       to={to}
       data-testid={`mobile-nav-${id}`}
+      data-active={active ? 'true' : 'false'}
+      aria-current={active ? 'page' : undefined}
       className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] text-[11px] font-medium transition-colors whitespace-nowrap ${
         active ? 'text-emerald-700 font-semibold' : 'text-slate-500 hover:text-slate-900'
       }`}

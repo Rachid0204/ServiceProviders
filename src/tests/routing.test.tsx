@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import fs from 'node:fs';
@@ -486,7 +486,7 @@ describe('Phase 1 Routing Acceptance Tests (Spec §2B)', () => {
       await screen.findByRole('heading', { name: TRANSLATIONS.fr.servicesCatalogTitle })
     ).toBeInTheDocument();
 
-    const categoriesGroup = screen.getByRole('group', { name: 'Service Categories' });
+    const categoriesGroup = screen.getByRole('group', { name: 'Catégories de services' });
     const plumbingLink = within(categoriesGroup).getByRole('link', { name: 'Plomberie' });
     await user.click(plumbingLink);
 
@@ -699,4 +699,76 @@ describe('Phase 1 Routing Acceptance Tests (Spec §2B)', () => {
 
     expect(pushStateFiles).toEqual([]);
   });
+
+  it('redirects unverified signed-in users clicking SOS or Publier un besoin on HomePage to /verify-email', async () => {
+    const unverifiedUser = createMockUser('u-unver-home', 'unver@example.ma', false);
+    const { unmount } = renderAtRoute(['/'], {
+      firebaseUser: unverifiedUser,
+      userProfile: createMockProfile('u-unver-home', 'client'),
+      isVerified: false,
+      mustVerifyEmail: true,
+    });
+
+    const sosBtn = await screen.findByTestId('hero-sos-express-btn');
+    fireEvent.click(sosBtn);
+    expect(await screen.findByTestId('verify-email-page')).toBeInTheDocument();
+    expect(screen.getByTestId('current-location')).toHaveTextContent(ROUTE_PATHS.VERIFY_EMAIL);
+    unmount();
+
+    const { unmount: unmountPost } = renderAtRoute(['/'], {
+      firebaseUser: unverifiedUser,
+      userProfile: createMockProfile('u-unver-home', 'client'),
+      isVerified: false,
+      mustVerifyEmail: true,
+    });
+
+    const postBtn = await screen.findByTestId('home-post-need-cta');
+    fireEvent.click(postBtn);
+    expect(await screen.findByTestId('verify-email-page')).toBeInTheDocument();
+    expect(screen.getByTestId('current-location')).toHaveTextContent(ROUTE_PATHS.VERIFY_EMAIL);
+    unmountPost();
+  });
+
+  it('routes logged-in verified pure Clients clicking Devenir Maâlem on HomePage to the Maâlem upgrade gate instead of /unauthorized', async () => {
+    const clientUser = createMockUser('client-upgrade', 'client-upgrade@example.ma', true);
+    renderAtRoute(['/'], {
+      firebaseUser: clientUser,
+      userProfile: createMockProfile('client-upgrade', 'client'),
+      isVerified: true,
+      hasAdminAccess: false,
+    });
+
+    const becomeBtn = await screen.findByTestId('home-become-maalem-cta');
+    fireEvent.click(becomeBtn);
+
+    expect(await screen.findByTestId('provider-dashboard-page')).toBeInTheDocument();
+    expect(screen.getByTestId('current-location')).toHaveTextContent(ROUTE_PATHS.BECOME_PROVIDER);
+    expect(screen.queryByText(TRANSLATIONS.fr.unauthorizedTitle)).not.toBeInTheDocument();
+  });
+
+  it('renders the Skip-to-Content accessibility link uniformly across public, customer, and provider layouts', async () => {
+    const { unmount: unmountPublic } = renderAtRoute(['/']);
+    expect(await screen.findByTestId('skip-to-content-link')).toBeInTheDocument();
+    unmountPublic();
+
+    const clientUser = createMockUser('client-skip', 'client-skip@example.ma', true);
+    const { unmount: unmountCustomer } = renderAtRoute(['/dashboard'], {
+      firebaseUser: clientUser,
+      userProfile: createMockProfile('client-skip', 'client'),
+      isVerified: true,
+    });
+    expect(await screen.findByTestId('skip-to-content-link')).toBeInTheDocument();
+    expect(document.querySelector('[data-layout="customer"]')).toBeInTheDocument();
+    unmountCustomer();
+
+    const providerUser = createMockUser('prov-skip', 'prov-skip@example.ma', true);
+    renderAtRoute(['/provider/dashboard'], {
+      firebaseUser: providerUser,
+      userProfile: createMockProfile('prov-skip', 'provider'),
+      isVerified: true,
+    });
+    expect(await screen.findByTestId('skip-to-content-link')).toBeInTheDocument();
+    expect(document.querySelector('[data-layout="provider"]')).toBeInTheDocument();
+  });
 });
+

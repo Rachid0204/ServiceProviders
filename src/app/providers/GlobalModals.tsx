@@ -1,4 +1,4 @@
-import React, { useMemo, lazy, Suspense } from 'react';
+import React, { useEffect, useMemo, lazy, Suspense } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   useAuthSession,
@@ -87,6 +87,13 @@ export const GlobalModals: React.FC = () => {
     reviewingBooking,
     setReviewingBooking,
   } = useModalsState();
+
+  useEffect(() => {
+    if (isPostJobModalOpen && firebaseUser && !isVerified) {
+      setIsPostJobModalOpen(false);
+      navigate(ROUTE_PATHS.VERIFY_EMAIL);
+    }
+  }, [isPostJobModalOpen, firebaseUser, isVerified, setIsPostJobModalOpen, navigate]);
 
   const syncedDetailBooking = useMemo(
     () => (detailBooking ? bookings.find((b) => b.id === detailBooking.id) || detailBooking : null),

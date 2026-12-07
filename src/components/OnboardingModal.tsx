@@ -352,7 +352,7 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
                 }}
                 className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap cursor-pointer"
               >
-                <LogOut className="w-4 h-4" />
+                <LogOut className="w-4 h-4 rtl:-scale-x-100" />
                 <span>{t.signOutBtn}</span>
               </button>
             ) : (
@@ -416,7 +416,7 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
                 value={authEmail}
                 onChange={(e) => setAuthEmail(e.target.value)}
                 placeholder="nom@exemple.ma"
-                aria-label="Email"
+                aria-label={uiText(lang).ux.emailInputAria}
                 className="px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
               {emailAuthMode !== 'reset' && (
@@ -426,7 +426,7 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
                   value={authPassword}
                   onChange={(e) => setAuthPassword(e.target.value)}
                   placeholder={uiText(lang).publicUi.motDePasse8Caracteres}
-                  aria-label="Password"
+                  aria-label={uiText(lang).ux.passwordInputAria}
                   className="px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               )}

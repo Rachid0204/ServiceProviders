@@ -370,4 +370,54 @@ test('AUD-011: preserveProtectedUserFields stamps termsAcceptedAt on new user cr
   }
 });
 
+test('Law 09-08 Storage erasure helpers extract all canonical KYC fields, portfolio URLs, and owner prefixes', async () => {
+  const { collectAccountStorageUrlsToDelete, getAccountStoragePrefixesToSweep } = await import(
+    './authHelpers'
+  );
 
+  const urls = collectAccountStorageUrlsToDelete(
+    {
+      cinFrontUrl: 'https://firebasestorage.googleapis.com/v0/b/app/o/cin_front.jpg',
+      cinBackUrl: 'https://firebasestorage.googleapis.com/v0/b/app/o/cin_back.jpg',
+      certificateUrl: 'https://firebasestorage.googleapis.com/v0/b/app/o/cert.pdf',
+      businessLicenseUrl: 'https://firebasestorage.googleapis.com/v0/b/app/o/license.jpg',
+      ignoredLocal: '/images/local.jpg',
+    },
+    {
+      portfolioImages: [
+        'https://firebasestorage.googleapis.com/v0/b/app/o/port1.jpg',
+        '/images/default.jpg',
+      ],
+      portfolioGallery: [
+        {
+          imageUrl: 'https://firebasestorage.googleapis.com/v0/b/app/o/after.jpg',
+          beforeImageUrl: 'https://firebasestorage.googleapis.com/v0/b/app/o/before.jpg',
+        },
+        {
+          // Duplicate should be deduplicated
+          imageUrl: 'https://firebasestorage.googleapis.com/v0/b/app/o/port1.jpg',
+        },
+      ],
+    }
+  );
+
+  assert.equal(urls.length, 7);
+  assert.ok(urls.includes('https://firebasestorage.googleapis.com/v0/b/app/o/cin_front.jpg'));
+  assert.ok(urls.includes('https://firebasestorage.googleapis.com/v0/b/app/o/cin_back.jpg'));
+  assert.ok(urls.includes('https://firebasestorage.googleapis.com/v0/b/app/o/cert.pdf'));
+  assert.ok(urls.includes('https://firebasestorage.googleapis.com/v0/b/app/o/license.jpg'));
+  assert.ok(urls.includes('https://firebasestorage.googleapis.com/v0/b/app/o/port1.jpg'));
+  assert.ok(urls.includes('https://firebasestorage.googleapis.com/v0/b/app/o/after.jpg'));
+  assert.ok(urls.includes('https://firebasestorage.googleapis.com/v0/b/app/o/before.jpg'));
+
+  const prefixes = getAccountStoragePrefixesToSweep('prov_123');
+  assert.deepEqual(prefixes, [
+    'providerDocuments/prov_123/cin_front',
+    'providerDocuments/prov_123/cin_back',
+    'providerDocuments/prov_123/certificate',
+    'providerDocuments/prov_123/business_license',
+    'providers/prov_123/portfolio',
+    'users/prov_123',
+  ]);
+  assert.deepEqual(getAccountStoragePrefixesToSweep('   '), []);
+});

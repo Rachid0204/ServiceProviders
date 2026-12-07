@@ -1,4 +1,5 @@
 import React, { lazy, memo, Suspense, useEffect, useMemo, useRef } from 'react';
+import { uiText } from '../../i18n/uiCopy';
 import { buildWhatsAppUrl, type UserRole } from '../../utils/marketplace';
 import { canExploreMarketplace } from '../../utils/authHelpers';
 import { useMarketplaceAuth } from '../../hooks/useMarketplaceAuth';
@@ -160,7 +161,15 @@ export const LiveFirebaseBridge: React.FC<LiveFirebaseBridgeProps> = memo(
       onAuthChange(authValue);
     }, [authValue, onAuthChange]);
 
-    const { systemSettings, updateLocalSettings } = useSystemSettings(firebaseUser, authReady);
+    const canReadTopupInstructions = Boolean(
+      hasAdminAccess || userProfile?.role === 'provider' || userProfile?.role === 'both'
+    );
+
+    const { systemSettings, updateLocalSettings } = useSystemSettings(
+      firebaseUser,
+      authReady,
+      canReadTopupInstructions
+    );
 
     const {
       allProviders,
@@ -195,16 +204,15 @@ export const LiveFirebaseBridge: React.FC<LiveFirebaseBridgeProps> = memo(
       [ownProvider, userProfile?.role]
     );
 
-    const supportWhatsAppUrl = useMemo(
-      () =>
-        buildWhatsAppUrl({
-          phone: systemSettings.supportWhatsAppPhone || '',
-          lang,
-          providerName: isAr ? 'مول الخدمة' : "Moul L'Khedma",
-          category: isAr ? 'خدمة منزلية' : 'Service à domicile',
-        }),
-      [systemSettings.supportWhatsAppPhone, lang, isAr]
-    );
+    const supportWhatsAppUrl = useMemo(() => {
+      const commonCopy = uiText(isAr).common;
+      return buildWhatsAppUrl({
+        phone: systemSettings.supportWhatsAppPhone || '',
+        lang,
+        providerName: commonCopy.brandName,
+        category: commonCopy.homeServiceLabel,
+      });
+    }, [systemSettings.supportWhatsAppPhone, lang, isAr]);
 
     const providerActionsRef = useRef({
       updateLocalSettings,

@@ -13,6 +13,7 @@ import {
   useProvidersDomain,
 } from '../../app/providers/MarketplaceContext';
 import {
+  ROUTE_PATHS,
   buildMessageThreadPath,
   getPathForProviderTab,
   getProviderTabFromPathname,
@@ -41,11 +42,23 @@ export const ProviderDashboardPage: React.FC = () => {
   } = useJobsDomain();
   const { setAuthModalIntent, setDetailBooking, setCancellingBooking } = useModalsState();
 
-  const activeTab = getProviderTabFromPathname(location.pathname);
+  const isUpgradeRoute = location.pathname === ROUTE_PATHS.BECOME_PROVIDER;
+  const isClientUpgradeOnly = isUpgradeRoute && userProfile?.role === 'client';
+  const [upgradeTab, setUpgradeTab] = React.useState<ProviderTab>('card');
+
+  const activeTab = isClientUpgradeOnly
+    ? upgradeTab
+    : isUpgradeRoute
+    ? 'card'
+    : getProviderTabFromPathname(location.pathname);
   const highlightedJobId = searchParams.get('jobId');
   const autoOpenQuote = searchParams.get('quote') === '1';
 
   const handleChangeTab = (nextTab: ProviderTab) => {
+    if (isClientUpgradeOnly) {
+      setUpgradeTab(nextTab);
+      return;
+    }
     navigate(getPathForProviderTab(nextTab));
   };
 

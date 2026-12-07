@@ -1,7 +1,8 @@
 import React from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ChevronRight, ChevronLeft } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useLocale } from '../../app/providers/LocaleContext';
+import { uiText } from '../../i18n/uiCopy';
 import { buildServicesPageMeta, usePageMeta } from '../../hooks/usePageMeta';
 import { ROUTE_PATHS, resolveCategoryFromSlug } from '../../app/routePaths';
 import { ProviderDiscoverySection } from '../../components/ProviderDiscoverySection';
@@ -28,7 +29,6 @@ export const ServicesPage: React.FC = () => {
     return <NotFoundPage />;
   }
 
-  const ChevronIcon = isAr ? ChevronLeft : ChevronRight;
   const pageTitle = categoryLabel ?? t.servicesCatalogTitle;
 
   return (
@@ -36,13 +36,13 @@ export const ServicesPage: React.FC = () => {
       <div className="bg-white border-b border-slate-200 py-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-3">
           <nav
-            aria-label="Breadcrumb"
+            aria-label={uiText(isAr).ux.breadcrumbAria}
             className="flex items-center gap-1.5 text-xs font-medium text-slate-500"
           >
             <Link to={ROUTE_PATHS.HOME} className="hover:text-emerald-700 hover:underline">
               {t.brandName}
             </Link>
-            <ChevronIcon className="w-3.5 h-3.5" />
+            <ChevronRight className="w-3.5 h-3.5 rtl:-scale-x-100" />
             {resolvedCategory && resolvedCategory !== 'ALL' ? (
               <>
                 <Link
@@ -51,7 +51,7 @@ export const ServicesPage: React.FC = () => {
                 >
                   {t.allServicesTab}
                 </Link>
-                <ChevronIcon className="w-3.5 h-3.5" />
+                <ChevronRight className="w-3.5 h-3.5 rtl:-scale-x-100" />
                 <span className="text-slate-900 font-semibold">
                   {t.categories[resolvedCategory]}
                 </span>

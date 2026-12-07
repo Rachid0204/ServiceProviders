@@ -158,7 +158,7 @@ export const ProviderWhatsAppAlertBar: React.FC<ProviderWhatsAppAlertBarProps> =
               }}
               className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-white text-emerald-800 border border-emerald-300 hover:bg-emerald-50 disabled:opacity-60 transition-colors cursor-pointer"
             >
-              <Send className="w-3.5 h-3.5" />
+              <Send className="w-3.5 h-3.5 rtl:-scale-x-100" />
               <span>{isTesting ? ux.whatsappAlertsTestSending : ux.whatsappAlertsTestBtn}</span>
             </button>
           )}
@@ -234,7 +234,7 @@ export const ProviderWhatsAppAlertBar: React.FC<ProviderWhatsAppAlertBarProps> =
               >
                 <MessageCircle className="w-3.5 h-3.5" />
                 <span>{ux.whatsappAlertsOpenInWa}</span>
-                <ExternalLink className="w-3 h-3" />
+                <ExternalLink className="w-3 h-3 rtl:-scale-x-100" />
               </a>
             </div>
           )}

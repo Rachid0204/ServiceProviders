@@ -5,7 +5,6 @@ import {
   ShieldCheck,
   Wrench,
   ArrowRight,
-  ArrowLeft,
   Navigation,
   CheckCircle2,
   Plus,
@@ -35,7 +34,7 @@ import { OptimizedPicture } from '../../components/OptimizedPicture';
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const { lang, t, isAr } = useLocale();
-  const { firebaseUser, userProfile } = useAuthSession();
+  const { firebaseUser, userProfile, isVerified, effectiveRole } = useAuthSession();
   const { allProviders } = useProvidersDomain();
   const { setAuthModalIntent, setIsPostJobModalOpen, openPostJobModal } = useModalsState();
 
@@ -74,6 +73,10 @@ export const HomePage: React.FC = () => {
 
   const handleOpenSosExpress = () => {
     if (firebaseUser) {
+      if (!isVerified) {
+        navigate(ROUTE_PATHS.VERIFY_EMAIL);
+        return;
+      }
       if (openPostJobModal) {
         openPostJobModal({
           urgency: 'urgent',
@@ -136,7 +139,16 @@ export const HomePage: React.FC = () => {
     }
   };
 
-  const ArrowIcon = lang === 'ar' ? ArrowLeft : ArrowRight;
+  const isAlreadyProvider = Boolean(
+    firebaseUser && (effectiveRole === 'provider' || effectiveRole === 'both')
+  );
+  const becomeMaalemPath = !firebaseUser
+    ? `${ROUTE_PATHS.REGISTER}?role=provider`
+    : !isVerified
+    ? ROUTE_PATHS.VERIFY_EMAIL
+    : isAlreadyProvider
+    ? ROUTE_PATHS.PROVIDER_DASHBOARD
+    : ROUTE_PATHS.BECOME_PROVIDER;
 
   return (
     <>
@@ -216,7 +228,7 @@ export const HomePage: React.FC = () => {
                   type="button"
                   data-testid="hero-sos-express-btn"
                   onClick={handleOpenSosExpress}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] text-sm font-semibold text-amber-900 hover:text-amber-700 transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-h-[40px] text-sm font-semibold text-amber-900 hover:text-amber-700 transition-colors text-start cursor-pointer"
                 >
                   <Zap className="w-4 h-4 text-amber-600 shrink-0" />
                   <span>{uiText(isAr).sosExpress.heroSosCta}</span>
@@ -234,8 +246,13 @@ export const HomePage: React.FC = () => {
                 </span>
                 <button
                   type="button"
+                  data-testid="home-post-need-cta"
                   onClick={() => {
                     if (firebaseUser) {
+                      if (!isVerified) {
+                        navigate(ROUTE_PATHS.VERIFY_EMAIL);
+                        return;
+                      }
                       setIsPostJobModalOpen(true);
                     } else {
                       setAuthModalIntent('client');
@@ -371,19 +388,16 @@ export const HomePage: React.FC = () => {
             </div>
             <div className="flex flex-wrap items-center gap-3 shrink-0">
               <Link
-                to={
-                  firebaseUser
-                    ? ROUTE_PATHS.PROVIDER_DASHBOARD
-                    : `${ROUTE_PATHS.REGISTER}?role=provider`
-                }
+                to={becomeMaalemPath}
+                data-testid="home-become-maalem-cta"
                 className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-3 text-sm font-semibold text-slate-900 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition-colors"
               >
                 <span>
-                  {firebaseUser
+                  {isAlreadyProvider
                     ? t.providerDashboardTab
                     : uiText(isAr).publicUi.rejoindreEnTantQueMaalem}
                 </span>
-                <ArrowIcon className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4 rtl:-scale-x-100" />
               </Link>
             </div>
           </div>

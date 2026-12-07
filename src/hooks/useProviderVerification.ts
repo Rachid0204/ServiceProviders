@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   doc,
+  getDoc,
   onSnapshot,
-  setDoc,
+  writeBatch,
   serverTimestamp,
   type Timestamp,
 } from 'firebase/firestore';
@@ -123,7 +124,24 @@ export function useProviderVerification(uid: string | null | undefined, lang: La
           payload.businessLicenseUrl = input.businessLicenseUrl;
         }
 
-        await setDoc(doc(db, 'providerDocuments', uid), payload);
+        const kycRef = doc(db, 'providerDocuments', uid);
+        const providerRef = doc(db, 'providers', uid);
+        const providerSnap = await getDoc(providerRef).catch(() => null);
+
+        const batch = writeBatch(db);
+        batch.set(kycRef, payload);
+        if (
+          providerSnap &&
+          providerSnap.exists() &&
+          providerSnap.data()?.cinStatus !== 'verified' &&
+          providerSnap.data()?.verifiedBadge !== true
+        ) {
+          batch.update(providerRef, {
+            cinStatus: 'pending',
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
         return true;
       } catch (err) {
         reportFirestoreError(err, OperationType.WRITE, `providerDocuments/${uid}`);

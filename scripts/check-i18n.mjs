@@ -117,7 +117,102 @@ for (const ns of uiFrNamespaces) {
   }
 }
 
-// 3. Enforce zero inline hardcoded `isAr ? 'string' : 'string'` UI copy ternaries in components & pages (AUD-017)
+// 3. Validate src/i18n/adminCopy.ts FR/AR namespace, key, non-empty, and placeholder parity
+const adminCopyPath = path.resolve(ROOT, 'src/i18n/adminCopy.ts');
+const adminCopySrc = fs.readFileSync(adminCopyPath, 'utf8');
+const adminFrStart = adminCopySrc.indexOf('  fr: {');
+const adminArStart = adminCopySrc.indexOf('  ar: {');
+const adminEnd = adminCopySrc.indexOf('} as const;');
+
+if (adminFrStart === -1 || adminArStart === -1 || adminEnd === -1) {
+  console.error('ERROR: Could not locate fr and ar blocks in src/i18n/adminCopy.ts');
+  process.exit(1);
+}
+
+function unquoteJsString(raw) {
+  const quote = raw[0];
+  if (quote === '"') return JSON.parse(raw);
+  if (quote === "'") {
+    return raw
+      .slice(1, -1)
+      .replace(/\\'/g, "'")
+      .replace(/\\"/g, '"')
+      .replace(/\\n/g, '\n')
+      .replace(/\\\\/g, '\\');
+  }
+  return raw;
+}
+
+function extractAdminNamespaceMap(block) {
+  const nsMap = {};
+  let currentNs = null;
+  for (const line of block.split('\n')) {
+    const nsMatch = line.match(/^    ([a-zA-Z0-9_]+):\s*\{/);
+    if (nsMatch) {
+      currentNs = nsMatch[1];
+      nsMap[currentNs] = {};
+      continue;
+    }
+    if (line.match(/^    \},?$/)) {
+      currentNs = null;
+      continue;
+    }
+    if (currentNs) {
+      const kvMatch = line.match(/^      ([a-zA-Z0-9_]+):\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"),?$/);
+      if (kvMatch) {
+        nsMap[currentNs][kvMatch[1]] = unquoteJsString(kvMatch[2]);
+      }
+    }
+  }
+  return nsMap;
+}
+
+const adminFrMap = extractAdminNamespaceMap(adminCopySrc.slice(adminFrStart, adminArStart));
+const adminArMap = extractAdminNamespaceMap(adminCopySrc.slice(adminArStart, adminEnd));
+const adminFrNamespaces = Object.keys(adminFrMap).sort();
+const adminArNamespaces = Object.keys(adminArMap).sort();
+
+if (adminFrNamespaces.length === 0 || JSON.stringify(adminFrNamespaces) !== JSON.stringify(adminArNamespaces)) {
+  console.error('i18n namespace mismatch in src/i18n/adminCopy.ts:', {
+    adminFrNamespaces,
+    adminArNamespaces,
+  });
+  process.exit(1);
+}
+
+function extractPlaceholders(str) {
+  return [...new Set((str.match(/\{v\d+\}/g) || []))].sort();
+}
+
+let adminKeyCount = 0;
+for (const ns of adminFrNamespaces) {
+  const fKeys = Object.keys(adminFrMap[ns]).sort();
+  const aKeys = Object.keys(adminArMap[ns]).sort();
+  if (JSON.stringify(fKeys) !== JSON.stringify(aKeys)) {
+    console.error(`i18n key mismatch in adminCopy namespace "${ns}"`, {
+      missingInAr: fKeys.filter((k) => !aKeys.includes(k)),
+      missingInFr: aKeys.filter((k) => !fKeys.includes(k)),
+    });
+    process.exit(1);
+  }
+  for (const k of fKeys) {
+    const frVal = adminFrMap[ns][k];
+    const arVal = adminArMap[ns][k];
+    if (!frVal.trim() || !arVal.trim()) {
+      console.error(`Empty translation string in adminCopy: ${ns}.${k}`);
+      process.exit(1);
+    }
+    const frPh = extractPlaceholders(frVal);
+    const arPh = extractPlaceholders(arVal);
+    if (JSON.stringify(frPh) !== JSON.stringify(arPh)) {
+      console.error(`Placeholder mismatch in adminCopy ${ns}.${k}:`, { frPh, arPh });
+      process.exit(1);
+    }
+    adminKeyCount++;
+  }
+}
+
+// 4. Enforce zero inline hardcoded `isAr ? 'string' : 'string'` UI copy ternaries in components, pages & layouts (AUD-017)
 const IGNORED_TECHNICAL_PAIRS = new Set([
   'rtl|ltr',
   'ltr|rtl',
@@ -130,10 +225,15 @@ const IGNORED_TECHNICAL_PAIRS = new Set([
 ]);
 
 function walkTsx(dir, out = []) {
+  if (!fs.existsSync(dir)) return out;
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) walkTsx(p, out);
-    else if (p.endsWith('.tsx')) out.push(p);
+    if (e.isDirectory()) {
+      if (e.name === 'tests') continue;
+      walkTsx(p, out);
+    } else if (p.endsWith('.tsx')) {
+      out.push(p);
+    }
   }
   return out;
 }
@@ -166,8 +266,15 @@ function readLit(src, i) {
   return null;
 }
 
+const uiSourceFiles = [
+  ...walkTsx(path.join(ROOT, 'src/components')),
+  ...walkTsx(path.join(ROOT, 'src/pages')),
+  ...walkTsx(path.join(ROOT, 'src/layouts')),
+  ...walkTsx(path.join(ROOT, 'src/app')),
+];
+
 const inlineViolations = [];
-for (const file of [...walkTsx(path.join(ROOT, 'src/components')), ...walkTsx(path.join(ROOT, 'src/pages'))]) {
+for (const file of uiSourceFiles) {
   const src = fs.readFileSync(file, 'utf8');
   const re = /\b(?:isAr|lang\s*===\s*'ar')\s*\?/g;
   let m;
@@ -197,6 +304,33 @@ if (inlineViolations.length > 0) {
   process.exit(1);
 }
 
+// 5. Enforce zero hardcoded English or static string aria-label attributes across src/
+const hardcodedAriaViolations = [];
+const staticAriaRe = /\baria-label\s*=\s*(?:"([^"]+)"|'([^']+)'|\{\s*"([^"]+)"\s*\}|\{\s*'([^']+)'\s*\}|\{\s*`([^`]+)`\s*\})/g;
+for (const file of uiSourceFiles) {
+  const src = fs.readFileSync(file, 'utf8');
+  let m;
+  while ((m = staticAriaRe.exec(src)) !== null) {
+    const raw = m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? '';
+    // For template literals, strip `${...}` expressions and check if static alphabetic words remain
+    const staticPortion = m[5] !== undefined ? raw.replace(/\$\{[^}]+\}/g, ' ').trim() : raw.trim();
+    if (!staticPortion) continue;
+    // Allow pure punctuation/separators like "—" or "-"
+    if (!/[A-Za-zÀ-ÿ\u0600-\u06FF]/.test(staticPortion)) continue;
+    const lineNum = src.slice(0, m.index).split('\n').length;
+    hardcodedAriaViolations.push(`${path.relative(ROOT, file)}:${lineNum} (${staticPortion})`);
+  }
+}
+
+if (hardcodedAriaViolations.length > 0) {
+  console.error(
+    `[check-i18n] FAIL — Found ${hardcodedAriaViolations.length} hardcoded aria-label attribute(s) (must be localized via i18n):`,
+    hardcodedAriaViolations.slice(0, 15)
+  );
+  process.exit(1);
+}
+
 console.log(
-  `[check-i18n] PASS — ${frKeys.length} core keys + ${uiKeyCount} UI copy keys across ${uiFrNamespaces.length} namespaces verified with 100% FR/AR parity and 0 inline bilingual UI copy ternaries.`
+  `[check-i18n] PASS — ${frKeys.length} core keys + ${uiKeyCount} UI copy keys (${uiFrNamespaces.length} namespaces) + ${adminKeyCount} admin copy keys (${adminFrNamespaces.length} namespaces) verified with 100% FR/AR parity, 0 inline bilingual ternaries, and 0 hardcoded aria-labels.`
 );
+

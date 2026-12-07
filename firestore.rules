@@ -77,31 +77,24 @@ service cloud.firestore {
     }
 
     function isValidCity(city) {
-      return city is string && (
-        city == 'Casablanca' ||
-        city == 'Rabat' ||
-        city == 'Marrakech' ||
-        city == 'Tangier' ||
-        city == 'Fes' ||
-        city == 'Agadir'
-      );
+      return city is string && city in ['Casablanca', 'Rabat', 'Marrakech', 'Tangier', 'Fes', 'Agadir'];
     }
 
     function isValidCategory(cat) {
-      return cat is string && (
-        cat == 'Plomberie' ||
-        cat == 'Électricité' ||
-        cat == 'Peinture' ||
-        cat == 'Soutien Scolaire' ||
-        cat == 'Ménage' ||
-        cat == 'Climatisation' ||
-        cat == 'Menuiserie' ||
-        cat == 'Serrurerie' ||
-        cat == 'Électroménager' ||
-        cat == 'Jardinage' ||
-        cat == 'Déménagement' ||
-        cat == 'Maçonnerie'
-      );
+      return cat is string && cat in [
+        'Plomberie',
+        'Électricité',
+        'Peinture',
+        'Soutien Scolaire',
+        'Ménage',
+        'Climatisation',
+        'Menuiserie',
+        'Serrurerie',
+        'Électroménager',
+        'Jardinage',
+        'Déménagement',
+        'Maçonnerie'
+      ];
     }
 
     function isValidSpecialty(spec) {
@@ -298,7 +291,7 @@ service cloud.firestore {
           'createdAt',
           'updatedAt'
         ]) &&
-        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidId(data.uid) &&
         data.fullNameFr is string && data.fullNameFr.size() >= 2 && data.fullNameFr.size() <= 80 &&
         data.fullNameAr is string && data.fullNameAr.size() >= 2 && data.fullNameAr.size() <= 80 &&
         isValidCategory(data.category) &&
@@ -324,8 +317,8 @@ service cloud.firestore {
         (!('diplomaAr' in data) || (data.diplomaAr is string && data.diplomaAr.size() <= 160)) &&
         (!('completedJobs' in data) || (data.completedJobs is int && data.completedJobs >= 0 && data.completedJobs <= 100000)) &&
         (!('responseMinutes' in data) || (data.responseMinutes is int && data.responseMinutes >= 1 && data.responseMinutes <= 1440)) &&
-        (!('lastCompletedBookingId' in data) || (data.lastCompletedBookingId is string && data.lastCompletedBookingId.size() >= 1 && data.lastCompletedBookingId.size() <= 128 && data.lastCompletedBookingId.matches('^[a-zA-Z0-9_\\-]+$'))) &&
-        (!('lastReviewBookingId' in data) || (data.lastReviewBookingId is string && data.lastReviewBookingId.size() >= 1 && data.lastReviewBookingId.size() <= 128 && data.lastReviewBookingId.matches('^[a-zA-Z0-9_\\-]+$'))) &&
+        (!('lastCompletedBookingId' in data) || isValidId(data.lastCompletedBookingId)) &&
+        (!('lastReviewBookingId' in data) || isValidId(data.lastReviewBookingId)) &&
         isValidLocationMap(data.location) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -823,7 +816,13 @@ service cloud.firestore {
         (!('completedJobs' in incoming()) || incoming().completedJobs == 0) &&
         !('lastCompletedBookingId' in incoming()) &&
         !('lastReviewBookingId' in incoming()) &&
-        (incoming().verifiedBadge == false || isAdmin()) &&
+        (
+          (
+            incoming().verifiedBadge == false &&
+            incoming().get('cinStatus', 'not_submitted') == 'not_submitted' &&
+            incoming().get('ofpptVerified', false) == false
+          ) || isAdmin()
+        ) &&
         existsAfter(/databases/$(database)/documents/users/$(request.auth.uid));
 
       allow update: if isActiveVerifiedUser() &&
@@ -831,6 +830,18 @@ service cloud.firestore {
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
+          // Action 1C: Provider atomically sets cinStatus = 'pending' when submitting KYC dossier
+          (
+            request.auth.uid == uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'cinStatus',
+              'updatedAt'
+            ]) &&
+            existing().get('cinStatus', 'not_submitted') != 'verified' &&
+            incoming().cinStatus == 'pending' &&
+            existsAfter(/databases/$(database)/documents/providerDocuments/$(uid)) &&
+            getAfter(/databases/$(database)/documents/providerDocuments/$(uid)).data.status == 'submitted'
+          ) ||
           // Action 1: Provider updates own public card / availability (strictly request.auth.uid == uid)
           (
             request.auth.uid == uid &&
@@ -1003,6 +1014,7 @@ service cloud.firestore {
         ) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/providers/$(incoming().providerId)) &&
         (
           exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
           existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
@@ -1592,12 +1604,22 @@ service cloud.firestore {
           incoming().status == 'pending' &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
-          exists(/databases/$(database)/documents/providers/$(request.auth.uid)) &&
+          isVerifiedCinProvider() &&
           exists(/databases/$(database)/documents/jobPosts/$(jobId)) &&
           get(/databases/$(database)/documents/jobPosts/$(jobId)).data.status == 'open' &&
           get(/databases/$(database)/documents/jobPosts/$(jobId)).data.proposalCount < 3 &&
           get(/databases/$(database)/documents/jobPosts/$(jobId)).data.clientId == incoming().clientId &&
-          incoming().clientId != request.auth.uid;
+          incoming().clientId != request.auth.uid &&
+          (
+            !exists(/databases/$(database)/documents/leads/$(jobId)) || (
+              (
+                get(/databases/$(database)/documents/leads/$(jobId)).data.status == 'open' ||
+                get(/databases/$(database)/documents/leads/$(jobId)).data.status == 'closed_to_quotes'
+              ) &&
+              request.auth.uid in get(/databases/$(database)/documents/leads/$(jobId)).data.unlockedBy &&
+              !(request.auth.uid in get(/databases/$(database)/documents/leads/$(jobId)).data.get('refundedUids', []))
+            )
+          );
 
         allow update: if isActiveVerifiedUser() &&
           isValidId(jobId) &&
@@ -3195,11 +3217,123 @@ service cloud.firestore {
       return section in ['pricing', 'topup_instructions', 'catalog', 'feature_flags'];
     }
 
+    function isValidSystemConfigMeta(section, data) {
+      return (!('section' in data) || data.section == section) &&
+        isValidId(data.updatedByUid) &&
+        (!('updatedByEmail' in data) || (data.updatedByEmail is string && data.updatedByEmail.size() >= 3 && data.updatedByEmail.size() <= 160)) &&
+        (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 40)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSystemConfigPricing(data) {
+      return data.keys().hasOnly([
+          'section',
+          'packs',
+          'welcomeBonusCredits',
+          'maxLeadUnlocks',
+          'proPassMonthlyPriceMad',
+          'proPassMonthlyCredits',
+          'leadCosts',
+          'updatedByUid',
+          'updatedByEmail',
+          'updatedAtIso',
+          'updatedAt'
+        ]) &&
+        isValidSystemConfigMeta('pricing', data) &&
+        (!('packs' in data) || (data.packs is list && data.packs.size() <= 10)) &&
+        (!('welcomeBonusCredits' in data) || (data.welcomeBonusCredits is int && data.welcomeBonusCredits >= 0 && data.welcomeBonusCredits <= 100)) &&
+        (!('maxLeadUnlocks' in data) || (data.maxLeadUnlocks is int && data.maxLeadUnlocks >= 1 && data.maxLeadUnlocks <= 10)) &&
+        (!('proPassMonthlyPriceMad' in data) || (data.proPassMonthlyPriceMad is int && data.proPassMonthlyPriceMad >= 0 && data.proPassMonthlyPriceMad <= 10000)) &&
+        (!('proPassMonthlyCredits' in data) || (data.proPassMonthlyCredits is int && data.proPassMonthlyCredits >= 0 && data.proPassMonthlyCredits <= 500)) &&
+        (!('leadCosts' in data) || (data.leadCosts is map && data.leadCosts.keys().size() <= 16));
+    }
+
+    function isValidSystemConfigTopupInstructions(data) {
+      return data.keys().hasOnly([
+          'section',
+          'bankName',
+          'beneficiaryName',
+          'rib',
+          'cashplusBeneficiary',
+          'wafacashBeneficiary',
+          'supportWhatsAppPhone',
+          'platformFeePct',
+          'minWithdrawalMad',
+          'autoRefundOnProviderCancel',
+          'requireKycForEscrowPayout',
+          'cmiEscrowEnabled',
+          'updatedByUid',
+          'updatedByEmail',
+          'updatedAtIso',
+          'updatedAt'
+        ]) &&
+        isValidSystemConfigMeta('topup_instructions', data) &&
+        (!('bankName' in data) || (data.bankName is string && data.bankName.size() <= 120)) &&
+        (!('beneficiaryName' in data) || (data.beneficiaryName is string && data.beneficiaryName.size() <= 120)) &&
+        (!('rib' in data) || (data.rib is string && data.rib.size() <= 64)) &&
+        (!('cashplusBeneficiary' in data) || (data.cashplusBeneficiary is string && data.cashplusBeneficiary.size() <= 120)) &&
+        (!('wafacashBeneficiary' in data) || (data.wafacashBeneficiary is string && data.wafacashBeneficiary.size() <= 120)) &&
+        (!('supportWhatsAppPhone' in data) || (data.supportWhatsAppPhone is string && (
+          data.supportWhatsAppPhone == '' ||
+          (data.supportWhatsAppPhone.size() >= 12 && data.supportWhatsAppPhone.size() <= 16 && data.supportWhatsAppPhone.matches('^\\+212[5-7][0-9]{8}$'))
+        ))) &&
+        (!('platformFeePct' in data) || (data.platformFeePct is int && data.platformFeePct >= 0 && data.platformFeePct <= 50)) &&
+        (!('minWithdrawalMad' in data) || (data.minWithdrawalMad is int && data.minWithdrawalMad >= 50 && data.minWithdrawalMad <= 20000)) &&
+        (!('autoRefundOnProviderCancel' in data) || data.autoRefundOnProviderCancel is bool) &&
+        (!('requireKycForEscrowPayout' in data) || data.requireKycForEscrowPayout is bool) &&
+        (!('cmiEscrowEnabled' in data) || data.cmiEscrowEnabled is bool);
+    }
+
+    function isValidSystemConfigCatalog(data) {
+      return data.keys().hasOnly([
+          'section',
+          'trades',
+          'cities',
+          'updatedByUid',
+          'updatedByEmail',
+          'updatedAtIso',
+          'updatedAt'
+        ]) &&
+        isValidSystemConfigMeta('catalog', data) &&
+        (!('trades' in data) || (data.trades is list && data.trades.size() <= 30)) &&
+        (!('cities' in data) || (data.cities is list && data.cities.size() <= 30));
+    }
+
+    function isValidSystemConfigFeatureFlags(data) {
+      return data.keys().hasOnly([
+          'section',
+          'publicProviderCountThreshold',
+          'enableProPass',
+          'enableAutomatedCardGateway',
+          'requireClientPhoneOtp',
+          'updatedByUid',
+          'updatedByEmail',
+          'updatedAtIso',
+          'updatedAt'
+        ]) &&
+        isValidSystemConfigMeta('feature_flags', data) &&
+        (!('publicProviderCountThreshold' in data) || (data.publicProviderCountThreshold is int && data.publicProviderCountThreshold >= 0 && data.publicProviderCountThreshold <= 1000)) &&
+        (!('enableProPass' in data) || data.enableProPass is bool) &&
+        (!('enableAutomatedCardGateway' in data) || data.enableAutomatedCardGateway is bool) &&
+        (!('requireClientPhoneOtp' in data) || data.requireClientPhoneOtp is bool);
+    }
+
+    function isValidSystemConfigPayload(section, data) {
+      return (section == 'pricing' && isValidSystemConfigPricing(data)) ||
+        (section == 'topup_instructions' && isValidSystemConfigTopupInstructions(data)) ||
+        (section == 'catalog' && isValidSystemConfigCatalog(data)) ||
+        (section == 'feature_flags' && isValidSystemConfigFeatureFlags(data));
+    }
+
     match /system_config/{section} {
-      allow get: if isValidSystemConfigSection(section);
+      allow get: if isValidSystemConfigSection(section) && (
+        section != 'topup_instructions' ||
+        (isVerifiedUser() && (isRegisteredProvider() || isAdmin()))
+      );
       allow list: if isAdmin();
       allow create, update: if isSuperAdmin() &&
         isValidSystemConfigSection(section) &&
+        isValidSystemConfigPayload(section, incoming()) &&
         incoming().updatedByUid == request.auth.uid &&
         incoming().updatedAt == request.time;
       allow delete: if false;

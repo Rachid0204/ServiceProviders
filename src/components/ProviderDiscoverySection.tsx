@@ -567,7 +567,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
         <div className="relative">
           <div
             role="group"
-            aria-label="Service Categories"
+            aria-label={uxCopy.serviceCategoriesAria}
             className="flex sm:flex-wrap items-center gap-2 overflow-x-auto sm:overflow-visible no-scrollbar scroll-smooth pb-1 sm:pb-0 pe-8 sm:pe-0"
           >
             {syncUrl ? (
@@ -979,7 +979,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
 
             {totalPages > 1 && (
               <nav
-                aria-label="Pagination"
+                aria-label={uxCopy.paginationAria}
                 className="flex items-center justify-center gap-3 pt-2"
               >
                 <button

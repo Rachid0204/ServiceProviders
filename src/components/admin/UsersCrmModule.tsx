@@ -479,7 +479,7 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
               >
                 <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
                 <span>{interpolateCopy(copy.contactWhatsapp, { v0: selectedDetail.phone })}</span>
-                <ExternalLink className="w-3 h-3 text-slate-400" />
+                <ExternalLink className="w-3 h-3 text-slate-400 rtl:-scale-x-100" />
               </a>
             )}
 

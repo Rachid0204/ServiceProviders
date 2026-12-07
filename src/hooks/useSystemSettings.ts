@@ -26,7 +26,11 @@ function formatSettingsTimestamp(ts: unknown): string {
  * authenticated so support WhatsApp, CMI gateway toggle, and commission policies stay
  * unified across the marketplace and Admin Console.
  */
-export function useSystemSettings(firebaseUser: User | null, authReady: boolean) {
+export function useSystemSettings(
+  firebaseUser: User | null,
+  authReady: boolean,
+  canReadTopupInstructions = true
+) {
   const [systemSettings, setSystemSettings] = useState<SystemSettingsRecord>(() => {
     try {
       const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
@@ -54,48 +58,50 @@ export function useSystemSettings(firebaseUser: User | null, authReady: boolean)
       });
     };
 
-    const unsubTopupConfig = onSnapshot(
-      doc(db, 'system_config', 'topup_instructions'),
-      (snap) => {
-        if (!snap.exists()) return;
-        const data = snap.data();
-        persistNext((prev) => ({
-          ...prev,
-          platformFeePct:
-            typeof data.platformFeePct === 'number'
-              ? Math.round(data.platformFeePct)
-              : prev.platformFeePct,
-          minWithdrawalMad:
-            typeof data.minWithdrawalMad === 'number'
-              ? Math.round(data.minWithdrawalMad)
-              : prev.minWithdrawalMad,
-          autoRefundOnProviderCancel:
-            typeof data.autoRefundOnProviderCancel === 'boolean'
-              ? data.autoRefundOnProviderCancel
-              : prev.autoRefundOnProviderCancel,
-          requireKycForEscrowPayout:
-            typeof data.requireKycForEscrowPayout === 'boolean'
-              ? data.requireKycForEscrowPayout
-              : prev.requireKycForEscrowPayout,
-          cmiEscrowEnabled:
-            typeof data.cmiEscrowEnabled === 'boolean'
-              ? data.cmiEscrowEnabled
-              : prev.cmiEscrowEnabled,
-          supportWhatsAppPhone:
-            typeof data.supportWhatsAppPhone === 'string'
-              ? data.supportWhatsAppPhone
-              : prev.supportWhatsAppPhone,
-          updatedByEmail:
-            typeof data.updatedByEmail === 'string' && data.updatedByEmail
-              ? data.updatedByEmail
-              : prev.updatedByEmail,
-          updatedAtIso: formatSettingsTimestamp(data.updatedAt),
-        }));
-      },
-      (err) => {
-        reportFirestoreError(err, OperationType.GET, 'system_config/topup_instructions');
-      }
-    );
+    const unsubTopupConfig = canReadTopupInstructions
+      ? onSnapshot(
+          doc(db, 'system_config', 'topup_instructions'),
+          (snap) => {
+            if (!snap.exists()) return;
+            const data = snap.data();
+            persistNext((prev) => ({
+              ...prev,
+              platformFeePct:
+                typeof data.platformFeePct === 'number'
+                  ? Math.round(data.platformFeePct)
+                  : prev.platformFeePct,
+              minWithdrawalMad:
+                typeof data.minWithdrawalMad === 'number'
+                  ? Math.round(data.minWithdrawalMad)
+                  : prev.minWithdrawalMad,
+              autoRefundOnProviderCancel:
+                typeof data.autoRefundOnProviderCancel === 'boolean'
+                  ? data.autoRefundOnProviderCancel
+                  : prev.autoRefundOnProviderCancel,
+              requireKycForEscrowPayout:
+                typeof data.requireKycForEscrowPayout === 'boolean'
+                  ? data.requireKycForEscrowPayout
+                  : prev.requireKycForEscrowPayout,
+              cmiEscrowEnabled:
+                typeof data.cmiEscrowEnabled === 'boolean'
+                  ? data.cmiEscrowEnabled
+                  : prev.cmiEscrowEnabled,
+              supportWhatsAppPhone:
+                typeof data.supportWhatsAppPhone === 'string'
+                  ? data.supportWhatsAppPhone
+                  : prev.supportWhatsAppPhone,
+              updatedByEmail:
+                typeof data.updatedByEmail === 'string' && data.updatedByEmail
+                  ? data.updatedByEmail
+                  : prev.updatedByEmail,
+              updatedAtIso: formatSettingsTimestamp(data.updatedAt),
+            }));
+          },
+          (err) => {
+            reportFirestoreError(err, OperationType.GET, 'system_config/topup_instructions');
+          }
+        )
+      : () => {};
 
     const unsubFeatureFlags = onSnapshot(
       doc(db, 'system_config', 'feature_flags'),
@@ -120,7 +126,7 @@ export function useSystemSettings(firebaseUser: User | null, authReady: boolean)
       unsubTopupConfig();
       unsubFeatureFlags();
     };
-  }, [authReady, firebaseUser]);
+  }, [authReady, firebaseUser, canReadTopupInstructions]);
 
   const updateLocalSettings = useCallback((next: SystemSettingsRecord) => {
     setSystemSettings(next);

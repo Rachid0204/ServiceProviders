@@ -9,6 +9,7 @@ import {
   getDoc,
   getDocs,
   doc,
+  onSnapshot,
   updateDoc,
   serverTimestamp,
   type DocumentData,
@@ -29,7 +30,6 @@ import {
 import { VETTED_PROVIDERS } from '../data/providers';
 import { isDemoFixturesEnabled } from '../utils/featureFlags';
 import {
-  CITY_COORDINATES,
   DEFAULT_CATEGORY_IMAGE,
   isSafeImageUrl,
   maskMoroccanPhone,
@@ -52,6 +52,10 @@ export type ProviderOverride = Partial<
     | 'reviews'
     | 'verifiedBadge'
     | 'cinVerified'
+    | 'cinStatus'
+    | 'ofpptVerified'
+    | 'cinRejectionReason'
+    | 'cinRejectionNote'
     | 'cinNumberMasked'
   >
 > & {
@@ -120,6 +124,22 @@ export function mapFirestoreProviderDoc(id: string, data: DocumentData): VettedP
     isAvailableNow: Boolean(data.isAvailableNow),
     verifiedBadge: isVerified,
     cinVerified: isVerified,
+    cinStatus:
+      data.cinStatus === 'not_submitted' ||
+      data.cinStatus === 'pending' ||
+      data.cinStatus === 'verified' ||
+      data.cinStatus === 'rejected'
+        ? data.cinStatus
+        : isVerified
+        ? 'verified'
+        : 'not_submitted',
+    ofpptVerified: Boolean(data.ofpptVerified),
+    ...(typeof data.cinRejectionReason === 'string' && data.cinRejectionReason
+      ? { cinRejectionReason: data.cinRejectionReason }
+      : {}),
+    ...(typeof data.cinRejectionNote === 'string' && data.cinRejectionNote
+      ? { cinRejectionNote: data.cinRejectionNote }
+      : {}),
     cinNumberMasked: isVerified
       ? seeded?.cinNumberMasked || 'CIN Vérifiée'
       : 'En attente',
@@ -231,7 +251,7 @@ export function useProviders(
     };
   }, []);
 
-  // Targeted single-doc hydration for the signed-in provider (public card + private profile phone)
+  // Targeted single-doc hydration & live sync for the signed-in provider (public card + private profile)
   useEffect(() => {
     let active = true;
     if (!firebaseUser) {
@@ -239,34 +259,82 @@ export function useProviders(
       return;
     }
     const uid = firebaseUser.uid;
-    void Promise.all([
-      getDoc(doc(db, 'providers', uid)),
-      getDoc(doc(db, 'providers', uid, 'private', 'profile')).catch(() => null),
-    ])
-      .then(([snap, privateSnap]) => {
+    const providerRef = doc(db, 'providers', uid);
+    const privateRef = doc(db, 'providers', uid, 'private', 'profile');
+
+    const mergeWithPrivateProfile = (
+      baseSnap: { exists: () => boolean; id: string; data: () => DocumentData | undefined },
+      privateSnap: { exists: () => boolean; data: () => DocumentData | undefined } | null
+    ): VettedProvider | null => {
+      if (!baseSnap.exists()) return null;
+      const baseData = baseSnap.data();
+      if (!baseData) return null;
+      const mapped = mapFirestoreProviderDoc(baseSnap.id, baseData);
+      if (privateSnap && privateSnap.exists()) {
+        const priv = privateSnap.data() ?? {};
+        if (typeof priv.phone === 'string' && priv.phone) {
+          mapped.phone = priv.phone;
+          if (!mapped.phoneMasked) {
+            mapped.phoneMasked = maskMoroccanPhone(priv.phone);
+          }
+        }
+        if (typeof priv.cinRejectionReason === 'string' && priv.cinRejectionReason) {
+          mapped.cinRejectionReason = priv.cinRejectionReason;
+        }
+        if (typeof priv.cinRejectionNote === 'string' && priv.cinRejectionNote) {
+          mapped.cinRejectionNote = priv.cinRejectionNote;
+        }
+      }
+      return mapped;
+    };
+
+    const hydrateOwnProvider = () => {
+      void Promise.all([
+        getDoc(providerRef),
+        getDoc(privateRef).catch(() => null),
+      ])
+        .then(([snap, privateSnap]) => {
+          if (!active) return;
+          setOwnFirestoreProvider(mergeWithPrivateProfile(snap, privateSnap));
+        })
+        .catch(() => {
+          if (active) setOwnFirestoreProvider(null);
+        });
+    };
+
+    hydrateOwnProvider();
+
+    const isProviderAccount =
+      userProfile?.role === 'provider' || userProfile?.role === 'both';
+    if (!isProviderAccount) {
+      return () => {
+        active = false;
+      };
+    }
+
+    const unsubscribe = onSnapshot(
+      providerRef,
+      (snap) => {
         if (!active) return;
         if (!snap.exists()) {
           setOwnFirestoreProvider(null);
           return;
         }
-        const mapped = mapFirestoreProviderDoc(snap.id, snap.data());
-        const privatePhone =
-          privateSnap && privateSnap.exists() && typeof privateSnap.data().phone === 'string'
-            ? privateSnap.data().phone
-            : '';
-        if (privatePhone) {
-          mapped.phone = privatePhone;
-          if (!mapped.phoneMasked) {
-            mapped.phoneMasked = maskMoroccanPhone(privatePhone);
-          }
-        }
-        setOwnFirestoreProvider(mapped);
-      })
-      .catch(() => {
-        if (active) setOwnFirestoreProvider(null);
-      });
+        void getDoc(privateRef)
+          .catch(() => null)
+          .then((privateSnap) => {
+            if (!active) return;
+            setOwnFirestoreProvider(mergeWithPrivateProfile(snap, privateSnap));
+          });
+      },
+      () => {
+        // Initial getDoc hydration remains authoritative if snapshot is unavailable
+      }
+    );
+
     return () => {
       active = false;
+      unsubscribe();
     };
   }, [firebaseUser?.uid, userProfile?.role]);
 
@@ -350,59 +418,6 @@ export function useProviders(
       mergedMap.set(ownFirestoreProvider.id, ownFirestoreProvider);
     }
 
-    if (
-      firebaseUser &&
-      userProfile &&
-      userProfile.uid === firebaseUser.uid &&
-      (userProfile.role === 'provider' || userProfile.role === 'both') &&
-      !mergedMap.has(userProfile.uid)
-    ) {
-      const cat: ServiceCategory =
-        userProfile.specialty && userProfile.specialty !== 'none'
-          ? userProfile.specialty
-          : 'Plomberie';
-      const coords = CITY_COORDINATES[userProfile.city] || CITY_COORDINATES.Casablanca;
-      const customProvider: VettedProvider = {
-        uid: userProfile.uid,
-        id: userProfile.uid,
-        fullNameFr: userProfile.fullName,
-        fullNameAr: userProfile.fullName,
-        category: cat,
-        bioFr:
-          userProfile.bio ||
-          'Prestataire professionnel inscrit sur Moul L’Khedma — Intervention rapide dans votre quartier.',
-        bioAr:
-          userProfile.bio ||
-          'معلم ومقدم خدمة مسجل في منصة مول الخدمة — تدخل سريع وموثوق في حيك السكني.',
-        hourlyRateMAD: userProfile.hourlyRateMad || 150,
-        fixedVisitFeeMAD: 70,
-        experienceYears: 5,
-        skills: [cat],
-        skillsAr: [t.categories[cat]],
-        portfolioImages: [DEFAULT_CATEGORY_IMAGE[cat]],
-        ratingAvg: 5.0,
-        reviewCount: 0,
-        isAvailableNow: true,
-        verifiedBadge: userProfile.verifiedBadge,
-        cinVerified: userProfile.verifiedBadge,
-        cinNumberMasked: userProfile.verifiedBadge ? 'CIN Vérifiée' : 'En attente',
-        diplomaFr: 'Qualification Professionnelle Moul L’Khedma',
-        diplomaAr: 'تأهيل مهني — مول الخدمة',
-        completedJobs: 0,
-        phone: userProfile.phone,
-        phoneMasked: maskMoroccanPhone(userProfile.phone),
-        location: {
-          lat: coords.lat,
-          lng: coords.lng,
-          city: userProfile.city,
-          quartier: userProfile.neighborhood,
-          quartierAr: userProfile.neighborhood,
-        },
-        reviews: [],
-      };
-      mergedMap.set(customProvider.id, customProvider);
-    }
-
     return Array.from(mergedMap.values()).map((p) => {
       const ov = providerOverrides[p.id];
       if (!ov) return p;
@@ -431,7 +446,7 @@ export function useProviders(
             : p.reviewCount,
       };
     });
-  }, [firebaseUser, firestoreProviders, ownFirestoreProvider, userProfile, providerOverrides, t]);
+  }, [firestoreProviders, ownFirestoreProvider, providerOverrides]);
 
   const toggleProviderAvailability = async (provider: VettedProvider) => {
     const previousVal = provider.isAvailableNow;

@@ -216,7 +216,7 @@ export const DisputesPage: React.FC = () => {
         >
           <MessageCircle className="w-4 h-4 shrink-0" />
           <span>{copy.whatsappSupportBtn}</span>
-          <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80" />
+          <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80 rtl:-scale-x-100" />
         </a>
       </section>
 

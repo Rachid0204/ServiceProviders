@@ -47,6 +47,7 @@ export const ROUTE_PATHS = {
   PROVIDER_VERIFICATION: '/provider/verification',
   PROVIDER_EARNINGS: '/provider/earnings',
   PROVIDER_WALLET: '/provider/wallet',
+  BECOME_PROVIDER: '/devenir-maalem',
 
   // Admin routes (canonical 8-module paths + legacy aliases preserved)
   ADMIN_ROOT: '/admin',

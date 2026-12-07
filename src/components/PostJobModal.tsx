@@ -509,7 +509,7 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
                             >
                               <MessageCircle className="w-3.5 h-3.5" />
                               <span>{ux.whatsappAlertsClientSendWaBtn}</span>
-                              <ExternalLink className="w-3 h-3" />
+                              <ExternalLink className="w-3 h-3 rtl:-scale-x-100" />
                             </a>
                           )}
                         </div>

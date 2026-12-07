@@ -14,10 +14,7 @@ import {
 import type { Translations } from '../i18n/translations';
 import type { SaveFullProviderCardInput } from './useMarketplaceAuth';
 import { uploadMarketplacePhoto } from '../utils/storageUpload';
-import {
-  computeProviderProfileCompleteness,
-  mapProfileSaveError,
-} from '../utils/authHelpers';
+import { mapProfileSaveError } from '../utils/authHelpers';
 import {
   DEFAULT_SERVICE_RADIUS_KM,
   sanitizeServiceNeighborhoods,
@@ -199,6 +196,8 @@ export function useProviderCardStudio(params: {
       isAvailableNow: cardAvailableNow,
       verifiedBadge: ownProvider?.verifiedBadge ?? false,
       cinVerified: ownProvider?.cinVerified ?? false,
+      cinStatus: ownProvider?.cinStatus,
+      ofpptVerified: ownProvider?.ofpptVerified ?? false,
       cinNumberMasked: ownProvider?.cinNumberMasked ?? 'En attente',
       diplomaFr: cardDiploma.trim() || 'Qualification Professionnelle — Maroc',
       diplomaAr: cardDiploma.trim() || 'تأهيل مهني — المغرب',
@@ -241,11 +240,6 @@ export function useProviderCardStudio(params: {
     isAr,
     t.categories,
   ]);
-
-  const completeness = useMemo(
-    () => computeProviderProfileCompleteness(livePreviewProvider),
-    [livePreviewProvider]
-  );
 
   const handleUseGpsForCard = () => {
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) return;
@@ -543,7 +537,6 @@ export function useProviderCardStudio(params: {
     cardFieldErrors,
     cardNotice,
     livePreviewProvider,
-    completeness,
     handleUseGpsForCard,
     handleAddSkill,
     handleCardPhotoUpload,

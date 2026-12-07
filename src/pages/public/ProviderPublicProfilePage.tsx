@@ -9,6 +9,7 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  GraduationCap,
   Heart,
   MapPin,
   MessageCircle,
@@ -383,6 +384,20 @@ export const ProviderPublicProfilePage: React.FC = () => {
                       <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
                       <span>{uiText(isAr).publicUi.verificationEnCours}</span>
                     </span>
+                  )}
+                  {provider.ofpptVerified && (
+                    <>
+                      <span aria-hidden="true" className="text-slate-300">
+                        ·
+                      </span>
+                      <span
+                        data-testid="ofppt-verified-badge"
+                        className="inline-flex items-center gap-1 font-semibold text-indigo-700"
+                      >
+                        <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+                        <span>{uiText(isAr).ux.ofpptVerifiedBadge}</span>
+                      </span>
+                    </>
                   )}
                 </div>
                 <span

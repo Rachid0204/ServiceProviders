@@ -14,6 +14,7 @@ import {
   Info,
   BadgeCheck,
   Camera,
+  GraduationCap,
 } from 'lucide-react';
 import {
   DEFAULT_CATEGORY_IMAGE,
@@ -260,6 +261,18 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({
               <span className="text-slate-500 font-medium">
                 {uiText(isAr).publicUi.verificationEnCours}
               </span>
+            )}
+            {provider.ofpptVerified && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span
+                  data-testid="ofppt-verified-badge"
+                  className="inline-flex items-center gap-1 font-semibold text-indigo-700"
+                >
+                  <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+                  <span>{ux.ofpptVerifiedBadge}</span>
+                </span>
+              </>
             )}
             <span aria-hidden="true">·</span>
             <span className="tabular-nums">

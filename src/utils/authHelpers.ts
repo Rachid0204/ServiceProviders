@@ -555,3 +555,77 @@ export function preserveProtectedProviderFields(
   return result;
 }
 
+const KYC_STORAGE_URL_FIELDS = [
+  'cinFrontUrl',
+  'cinBackUrl',
+  'certificateUrl',
+  'businessLicenseUrl',
+  // Legacy field aliases kept for backwards-compatible erasure of older documents
+  'cinRectoUrl',
+  'cinVersoUrl',
+  'selfieUrl',
+  'diplomaUrl',
+] as const;
+
+/**
+ * Collects all deduplicated HTTPS Storage URLs associated with a user's KYC submission
+ * and public Maâlem portfolio so Law 09-08 account erasure deletes every file before Auth token revocation.
+ */
+export function collectAccountStorageUrlsToDelete(
+  kycData?: Record<string, unknown> | null,
+  providerData?: Record<string, unknown> | null
+): string[] {
+  const urls = new Set<string>();
+  const addIfHttps = (value: unknown) => {
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed.startsWith('https://')) {
+        urls.add(trimmed);
+      }
+    }
+  };
+
+  if (kycData && typeof kycData === 'object') {
+    for (const field of KYC_STORAGE_URL_FIELDS) {
+      addIfHttps(kycData[field]);
+    }
+  }
+
+  if (providerData && typeof providerData === 'object') {
+    if (Array.isArray(providerData.portfolioImages)) {
+      for (const item of providerData.portfolioImages) {
+        addIfHttps(item);
+      }
+    }
+    if (Array.isArray(providerData.portfolioGallery)) {
+      for (const entry of providerData.portfolioGallery) {
+        if (entry && typeof entry === 'object') {
+          const rec = entry as Record<string, unknown>;
+          addIfHttps(rec.imageUrl);
+          addIfHttps(rec.beforeImageUrl);
+        }
+      }
+    }
+    addIfHttps(providerData.avatarUrl);
+    addIfHttps(providerData.photoUrl);
+  }
+
+  return Array.from(urls);
+}
+
+/**
+ * Returns owner-scoped Firebase Storage prefixes to sweep via listAll + deleteObject
+ * prior to Auth deletion (matching storage.rules owner-deletable paths).
+ */
+export function getAccountStoragePrefixesToSweep(uid: string): string[] {
+  const cleanUid = uid.trim();
+  if (!cleanUid) return [];
+  return [
+    `providerDocuments/${cleanUid}/cin_front`,
+    `providerDocuments/${cleanUid}/cin_back`,
+    `providerDocuments/${cleanUid}/certificate`,
+    `providerDocuments/${cleanUid}/business_license`,
+    `providers/${cleanUid}/portfolio`,
+    `users/${cleanUid}`,
+  ];
+}

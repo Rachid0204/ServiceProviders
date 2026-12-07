@@ -65,6 +65,7 @@ export const ProviderWalletTab: React.FC<ProviderWalletTabProps> = ({
 }) => {
   const isAr = lang === 'ar';
   const copy = uiText(isAr).wallet;
+  const dhUnit = uiText(isAr).common.dhUnit;
 
   const [selectedPack, setSelectedPack] = useState<CreditPackDefinition | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -170,7 +171,7 @@ export const ProviderWalletTab: React.FC<ProviderWalletTabProps> = ({
               <span>{copy.rechargeBtn}</span>
             </button>
             <span className="text-[11px] text-slate-400 tabular-nums">
-              {copy.totalPurchasedLabel} : {totalPurchasedMAD} DH
+              {copy.totalPurchasedLabel} : {totalPurchasedMAD} {dhUnit}
             </span>
           </div>
         </div>
@@ -270,7 +271,7 @@ export const ProviderWalletTab: React.FC<ProviderWalletTabProps> = ({
                     <span className="text-3xl font-extrabold text-slate-900 tabular-nums">
                       {pack.priceMad}
                     </span>
-                    <span className="text-xs font-bold text-slate-600">DH</span>
+                    <span className="text-xs font-bold text-slate-600">{dhUnit}</span>
                   </div>
 
                   <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-100">
@@ -369,9 +370,9 @@ export const ProviderWalletTab: React.FC<ProviderWalletTabProps> = ({
                       }`}
                     >
                       {isCredit ? (
-                        <ArrowDownLeft className="w-4 h-4" />
+                        <ArrowDownLeft className="w-4 h-4 rtl:-scale-x-100" />
                       ) : (
-                        <ArrowUpRight className="w-4 h-4" />
+                        <ArrowUpRight className="w-4 h-4 rtl:-scale-x-100" />
                       )}
                     </div>
                     <div className="min-w-0">

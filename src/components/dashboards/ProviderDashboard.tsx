@@ -400,12 +400,12 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
         onSelectTab={(tab) => setActiveTab(tab)}
       />
 
-      {/* Maâlem Workspace 4 Core Tabs (Offres, Agenda, Ma Fiche, Revenus) */}
+      {/* Maâlem Workspace 4 Core Tabs (Desktop/Tablet; Mobile uses sticky MobileBottomNav) */}
       <div
         role="tablist"
-        aria-label="Maâlem Dashboard Tabs"
+        aria-label={uiText(isAr).ux.providerDashboardTabsAria}
         data-testid="provider-core-tabs"
-        className="grid grid-cols-4 gap-1.5 sm:flex sm:items-center sm:gap-2 border-b border-slate-200 pb-3"
+        className="hidden md:flex md:items-center md:gap-2 border-b border-slate-200 pb-3"
       >
         {(
           [
@@ -596,34 +596,9 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
         </div>
       )}
 
-      {/* Core Tab 2: Agenda (Availability toggle + weekly schedule) */}
+      {/* Core Tab 2: Agenda (Weekly schedule — instant availability lives in header) */}
       {activeCoreTab === 'calendar' && (
         <div className="space-y-5">
-          {ownProvider && (
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900">
-                  {uiText(isAr).ux.providerAgendaAvailabilityTitle}
-                </h2>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  {uiText(isAr).ux.providerAgendaAvailabilityHint}
-                </p>
-              </div>
-              <button
-                type="button"
-                data-testid="agenda-availability-toggle"
-                onClick={() => onToggleProviderAvailability(ownProvider)}
-                aria-pressed={ownProvider.isAvailableNow}
-                className={`min-h-[44px] px-4 py-2 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  ownProvider.isAvailableNow
-                    ? 'bg-emerald-700 text-white border-emerald-700 hover:bg-emerald-800'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                {ownProvider.isAvailableNow ? t.availableNowText : t.busyScheduledText}
-              </button>
-            </div>
-          )}
           <ProviderAvailabilityCalendar
             uid={firebaseUser.uid}
             lang={lang}
@@ -693,7 +668,14 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
           </div>
 
           {effectiveTab === 'card' && (
-            <ProviderCardStudioTab lang={lang} t={t} ownProvider={ownProvider} studio={studio} />
+            <ProviderCardStudioTab
+              lang={lang}
+              t={t}
+              ownProvider={ownProvider}
+              studio={studio}
+              onboarding={onboarding}
+              onSelectTab={(tab) => setActiveTab(tab)}
+            />
           )}
 
           {effectiveTab === 'services' && (

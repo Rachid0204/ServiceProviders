@@ -264,7 +264,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
                 {sla.pendingTopupsTotal}
               </span>
               <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 group-hover:underline">
-                {copy.slaTopupsCta} <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                {copy.slaTopupsCta} <ArrowRight className="w-3.5 h-3.5 rtl:-scale-x-100" />
               </span>
             </div>
             <p
@@ -306,7 +306,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
                 {sla.pendingCinTotal}
               </span>
               <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 group-hover:underline">
-                {copy.slaCinCta} <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                {copy.slaCinCta} <ArrowRight className="w-3.5 h-3.5 rtl:-scale-x-100" />
               </span>
             </div>
             <p
@@ -348,7 +348,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
                 {sla.urgentZeroUnlockOver20m}
               </span>
               <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 group-hover:underline">
-                {copy.slaSosCta} <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                {copy.slaSosCta} <ArrowRight className="w-3.5 h-3.5 rtl:-scale-x-100" />
               </span>
             </div>
             <p className="mt-1.5 text-xs text-slate-500">{copy.slaSosDesc}</p>
@@ -384,7 +384,7 @@ export const AdminOverviewModule: React.FC<AdminOverviewModuleProps> = ({
                 {sla.unreachableFlaggedLeads}
               </span>
               <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 group-hover:underline">
-                {copy.slaUnreachableCta} <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                {copy.slaUnreachableCta} <ArrowRight className="w-3.5 h-3.5 rtl:-scale-x-100" />
               </span>
             </div>
             <p className="mt-1.5 text-xs text-slate-500">{copy.slaUnreachableDesc}</p>

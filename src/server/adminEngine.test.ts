@@ -15,6 +15,7 @@ import {
 import {
   buildStructuredAggregationQuery,
   buildStructuredQuery,
+  resolveFirestoreRestConfig,
   type FirestoreRestClient,
 } from './firestoreRestClient.ts';
 import {
@@ -505,3 +506,33 @@ test('fetchServerOverviewMetrics uses runAggregationQuery and runQuery with zero
   assert.equal(metrics.sla.pendingTopupsTotal, 3);
   assert.equal(metrics.sla.pendingCinTotal, 4);
 });
+
+test('resolveFirestoreRestConfig resolves server and Vite Firebase env vars and ignores placeholders/DEFAULT', () => {
+  const fromServerEnv = resolveFirestoreRestConfig({
+    FIREBASE_PROJECT_ID: 'custom-prod-proj',
+    FIREBASE_FIRESTORE_DATABASE_ID: 'custom-named-db',
+    VITE_FIREBASE_PROJECT_ID: 'ignored-vite-proj',
+    VITE_FIREBASE_FIRESTORE_DATABASE_ID: 'ignored-vite-db',
+  });
+  assert.equal(fromServerEnv.projectId, 'custom-prod-proj');
+  assert.equal(fromServerEnv.databaseId, 'custom-named-db');
+
+  const fromViteEnv = resolveFirestoreRestConfig({
+    VITE_FIREBASE_PROJECT_ID: 'vite-proj-1',
+    VITE_FIREBASE_FIRESTORE_DATABASE_ID: 'vite-db-1',
+  });
+  assert.equal(fromViteEnv.projectId, 'vite-proj-1');
+  assert.equal(fromViteEnv.databaseId, 'vite-db-1');
+
+  const ignoresPlaceholdersAndBadDefault = resolveFirestoreRestConfig({
+    FIREBASE_PROJECT_ID: 'YOUR_PROJECT_ID',
+    FIREBASE_FIRESTORE_DATABASE_ID: 'DEFAULT',
+    VITE_FIREBASE_FIRESTORE_DATABASE_ID: 'YOUR_DB_ID',
+  });
+  assert.equal(ignoresPlaceholdersAndBadDefault.projectId, 'serviceproviders-530c4');
+  assert.equal(
+    ignoresPlaceholdersAndBadDefault.databaseId,
+    'ai-studio-721fde67-a110-4e25-bcc2-2f011a526460'
+  );
+});
+

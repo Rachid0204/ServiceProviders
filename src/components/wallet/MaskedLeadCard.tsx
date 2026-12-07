@@ -508,7 +508,7 @@ export const MaskedLeadCard: React.FC<MaskedLeadCardProps> = ({
                     onClick={onOpenQuoteComposer}
                     className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
                   >
-                    <Send className="w-3.5 h-3.5 shrink-0" />
+                    <Send className="w-3.5 h-3.5 shrink-0 rtl:-scale-x-100" />
                     <span>{copy.leadExpressQuoteBtn}</span>
                   </button>
                 )}

@@ -278,7 +278,7 @@ export const VerifyEmailView: React.FC<VerifyEmailViewProps> = ({
                   }}
                   className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition-colors cursor-pointer"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
+                  <LogOut className="w-3.5 h-3.5 rtl:-scale-x-100" />
                   <span>{uiText(isAr).auth.changerDeCompte}</span>
                 </button>
               </div>

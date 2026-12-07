@@ -1,4 +1,4 @@
-import { uiText } from '../i18n/uiCopy';
+import { interpolateCopy, uiText } from '../i18n/uiCopy';
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -302,21 +302,21 @@ export const Navbar: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-200">
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-5 px-3 sm:px-6 lg:px-8 h-16">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-1.5 sm:gap-5 px-2.5 sm:px-6 lg:px-8 h-16">
         {/* Zone 1: Brand Wordmark (routes Maâlem mode to /provider/dashboard, others to /) */}
         <Link
           to={isProviderMode ? ROUTE_PATHS.PROVIDER_DASHBOARD : ROUTE_PATHS.HOME}
-          className="inline-flex items-center gap-2 text-sm sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 sm:gap-2 text-[13px] sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap min-w-0"
         >
-          <span className="w-7 h-7 rounded-lg bg-emerald-700 text-white inline-flex items-center justify-center text-xs font-extrabold">
+          <span className="w-7 h-7 rounded-lg bg-emerald-700 text-white inline-flex items-center justify-center text-xs font-extrabold shrink-0">
             M
           </span>
-          <span>{t.brandName}</span>
+          <span className="truncate">{t.brandName}</span>
         </Link>
 
         {/* Zone 2: Single Active-Role Desktop Primary Navigation */}
         <nav
-          aria-label="Primary Navigation"
+          aria-label={uiText(isAr).ux.primaryNavAria}
           className="hidden md:flex items-center gap-5 lg:gap-6 text-sm font-medium text-slate-600"
         >
           {!firebaseUser ? (
@@ -377,7 +377,16 @@ export const Navbar: React.FC = () => {
               >
                 {uiText(isAr).ux.providerTabMyCard}
               </NavLink>
-              <NavLink to={ROUTE_PATHS.PROVIDER_EARNINGS} className={navLinkClass}>
+              <NavLink
+                to={ROUTE_PATHS.PROVIDER_EARNINGS}
+                className={() =>
+                  `inline-flex items-center gap-1.5 min-h-[40px] hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 ${
+                    isProviderRoute && activeProviderTab === 'earnings'
+                      ? 'text-emerald-700 font-semibold'
+                      : ''
+                  }`
+                }
+              >
                 {uiText(isAr).ux.providerTabEarnings}
               </NavLink>
               {hasAdminAccess && (
@@ -453,10 +462,12 @@ export const Navbar: React.FC = () => {
           <button
             type="button"
             onClick={toggleLanguage}
-            aria-label={`Switch language to ${t.langSwitchLabel}`}
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            aria-label={interpolateCopy(uiText(isAr).ux.switchLangAria, {
+              v0: t.langSwitchLabel,
+            })}
+            className="inline-flex items-center gap-1 sm:gap-1.5 min-h-[38px] sm:min-h-[40px] px-2 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Globe className="w-3.5 h-3.5" />
+            <Globe className="w-3.5 h-3.5 shrink-0" />
             <span>{t.langSwitchLabel}</span>
           </button>
 
@@ -464,9 +475,9 @@ export const Navbar: React.FC = () => {
             <>
               <Link
                 to={ROUTE_PATHS.LOGIN}
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 sm:px-3.5 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 sm:gap-1.5 min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
               >
-                <LogIn className="w-3.5 h-3.5 text-emerald-700" />
+                <LogIn className="w-3.5 h-3.5 text-emerald-700 shrink-0 rtl:-scale-x-100" />
                 <span>{uiText(isAr).common.connexion}</span>
               </Link>
               <Link
@@ -633,7 +644,7 @@ export const Navbar: React.FC = () => {
                       }}
                       className="w-full px-4 py-2 text-start text-xs font-semibold text-rose-700 hover:bg-rose-50 flex items-center gap-2.5 disabled:opacity-60 cursor-pointer"
                     >
-                      <LogOut className="w-4 h-4" />
+                      <LogOut className="w-4 h-4 rtl:-scale-x-100" />
                       <span>{t.signOutBtn}</span>
                     </button>
                   </div>

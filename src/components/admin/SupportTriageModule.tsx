@@ -221,7 +221,7 @@ export const SupportTriageModule: React.FC<SupportTriageModuleProps> = ({
                   >
                     <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
                     <span>{copy.whatsappClientBtn}</span>
-                    <ExternalLink className="w-3 h-3 text-slate-400" />
+                    <ExternalLink className="w-3 h-3 text-slate-400 rtl:-scale-x-100" />
                   </a>
                 ) : (
                   <div className="px-3 py-2 text-xs text-slate-400 border border-dashed border-slate-200 rounded-lg text-center">
@@ -240,7 +240,7 @@ export const SupportTriageModule: React.FC<SupportTriageModuleProps> = ({
                   >
                     <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
                     <span>{copy.whatsappMaalemBtn}</span>
-                    <ExternalLink className="w-3 h-3 text-slate-400" />
+                    <ExternalLink className="w-3 h-3 text-slate-400 rtl:-scale-x-100" />
                   </a>
                 ) : (
                   <div className="px-3 py-2 text-xs text-slate-400 border border-dashed border-slate-200 rounded-lg text-center">
