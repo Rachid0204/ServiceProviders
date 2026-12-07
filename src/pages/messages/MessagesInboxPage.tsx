@@ -23,8 +23,6 @@ import {
   onSnapshot,
   doc,
   getDoc,
-  setDoc,
-  serverTimestamp,
   type Timestamp,
 } from 'firebase/firestore';
 import { db, reportFirestoreError, OperationType } from '../../firebase';
@@ -37,6 +35,7 @@ import {
 import { buildMessageThreadPath, ROUTE_PATHS } from '../../app/routePaths';
 import {
   buildWhatsAppUrl,
+  compareCreatedDesc,
   isConversationUnreadForUser,
   isSafeImageUrl,
   type BookingRecord,
@@ -104,7 +103,7 @@ export const MessagesInboxPage: React.FC = () => {
   const {
     conversationsByBookingId,
     markConversationRead,
-    updateConversationOnMessage,
+    sendChatMessageAtomic,
     toggleBlockConversation,
     submitChatReport,
   } = useInboxNotifications();
@@ -203,7 +202,7 @@ export const MessagesInboxPage: React.FC = () => {
         const aMs = conversationsByBookingId[a.id]?.lastMessageAtMs ?? 0;
         const bMs = conversationsByBookingId[b.id]?.lastMessageAtMs ?? 0;
         if (bMs !== aMs) return bMs - aMs;
-        return b.createdAtIso.localeCompare(a.createdAtIso);
+        return compareCreatedDesc(a, b);
       });
   }, [bookings, conversationsByBookingId, searchQuery, currentUid]);
 
@@ -376,19 +375,14 @@ export const MessagesInboxPage: React.FC = () => {
 
     try {
       if (isLiveThread) {
-        await setDoc(doc(db, 'chats', selectedBooking.id, 'messages', msgId), {
-          bookingId: selectedBooking.id,
-          clientId: selectedBooking.clientId,
-          providerId: selectedBooking.providerId,
-          senderId: firebaseUser.uid,
+        await sendChatMessageAtomic({
+          booking: selectedBooking,
+          msgId,
           senderName: senderName.length >= 2 ? senderName : 'Utilisateur',
           senderRole,
           text: finalText,
-          ...(safePhotoUrl ? { photoUrl: safePhotoUrl } : {}),
-          createdAt: serverTimestamp(),
+          photoUrl: safePhotoUrl,
         });
-
-        await updateConversationOnMessage(selectedBooking, finalText);
 
         const recipientUserId =
           firebaseUser.uid === selectedBooking.clientId

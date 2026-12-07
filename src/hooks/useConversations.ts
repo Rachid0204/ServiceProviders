@@ -10,6 +10,7 @@ import {
   getDoc,
   setDoc,
   updateDoc,
+  writeBatch,
   serverTimestamp,
   type DocumentData,
   type Timestamp,
@@ -18,10 +19,61 @@ import type { User } from 'firebase/auth';
 import { db, reportFirestoreError, OperationType } from '../firebase';
 import {
   isConversationUnreadForUser,
+  isSafeImageUrl,
   type BookingRecord,
   type ConversationMetadataRecord,
 } from '../utils/marketplace';
 import { isVerifiedAuthUser } from '../utils/authHelpers';
+
+export interface SendChatMessageAtomicParams {
+  booking: BookingRecord;
+  msgId: string;
+  senderName: string;
+  senderRole: 'client' | 'provider';
+  text: string;
+  photoUrl?: string;
+}
+
+export function buildAtomicChatMessagePayloads(params: {
+  booking: Pick<BookingRecord, 'id' | 'clientId' | 'providerId'>;
+  senderId: string;
+  senderName: string;
+  senderRole: 'client' | 'provider';
+  text: string;
+  photoUrl?: string;
+  timestampValue: unknown;
+}) {
+  const safeText = params.text.trim().slice(0, 500);
+  const safeSenderName = params.senderName.trim().slice(0, 80);
+  const safePhotoUrl =
+    params.photoUrl && isSafeImageUrl(params.photoUrl) ? params.photoUrl : undefined;
+  const readField =
+    params.senderId === params.booking.clientId ? 'clientLastReadAt' : 'providerLastReadAt';
+
+  return {
+    messageDoc: {
+      bookingId: params.booking.id,
+      clientId: params.booking.clientId,
+      providerId: params.booking.providerId,
+      senderId: params.senderId,
+      senderName: safeSenderName.length >= 2 ? safeSenderName : 'Utilisateur',
+      senderRole: params.senderRole,
+      text: safeText,
+      ...(safePhotoUrl ? { photoUrl: safePhotoUrl } : {}),
+      createdAt: params.timestampValue,
+    },
+    conversationDoc: {
+      bookingId: params.booking.id,
+      clientId: params.booking.clientId,
+      providerId: params.booking.providerId,
+      lastMessageText: safeText,
+      lastSenderId: params.senderId,
+      lastMessageAt: params.timestampValue,
+      [readField]: params.timestampValue,
+      updatedAt: params.timestampValue,
+    },
+  };
+}
 
 function toMillis(ts: unknown): number {
   if (ts && typeof ts === 'object' && 'toMillis' in ts) {
@@ -246,11 +298,43 @@ export function useConversations(
     [firebaseUser, isVerified]
   );
 
+  const sendChatMessageAtomic = useCallback(
+    async (params: SendChatMessageAtomicParams) => {
+      if (!firebaseUser || !isVerified || params.booking.id.startsWith('booking-demo-')) return;
+      const uid = firebaseUser.uid;
+      if (uid !== params.booking.clientId && uid !== params.booking.providerId) {
+        throw new Error('Unauthorized chat participant');
+      }
+
+      const payloads = buildAtomicChatMessagePayloads({
+        booking: params.booking,
+        senderId: uid,
+        senderName: params.senderName,
+        senderRole: params.senderRole,
+        text: params.text,
+        photoUrl: params.photoUrl,
+        timestampValue: serverTimestamp(),
+      });
+
+      const batch = writeBatch(db);
+      batch.set(
+        doc(db, 'chats', params.booking.id, 'messages', params.msgId),
+        payloads.messageDoc
+      );
+      batch.set(doc(db, 'conversations', params.booking.id), payloads.conversationDoc, {
+        merge: true,
+      });
+      await batch.commit();
+    },
+    [firebaseUser, isVerified]
+  );
+
   return {
     conversationsByBookingId,
     unreadConversationsCount,
     markConversationRead,
     updateConversationOnMessage,
+    sendChatMessageAtomic,
     toggleBlockConversation,
     submitChatReport,
   };

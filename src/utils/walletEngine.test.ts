@@ -337,3 +337,120 @@ test('unlockLeadTransaction enforces CIN gate, balance, idempotency, and 3-artis
   assert.equal(refund2.refundedProviderUids.length, 0);
   assert.equal(refund2.totalCreditsRefunded, 0);
 });
+
+test('Stage 1 vs Stage 2 requireClientPhoneOtp controls email/Google lead unlock cleanly', async () => {
+  const store = new InMemoryWalletStore({
+    'providers/maalem_1': { verifiedBadge: true },
+    'provider_wallets/maalem_1': {
+      balance: 10,
+      artisanRefCode: 'MK-7001A',
+      welcomeBonusClaimed: true,
+      totalPurchasedMAD: 100,
+      proPassExpiresAt: null,
+    },
+    'leads/lead_email_1': {
+      clientId: 'client_email',
+      jobRef: 'JOB-EM1',
+      title: 'Installation chauffe-eau',
+      trade: 'Plomberie',
+      city: 'Casablanca',
+      neighborhood: 'Anfa',
+      description: 'Remplacement chauffe-eau 80L.',
+      photos: [],
+      budgetMad: 600,
+      urgency: 'this_week',
+      preferredDate: '2026-06-08',
+      preferredTimeSlot: '09:00 - 12:00',
+      creditCost: 2,
+      unlockedCount: 0,
+      maxUnlocks: 3,
+      unlockedBy: [],
+      status: 'open',
+      clientPhoneVerified: false,
+      createdAt: '2026-06-01T10:00:00.000Z',
+    },
+    'leads/lead_email_1/private/contact': {
+      clientId: 'client_email',
+      clientName: 'Yasmine Idrissi',
+      clientPhone: '+212661554433',
+      clientWhatsapp: '+212661554433',
+      updatedAt: '2026-06-01T10:00:00.000Z',
+    },
+    'leads/lead_email_2': {
+      clientId: 'client_email',
+      jobRef: 'JOB-EM2',
+      title: 'Dépannage prise salon',
+      trade: 'Électricité',
+      city: 'Casablanca',
+      neighborhood: 'Maârif',
+      description: 'Prise murale à remplacer.',
+      photos: [],
+      budgetMad: 250,
+      urgency: 'flexible',
+      preferredDate: '2026-06-09',
+      preferredTimeSlot: '14:00 - 17:00',
+      creditCost: 1,
+      unlockedCount: 0,
+      maxUnlocks: 3,
+      unlockedBy: [],
+      status: 'open',
+      clientPhoneVerified: false,
+      createdAt: '2026-06-01T11:00:00.000Z',
+    },
+    'leads/lead_email_2/private/contact': {
+      clientId: 'client_email',
+      clientName: 'Yasmine Idrissi',
+      clientPhone: '+212661554433',
+      clientWhatsapp: '+212661554433',
+      updatedAt: '2026-06-01T11:00:00.000Z',
+    },
+  });
+
+  // Stage 1 default (feature_flags absent -> requireClientPhoneOtp = false): unlock succeeds
+  const stage1Unlock = await unlockLeadTransaction(store, {
+    leadId: 'lead_email_1',
+    providerUid: 'maalem_1',
+  });
+  assert.equal(stage1Unlock.creditCostCharged, 2);
+  assert.equal(stage1Unlock.newBalance, 8);
+  assert.equal(stage1Unlock.contact.clientPhone, '+212661554433');
+
+  // Stage 2 strict (feature_flags.requireClientPhoneOtp = true): unverified lead rejected
+  store.docs.set('system_config/feature_flags', { requireClientPhoneOtp: true });
+  await assert.rejects(
+    () => unlockLeadTransaction(store, { leadId: 'lead_email_2', providerUid: 'maalem_1' }),
+    (err: unknown) => err instanceof WalletEngineError && err.code === 'CLIENT_PHONE_UNVERIFIED'
+  );
+});
+
+test('createTopupRequestTransaction and grantWelcomeBonusTransaction honor dynamic system_config/pricing', async () => {
+  const store = new InMemoryWalletStore({
+    'system_config/pricing': {
+      welcomeBonusCredits: 5,
+      maxLeadUnlocks: 4,
+      packs: [
+        { id: 'depart', priceMad: 120, credits: 12 },
+        { id: 'artisan', priceMad: 280, credits: 35 },
+        { id: 'equipe', priceMad: 550, credits: 80 },
+      ],
+    },
+  });
+
+  const bonus = await grantWelcomeBonusTransaction(store, {
+    providerUid: 'maalem_dyn',
+    adminUid: 'admin_1',
+  });
+  assert.equal(bonus.granted, true);
+  assert.equal(bonus.creditsGranted, 5);
+  assert.equal(bonus.newBalance, 5);
+
+  const req = await createTopupRequestTransaction(store, {
+    uid: 'maalem_dyn',
+    packId: 'artisan',
+    method: 'virement',
+    reqId: 'req_dyn_1',
+  });
+  assert.equal(req.amountMAD, 280);
+  assert.equal(req.creditsToGrant, 35);
+});
+

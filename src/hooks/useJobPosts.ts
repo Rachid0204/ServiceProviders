@@ -23,6 +23,7 @@ import { db, handleFirestoreError, reportFirestoreError, OperationType } from '.
 import {
   buildAcceptedProposalBookingPayload,
   buildScheduleLockId,
+  compareCreatedDesc,
   computeQuotationTotals,
   generateBookingIds,
   generateJobPostIds,
@@ -45,23 +46,41 @@ import {
   type VettedProvider,
 } from '../utils/marketplace';
 import { buildBootstrapClientProfile } from '../utils/authHelpers';
-import { MAX_LEAD_UNLOCKS, computeLeadCreditCost } from '../config/pricing';
+import {
+  computeLeadCreditCost,
+  resolveMaxLeadUnlocks,
+  type DynamicPricingConfigInput,
+} from '../config/pricing';
 import { MAX_QUOTES_PER_JOB_POST } from '../utils/bookingModeRules';
 import { dispatchUserNotification } from './useNotifications';
 import type { DispatchLeadAlertsJobInput } from './useLeadAlerts';
 
-function formatIsoDate(ts: unknown): string {
-  if (ts && typeof ts === 'object' && 'toDate' in ts) {
-    try {
-      return (ts as Timestamp).toDate().toISOString().slice(0, 10);
-    } catch {
-      // fallback
+function extractTimestampMeta(ts: unknown): { isoDate: string; ms?: number } {
+  if (ts && typeof ts === 'object') {
+    if ('toMillis' in ts) {
+      try {
+        const ms = (ts as Timestamp).toMillis();
+        if (Number.isFinite(ms)) {
+          return { isoDate: new Date(ms).toISOString().slice(0, 10), ms };
+        }
+      } catch {
+        // fallback
+      }
+    }
+    if ('toDate' in ts) {
+      try {
+        const d = (ts as Timestamp).toDate();
+        return { isoDate: d.toISOString().slice(0, 10), ms: d.getTime() };
+      } catch {
+        // fallback
+      }
     }
   }
-  return new Date().toISOString().slice(0, 10);
+  return { isoDate: new Date().toISOString().slice(0, 10) };
 }
 
 function mapFirestoreJobPost(id: string, data: DocumentData): JobPostRecord {
+  const created = extractTimestampMeta(data.createdAt);
   return {
     id,
     jobRef: String(data.jobRef || id.slice(0, 8).toUpperCase()),
@@ -119,11 +138,13 @@ function mapFirestoreJobPost(id: string, data: DocumentData): JobPostRecord {
     assignedProviderId: data.assignedProviderId ? String(data.assignedProviderId) : undefined,
     assignedProviderName: data.assignedProviderName ? String(data.assignedProviderName) : undefined,
     assignedBookingId: data.assignedBookingId ? String(data.assignedBookingId) : undefined,
-    createdAtIso: formatIsoDate(data.createdAt),
+    createdAtIso: created.isoDate,
+    ...(created.ms !== undefined ? { createdAtMs: created.ms } : {}),
   };
 }
 
 function mapFirestoreProposal(id: string, data: DocumentData): JobProposalRecord {
+  const created = extractTimestampMeta(data.createdAt);
   return {
     id,
     jobId: String(data.jobId || ''),
@@ -150,7 +171,8 @@ function mapFirestoreProposal(id: string, data: DocumentData): JobProposalRecord
     estimatedDuration: String(data.estimatedDuration || ''),
     message: String(data.message || ''),
     status: (data.status as ProposalStatus) || 'pending',
-    createdAtIso: formatIsoDate(data.createdAt),
+    createdAtIso: created.isoDate,
+    ...(created.ms !== undefined ? { createdAtMs: created.ms } : {}),
   };
 }
 
@@ -191,6 +213,7 @@ export function useJobPosts(params: {
   userProfile: UserProfileRecord | null;
   ownProvider: VettedProvider | null;
   lang: LanguageCode;
+  pricingConfig?: DynamicPricingConfigInput;
   onBootstrapUserProfile?: (profile: UserProfileRecord) => void;
   onJobPostCreated?: (job: DispatchLeadAlertsJobInput) => Promise<unknown> | void;
   onProposalSubmitted?: (jobId: string) => void;
@@ -202,6 +225,7 @@ export function useJobPosts(params: {
     userProfile,
     ownProvider,
     lang,
+    pricingConfig,
     onBootstrapUserProfile,
     onJobPostCreated,
     onProposalSubmitted,
@@ -237,7 +261,7 @@ export function useJobPosts(params: {
       (snap) => {
         const list = snap.docs
           .map((d) => mapFirestoreJobPost(d.id, d.data()))
-          .sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
+          .sort(compareCreatedDesc);
         setMyClientJobPosts(list);
       },
       (err) => {
@@ -269,7 +293,7 @@ export function useJobPosts(params: {
       (snap) => {
         const list = snap.docs
           .map((d) => mapFirestoreJobPost(d.id, d.data()))
-          .sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
+          .sort(compareCreatedDesc);
         setOpenJobPosts(list);
       },
       (err) => {
@@ -379,6 +403,7 @@ export function useJobPosts(params: {
       const creditCost = computeLeadCreditCost({
         budgetMad: jobDocData.budgetMad,
         urgency: jobDocData.urgency,
+        leadCosts: pricingConfig?.leadCosts,
       });
 
       const leadDocData = {
@@ -396,7 +421,7 @@ export function useJobPosts(params: {
         preferredTimeSlot: jobDocData.preferredTimeSlot,
         creditCost,
         unlockedCount: 0,
-        maxUnlocks: MAX_LEAD_UNLOCKS,
+        maxUnlocks: resolveMaxLeadUnlocks(pricingConfig),
         unlockedBy: [] as string[],
         status: 'open',
         clientPhoneVerified: Boolean(firebaseUser.phoneNumber),
@@ -470,7 +495,15 @@ export function useJobPosts(params: {
 
       return jobRef;
     },
-    [firebaseUser, isVerified, userProfile, lang, onBootstrapUserProfile, onJobPostCreated]
+    [
+      firebaseUser,
+      isVerified,
+      userProfile,
+      lang,
+      pricingConfig,
+      onBootstrapUserProfile,
+      onJobPostCreated,
+    ]
   );
 
   const cancelJobPost = useCallback(

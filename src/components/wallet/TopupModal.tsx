@@ -11,8 +11,9 @@ import {
   X,
 } from 'lucide-react';
 import {
-  STAGE1_PAYMENT_INSTRUCTIONS,
+  DEFAULT_TOPUP_INSTRUCTIONS,
   buildTopupReceiptWhatsAppUrl,
+  type TopupInstructionsConfig,
 } from '../../config/pricing';
 import { interpolateCopy, uiText } from '../../i18n/uiCopy';
 import type {
@@ -31,6 +32,7 @@ interface TopupModalProps {
   userId: string | null;
   providerName?: string;
   supportWhatsAppPhone?: string;
+  topupInstructions?: TopupInstructionsConfig;
   onClose: () => void;
   onSubmitTopupRequest: (payload: {
     packId: TopupPackId;
@@ -48,6 +50,7 @@ export const TopupModal: React.FC<TopupModalProps> = ({
   userId,
   providerName,
   supportWhatsAppPhone,
+  topupInstructions,
   onClose,
   onSubmitTopupRequest,
 }) => {
@@ -80,6 +83,27 @@ export const TopupModal: React.FC<TopupModalProps> = ({
 
   if (!open || !pack) return null;
 
+  const instructions: TopupInstructionsConfig = {
+    bankName: topupInstructions?.bankName?.trim() || DEFAULT_TOPUP_INSTRUCTIONS.bankName,
+    beneficiaryName:
+      topupInstructions?.beneficiaryName?.trim() || DEFAULT_TOPUP_INSTRUCTIONS.beneficiaryName,
+    rib: topupInstructions?.rib?.trim() || DEFAULT_TOPUP_INSTRUCTIONS.rib,
+    cashplusBeneficiary:
+      topupInstructions?.cashplusBeneficiary?.trim() ||
+      DEFAULT_TOPUP_INSTRUCTIONS.cashplusBeneficiary,
+    wafacashBeneficiary:
+      topupInstructions?.wafacashBeneficiary?.trim() ||
+      DEFAULT_TOPUP_INSTRUCTIONS.wafacashBeneficiary,
+    supportWhatsAppPhone:
+      supportWhatsAppPhone?.trim() ||
+      topupInstructions?.supportWhatsAppPhone?.trim() ||
+      DEFAULT_TOPUP_INSTRUCTIONS.supportWhatsAppPhone,
+  };
+
+  const hasBankInstructions = Boolean(instructions.rib);
+  const agencyBeneficiary =
+    method === 'cashplus' ? instructions.cashplusBeneficiary : instructions.wafacashBeneficiary;
+
   const packTitle =
     pack.id === 'depart'
       ? copy.packDepartName
@@ -88,7 +112,7 @@ export const TopupModal: React.FC<TopupModalProps> = ({
       : copy.packEquipeName;
 
   const whatsappUrl = buildTopupReceiptWhatsAppUrl({
-    supportPhone: supportWhatsAppPhone,
+    supportPhone: instructions.supportWhatsAppPhone,
     artisanRefCode,
     packId: pack.id,
     amountMAD: pack.priceMad,
@@ -194,16 +218,18 @@ export const TopupModal: React.FC<TopupModalProps> = ({
                 </p>
               </div>
               <div className="flex flex-col gap-2.5 pt-2">
-                <a
-                  href={whatsappUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-testid="topup-whatsapp-link"
-                  className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl transition-colors"
-                >
-                  <MessageCircle className="w-4 h-4 shrink-0" />
-                  <span>{copy.topupWhatsAppBtn}</span>
-                </a>
+                {whatsappUrl && (
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="topup-whatsapp-link"
+                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4 shrink-0" />
+                    <span>{copy.topupWhatsAppBtn}</span>
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={onClose}
@@ -258,52 +284,77 @@ export const TopupModal: React.FC<TopupModalProps> = ({
                 <p className="font-bold text-slate-900">{copy.topupInstructionsTitle}</p>
 
                 {method === 'virement' ? (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-500">{copy.topupBankLabel}</span>
-                      <span className="font-semibold text-slate-900">
-                        {STAGE1_PAYMENT_INSTRUCTIONS.bankName}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-500">{copy.topupBeneficiaryLabel}</span>
-                      <span className="font-semibold text-slate-900">
-                        {STAGE1_PAYMENT_INSTRUCTIONS.beneficiaryName}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200">
-                      <div className="min-w-0">
-                        <span className="block text-[11px] text-slate-500">{copy.topupRibLabel}</span>
-                        <span dir="ltr" className="font-mono font-bold text-slate-900 select-all">
-                          {STAGE1_PAYMENT_INSTRUCTIONS.rib}
-                        </span>
+                  hasBankInstructions ? (
+                    <div className="space-y-2">
+                      {instructions.bankName && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500">{copy.topupBankLabel}</span>
+                          <span className="font-semibold text-slate-900">
+                            {instructions.bankName}
+                          </span>
+                        </div>
+                      )}
+                      {instructions.beneficiaryName && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500">{copy.topupBeneficiaryLabel}</span>
+                          <span className="font-semibold text-slate-900">
+                            {instructions.beneficiaryName}
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200">
+                        <div className="min-w-0">
+                          <span className="block text-[11px] text-slate-500">{copy.topupRibLabel}</span>
+                          <span
+                            dir="ltr"
+                            data-testid="topup-modal-rib"
+                            className="font-mono font-bold text-slate-900 select-all"
+                          >
+                            {instructions.rib}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopy(instructions.rib, 'rib')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 font-semibold shrink-0 cursor-pointer"
+                        >
+                          {copiedField === 'rib' ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-700" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          <span>{copiedField === 'rib' ? copy.copiedBadge : copy.copyCodeBtn}</span>
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopy(STAGE1_PAYMENT_INSTRUCTIONS.rib, 'rib')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 font-semibold shrink-0 cursor-pointer"
-                      >
-                        {copiedField === 'rib' ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-700" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                        <span>{copiedField === 'rib' ? copy.copiedBadge : copy.copyCodeBtn}</span>
-                      </button>
                     </div>
-                  </div>
-                ) : (
+                  ) : (
+                    <p
+                      data-testid="topup-bank-unconfigured-notice"
+                      className="text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5 leading-relaxed"
+                    >
+                      {copy.topupBankPendingConfigNotice}
+                    </p>
+                  )
+                ) : agencyBeneficiary ? (
                   <div className="space-y-2">
                     <p className="text-slate-600 leading-relaxed">{copy.topupAgencyHint}</p>
                     <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200">
                       <span className="text-slate-500">{copy.topupBeneficiaryLabel}</span>
-                      <span className="font-bold text-slate-900">
-                        {method === 'cashplus'
-                          ? STAGE1_PAYMENT_INSTRUCTIONS.cashplusBeneficiary
-                          : STAGE1_PAYMENT_INSTRUCTIONS.wafacashBeneficiary}
+                      <span
+                        data-testid="topup-modal-agency-beneficiary"
+                        className="font-bold text-slate-900"
+                      >
+                        {agencyBeneficiary}
                       </span>
                     </div>
                   </div>
+                ) : (
+                  <p
+                    data-testid="topup-agency-unconfigured-notice"
+                    className="text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5 leading-relaxed"
+                  >
+                    {copy.topupAgencyPendingConfigNotice}
+                  </p>
                 )}
 
                 {/* Highlighted MK-XXXX reference code */}
@@ -386,16 +437,18 @@ export const TopupModal: React.FC<TopupModalProps> = ({
                   <Wallet className="w-4 h-4 shrink-0" />
                   <span>{isSubmitting ? copy.topupSubmittingBtn : copy.topupSubmitBtn}</span>
                 </button>
-                <a
-                  href={whatsappUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-testid="topup-whatsapp-link"
-                  className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors"
-                >
-                  <MessageCircle className="w-4 h-4 shrink-0" />
-                  <span>{copy.topupWhatsAppBtn}</span>
-                </a>
+                {whatsappUrl && (
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="topup-whatsapp-link"
+                    className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4 shrink-0" />
+                    <span>{copy.topupWhatsAppBtn}</span>
+                  </a>
+                )}
               </div>
             </form>
           )}

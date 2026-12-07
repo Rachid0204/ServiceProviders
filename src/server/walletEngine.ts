@@ -1,10 +1,11 @@
 import {
   MAX_LEAD_UNLOCKS,
   UNREACHABLE_REFUND_THRESHOLD,
-  WELCOME_BONUS_CREDITS,
   generateArtisanRefCode,
   getCreditPackById,
   isUnreachableFlagWindowOpen,
+  resolveWelcomeBonusCredits,
+  type DynamicPricingConfigInput,
 } from '../config/pricing.ts';
 import type {
   LeadPrivateContact,
@@ -269,7 +270,11 @@ export async function unlockLeadTransaction(
   const nowIso = params.nowIso || new Date().toISOString();
 
   const txResult = await store.runTransaction(async (tx) => {
-    const providerSnap = await tx.get(`providers/${providerUid}`);
+    const [providerSnap, leadSnap, flagsSnap] = await Promise.all([
+      tx.get(`providers/${providerUid}`),
+      tx.get(`leads/${leadId}`),
+      tx.get('system_config/feature_flags'),
+    ]);
     if (!providerSnap.exists || !providerSnap.data) {
       throw new WalletEngineError(
         403,
@@ -285,13 +290,16 @@ export async function unlockLeadTransaction(
       );
     }
 
-    const leadSnap = await tx.get(`leads/${leadId}`);
     if (!leadSnap.exists || !leadSnap.data) {
       throw new WalletEngineError(404, 'LEAD_NOT_FOUND', 'Lead not found.');
     }
     const lead = leadSnap.data;
 
-    if (lead.clientPhoneVerified !== true) {
+    // Stage 1 defaults to requireClientPhoneOtp = false so Email/Google client leads can be unlocked;
+    // Stage 2 enables strict phone OTP enforcement via system_config/feature_flags.
+    const requireClientPhoneOtp =
+      flagsSnap.exists && flagsSnap.data?.requireClientPhoneOtp === true;
+    if (requireClientPhoneOtp && lead.clientPhoneVerified !== true) {
       throw new WalletEngineError(
         400,
         'CLIENT_PHONE_UNVERIFIED',
@@ -304,7 +312,7 @@ export async function unlockLeadTransaction(
 
     const unlockedBy = asStringArray(lead.unlockedBy);
     const creditCost = Math.max(1, Math.min(5, Math.round(Number(lead.creditCost || 1))));
-    const maxUnlocks = Number(lead.maxUnlocks || MAX_LEAD_UNLOCKS);
+    const maxUnlocks = Math.max(1, Math.min(5, Math.round(Number(lead.maxUnlocks || MAX_LEAD_UNLOCKS))));
     const currentStatus = String(lead.status || 'open') as LeadStatus;
 
     const walletSnap = await tx.get(`provider_wallets/${providerUid}`);
@@ -325,7 +333,7 @@ export async function unlockLeadTransaction(
       throw new WalletEngineError(
         409,
         'LEAD_CLOSED_OR_FULL',
-        'This lead has already reached the maximum of 3 artisans.'
+        `This lead has already reached the maximum of ${maxUnlocks} artisans.`
       );
     }
 
@@ -434,8 +442,7 @@ export async function createTopupRequestTransaction(
   }
 ): Promise<TopupRequest> {
   const uid = assertValidId(params.uid, 'uid');
-  const pack = getCreditPackById(params.packId);
-  if (!pack) {
+  if (params.packId !== 'depart' && params.packId !== 'artisan' && params.packId !== 'equipe') {
     throw new WalletEngineError(400, 'INVALID_PACK', 'Unknown credit pack.');
   }
   if (
@@ -461,7 +468,18 @@ export async function createTopupRequestTransaction(
   );
 
   return store.runTransaction(async (tx) => {
-    const walletSnap = await tx.get(`provider_wallets/${uid}`);
+    const [walletSnap, pricingSnap] = await Promise.all([
+      tx.get(`provider_wallets/${uid}`),
+      tx.get('system_config/pricing'),
+    ]);
+    const pack = getCreditPackById(
+      params.packId,
+      pricingSnap.exists ? (pricingSnap.data as DynamicPricingConfigInput) : null
+    );
+    if (!pack) {
+      throw new WalletEngineError(400, 'INVALID_PACK', 'Unknown credit pack.');
+    }
+
     let artisanRefCode = generateArtisanRefCode(uid);
     if (!walletSnap.exists || !walletSnap.data) {
       tx.create(
@@ -693,12 +711,22 @@ export async function grantWelcomeBonusTransaction(
   assertValidId(params.adminUid, 'adminUid');
 
   return store.runTransaction(async (tx) => {
-    const walletSnap = await tx.get(`provider_wallets/${providerUid}`);
     const ledgerId = `welcome_bonus_${providerUid}`;
-    const ledgerSnap = await tx.get(`wallet_ledger/${ledgerId}`);
+    const [walletSnap, ledgerSnap, pricingSnap] = await Promise.all([
+      tx.get(`provider_wallets/${providerUid}`),
+      tx.get(`wallet_ledger/${ledgerId}`),
+      tx.get('system_config/pricing'),
+    ]);
 
     const currentBalance = Number(walletSnap.data?.balance ?? 0);
-    if (walletSnap.data?.welcomeBonusClaimed === true || ledgerSnap.exists) {
+    const welcomeBonusCredits = resolveWelcomeBonusCredits(
+      pricingSnap.exists ? (pricingSnap.data as DynamicPricingConfigInput) : null
+    );
+    if (
+      walletSnap.data?.welcomeBonusClaimed === true ||
+      ledgerSnap.exists ||
+      welcomeBonusCredits <= 0
+    ) {
       return {
         uid: providerUid,
         granted: false,
@@ -707,7 +735,7 @@ export async function grantWelcomeBonusTransaction(
       };
     }
 
-    const nextBalance = currentBalance + WELCOME_BONUS_CREDITS;
+    const nextBalance = currentBalance + welcomeBonusCredits;
     const walletPayload = normalizeWalletForWrite(providerUid, walletSnap.data, {
       balance: nextBalance,
       welcomeBonusClaimed: true,
@@ -723,10 +751,10 @@ export async function grantWelcomeBonusTransaction(
       {
         uid: providerUid,
         type: 'welcome_bonus' satisfies WalletLedgerType,
-        amount: WELCOME_BONUS_CREDITS,
+        amount: welcomeBonusCredits,
         referenceId: providerUid,
         idempotencyKey: ledgerId,
-        note: 'Pack Découverte — Bonus de bienvenue CIN vérifiée (+3 crédits)',
+        note: `Pack Découverte — Bonus de bienvenue CIN vérifiée (+${welcomeBonusCredits} crédits)`,
       },
       ['createdAt']
     );
@@ -734,7 +762,7 @@ export async function grantWelcomeBonusTransaction(
     return {
       uid: providerUid,
       granted: true,
-      creditsGranted: WELCOME_BONUS_CREDITS,
+      creditsGranted: welcomeBonusCredits,
       newBalance: nextBalance,
     };
   });

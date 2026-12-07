@@ -87,8 +87,16 @@ const SAMPLE_LEAD_META: LeadRecord = {
 };
 
 describe('Lead Credit Monetization UI', () => {
-  it('ProviderWalletTab renders balance, MK-XXXX code, 3 MAD packs, ledger, and opens TopupModal', async () => {
+  it('ProviderWalletTab renders balance, MK-XXXX code, 3 MAD packs, ledger, and live TopupModal instructions', async () => {
     const onSubmitTopup = vi.fn().mockResolvedValue({});
+    const liveTopupInstructions = {
+      bankName: 'Attijariwafa Bank',
+      beneficiaryName: 'Moul L’Khedma SARL',
+      rib: '007 780 0009999999999999 42',
+      cashplusBeneficiary: 'Moul L’Khedma CashPlus',
+      wafacashBeneficiary: 'Moul L’Khedma Wafacash',
+      supportWhatsAppPhone: '+212661223344',
+    };
     render(
       <ProviderWalletTab
         lang="fr"
@@ -98,6 +106,7 @@ describe('Lead Credit Monetization UI', () => {
         wallet={SAMPLE_WALLET}
         ledger={SAMPLE_LEDGER}
         topupRequests={[]}
+        topupInstructions={liveTopupInstructions}
         onSubmitTopupRequest={onSubmitTopup}
       />
     );
@@ -110,14 +119,18 @@ describe('Lead Credit Monetization UI', () => {
     expect(screen.getByTestId('wallet-ledger-list')).toHaveTextContent('+30');
     expect(screen.getByTestId('wallet-ledger-list')).toHaveTextContent('-2');
 
-    // Open TopupModal on Popular Artisan pack, switch to CashPlus, and submit
+    // Open TopupModal on Popular Artisan pack, check live RIB, switch to CashPlus, and submit
     fireEvent.click(screen.getByTestId('select-pack-artisan'));
     expect(screen.getByTestId('topup-modal')).toBeInTheDocument();
     expect(screen.getByTestId('topup-modal-ref-code')).toHaveTextContent('MK-4082A');
+    expect(screen.getByTestId('topup-modal')).toHaveTextContent('007 780 0009999999999999 42');
+    expect(screen.getByTestId('topup-modal')).toHaveTextContent('Attijariwafa Bank');
+
     fireEvent.click(screen.getByTestId('topup-method-cashplus'));
+    expect(screen.getByTestId('topup-modal')).toHaveTextContent('Moul L’Khedma CashPlus');
     expect(screen.getByTestId('topup-whatsapp-link')).toHaveAttribute(
       'href',
-      expect.stringContaining('wa.me')
+      expect.stringContaining('wa.me/212661223344')
     );
 
     fireEvent.click(screen.getByTestId('topup-submit-btn'));
@@ -127,6 +140,31 @@ describe('Lead Credit Monetization UI', () => {
       );
       expect(screen.getByTestId('topup-submitted-state')).toBeInTheDocument();
     });
+  });
+
+  it('TopupModal omits fake RIB / +212600000000 fallback and shows unconfigured notices when topup_instructions are empty', () => {
+    render(
+      <ProviderWalletTab
+        lang="fr"
+        uid="maalem_1"
+        providerName="Maâlem Hassan"
+        isCinVerified={true}
+        wallet={SAMPLE_WALLET}
+        ledger={[]}
+        topupRequests={[]}
+        onSubmitTopupRequest={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('select-pack-depart'));
+    const modal = screen.getByTestId('topup-modal');
+    expect(screen.getByTestId('topup-bank-unconfigured-notice')).toBeInTheDocument();
+    expect(modal.textContent).not.toContain('230 780');
+    expect(modal.textContent).not.toContain('212600000000');
+    expect(screen.queryByTestId('topup-whatsapp-link')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('topup-method-cashplus'));
+    expect(screen.getByTestId('topup-agency-unconfigured-notice')).toBeInTheDocument();
   });
 
   it('ProviderWalletTab mirrors RTL cleanly in Arabic mode', () => {
@@ -171,6 +209,7 @@ describe('Lead Credit Monetization UI', () => {
     );
 
     expect(screen.getByTestId('lead-masked-contact-lead_1')).toHaveTextContent('+212 6•• ••• •••');
+    expect(screen.getByTestId('lead-phone-verified-badge-lead_1')).toBeInTheDocument();
     expect(screen.getByTestId('lead-slots-badge-lead_1')).toHaveTextContent('2/3');
     expect(screen.getByTestId('lead-cost-badge-lead_1')).toHaveTextContent('2');
 
@@ -254,6 +293,31 @@ describe('Lead Credit Monetization UI', () => {
     await waitFor(() => {
       expect(onFlag).toHaveBeenCalledWith('lead_1');
     });
+  });
+
+  it('MaskedLeadCard omits leadPhoneVerifiedBadge when clientPhoneVerified is false', () => {
+    render(
+      <MaskedLeadCard
+        lang="fr"
+        t={TRANSLATIONS.fr}
+        currentUid="maalem_1"
+        job={SAMPLE_JOB}
+        leadMeta={{ ...SAMPLE_LEAD_META, clientPhoneVerified: false }}
+        isDeepLinked={false}
+        hasZonesConfigured={false}
+        zoneEval={{ matches: true, reason: 'selected_neighborhood', distanceKm: 1 }}
+        walletBalance={12}
+        isCinVerified={true}
+        isQuoting={false}
+        onUnlockLead={vi.fn()}
+        onFlagUnreachable={vi.fn()}
+        onOpenQuoteComposer={vi.fn()}
+        onWithdrawProposal={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByTestId('lead-phone-verified-badge-lead_1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('lead-unlock-btn-lead_1')).toBeInTheDocument();
   });
 
   it('FinanceCreditsModule approves top-ups and LeadsDispatchModule triggers lead credit refunds', async () => {

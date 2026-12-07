@@ -3,6 +3,7 @@ import {
   collection,
   limit,
   onSnapshot,
+  orderBy,
   query,
   type DocumentData,
   type Timestamp,
@@ -150,7 +151,7 @@ export function useAdminWallet(params: {
     }
 
     const unsubTopups = onSnapshot(
-      query(collection(db, 'topup_requests'), limit(100)),
+      query(collection(db, 'topup_requests'), orderBy('createdAt', 'desc'), limit(100)),
       (snap) => {
         const list = snap.docs
           .map((d) => mapAdminTopup(d.id, d.data()))
@@ -165,7 +166,7 @@ export function useAdminWallet(params: {
     );
 
     const unsubLeads = onSnapshot(
-      query(collection(db, 'leads'), limit(100)),
+      query(collection(db, 'leads'), orderBy('createdAt', 'desc'), limit(100)),
       (snap) => {
         const list = snap.docs
           .map((d) => mapAdminLead(d.id, d.data()))

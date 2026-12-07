@@ -122,6 +122,7 @@ export interface MarketplaceContextValue {
   unreadConversationsCount: number;
   markConversationRead: ReturnType<typeof useConversations>['markConversationRead'];
   updateConversationOnMessage: ReturnType<typeof useConversations>['updateConversationOnMessage'];
+  sendChatMessageAtomic: ReturnType<typeof useConversations>['sendChatMessageAtomic'];
   toggleBlockConversation: ReturnType<typeof useConversations>['toggleBlockConversation'];
   submitChatReport: ReturnType<typeof useConversations>['submitChatReport'];
 

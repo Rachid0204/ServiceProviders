@@ -1,7 +1,4 @@
-import {
-  STAGE1_PAYMENT_INSTRUCTIONS,
-  normalizeWhatsAppDigits,
-} from '../config/pricing';
+import { normalizeWhatsAppDigits } from '../config/pricing';
 import type {
   BookingRecord,
   DisputeStatus,
@@ -45,12 +42,12 @@ export function getSupportStatusLabel(status: DisputeStatus, lang: LanguageCode)
 /**
  * Builds a direct WhatsApp Support deep-link pre-filled with the user's booking ID,
  * service summary, and optional timestamped Devis Express agreement reference.
+ * Returns an empty string when no live support phone is configured.
  */
 export function buildSupportWhatsAppUrl(params: SupportWhatsAppUrlParams): string {
-  const rawPhone =
-    (params.supportPhone || '').trim() ||
-    STAGE1_PAYMENT_INSTRUCTIONS.defaultSupportWhatsAppPhone;
+  const rawPhone = (params.supportPhone || '').trim();
   const digits = normalizeWhatsAppDigits(rawPhone);
+  if (!digits) return '';
 
   const ref = (params.booking?.bookingRef || params.bookingRefFallback || '').trim();
   const serviceType = (params.booking?.serviceType || '').trim();

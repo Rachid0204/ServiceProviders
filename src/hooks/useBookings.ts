@@ -18,6 +18,7 @@ import { db, handleFirestoreError, reportFirestoreError, OperationType } from '.
 import {
   buildScheduleLockId,
   canTransitionBookingStatus,
+  compareCreatedDesc,
   computeCancellationSettlement,
   generateBookingIds,
   getNextPaymentStatus,
@@ -51,11 +52,26 @@ import { dispatchUserNotification } from './useNotifications';
 
 function mapFirestoreBooking(id: string, data: DocumentData): BookingRecord {
   let createdAtIso = new Date().toISOString().slice(0, 10);
-  if (data.createdAt && typeof data.createdAt === 'object' && 'toDate' in data.createdAt) {
-    try {
-      createdAtIso = (data.createdAt as Timestamp).toDate().toISOString().slice(0, 10);
-    } catch {
-      // Keep default ISO date
+  let createdAtMs: number | undefined;
+  if (data.createdAt && typeof data.createdAt === 'object') {
+    if ('toMillis' in data.createdAt) {
+      try {
+        const ms = (data.createdAt as Timestamp).toMillis();
+        if (Number.isFinite(ms)) {
+          createdAtMs = ms;
+          createdAtIso = new Date(ms).toISOString().slice(0, 10);
+        }
+      } catch {
+        // Keep default ISO date
+      }
+    } else if ('toDate' in data.createdAt) {
+      try {
+        const d = (data.createdAt as Timestamp).toDate();
+        createdAtMs = d.getTime();
+        createdAtIso = d.toISOString().slice(0, 10);
+      } catch {
+        // Keep default ISO date
+      }
     }
   }
   const paymentMethod: PaymentMethod =
@@ -145,6 +161,7 @@ function mapFirestoreBooking(id: string, data: DocumentData): BookingRecord {
     reviewRating: data.reviewRating ? Number(data.reviewRating) : undefined,
     reviewComment: data.reviewComment ? String(data.reviewComment) : undefined,
     createdAtIso,
+    ...(createdAtMs !== undefined ? { createdAtMs } : {}),
   };
 }
 
@@ -318,7 +335,7 @@ export function useBookings(params: {
     providerLiveBookings.forEach((b) => byId.set(b.id, b));
     return Array.from(byId.values())
       .map((b) => (adminOverrides[b.id] ? { ...b, ...adminOverrides[b.id] } : b))
-      .sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
+      .sort(compareCreatedDesc);
   }, [firebaseUser, clientLiveBookings, providerLiveBookings, adminOverrides]);
 
   const submitBooking = async (payload: SubmitBookingPayload): Promise<string> => {
@@ -576,6 +593,15 @@ export function useBookings(params: {
                 : 'Impossible de clôturer cette mission car elle n’est plus en cours.'
             );
           }
+          const liveBookingData = bookingSnap.data();
+          const liveProviderId = String(liveBookingData.providerId || target.providerId);
+          const liveDate = String(liveBookingData.preferredDate || target.preferredDate);
+          const liveSlot = (liveBookingData.preferredTimeSlot ||
+            target.preferredTimeSlot) as TimeSlot;
+          const liveLockId = buildScheduleLockId(liveProviderId, liveDate, liveSlot);
+          const liveLockRef = doc(db, 'scheduleLocks', liveLockId);
+          const lockSnap = await tx.get(liveLockRef);
+
           tx.update(bookingRef, updatePayload);
           if (providerSnap.exists()) {
             const pData = providerSnap.data();
@@ -586,6 +612,12 @@ export function useBookings(params: {
               lastCompletedBookingId: bookingId,
               updatedAt: serverTimestamp(),
             });
+          }
+          if (lockSnap.exists()) {
+            const lockBookingId = lockSnap.data()?.bookingId;
+            if (!lockBookingId || lockBookingId === bookingId) {
+              tx.delete(liveLockRef);
+            }
           }
         });
         notifyStatusChange();

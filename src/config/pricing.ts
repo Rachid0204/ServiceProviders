@@ -42,17 +42,128 @@ export const PRO_PASS_CONFIG = {
   maxPriorityNeighborhoods: 2,
 } as const;
 
+export interface DynamicLeadCostConfig {
+  smallRepairMaxMad?: number;
+  smallRepairCredits?: number;
+  standardCredits?: number;
+  urgentLowMaxMad?: number;
+  urgentLowCredits?: number;
+  urgentHighCredits?: number;
+  largeProjectMinMad?: number;
+  largeProjectCredits?: number;
+}
+
+export interface DynamicPricingConfigInput {
+  packs?: ReadonlyArray<{
+    id?: string;
+    priceMad?: number;
+    credits?: number;
+    popular?: boolean;
+  }>;
+  welcomeBonusCredits?: number;
+  maxLeadUnlocks?: number;
+  proPassMonthlyPriceMad?: number;
+  proPassMonthlyCredits?: number;
+  leadCosts?: DynamicLeadCostConfig | null;
+}
+
+export interface TopupInstructionsConfig {
+  bankName: string;
+  beneficiaryName: string;
+  rib: string;
+  cashplusBeneficiary: string;
+  wafacashBeneficiary: string;
+  supportWhatsAppPhone: string;
+}
+
+/**
+ * Unconfigured safe defaults for Stage 1 payment instructions.
+ * Live values MUST come from Firestore `system_config/topup_instructions` —
+ * never hardcode a fake RIB or placeholder +212600000000 phone number.
+ */
 export const STAGE1_PAYMENT_INSTRUCTIONS = {
-  bankName: 'CIH Bank / Attijariwafa Bank',
-  beneficiaryName: "Moul L'Khedma Services SARL",
-  rib: '230 780 0112233445566778 90',
-  cashplusBeneficiary: "MOUL L'KHEDMA — RECHARGE CRÉDITS",
-  wafacashBeneficiary: "MOUL L'KHEDMA — RECHARGE CRÉDITS",
-  defaultSupportWhatsAppPhone: '+212600000000',
+  bankName: '',
+  beneficiaryName: '',
+  rib: '',
+  cashplusBeneficiary: '',
+  wafacashBeneficiary: '',
+  defaultSupportWhatsAppPhone: '',
 } as const;
 
-export function getCreditPackById(packId: string): CreditPackDefinition | undefined {
-  return CREDIT_PACKS.find((pack) => pack.id === packId);
+export const DEFAULT_TOPUP_INSTRUCTIONS: TopupInstructionsConfig = {
+  bankName: STAGE1_PAYMENT_INSTRUCTIONS.bankName,
+  beneficiaryName: STAGE1_PAYMENT_INSTRUCTIONS.beneficiaryName,
+  rib: STAGE1_PAYMENT_INSTRUCTIONS.rib,
+  cashplusBeneficiary: STAGE1_PAYMENT_INSTRUCTIONS.cashplusBeneficiary,
+  wafacashBeneficiary: STAGE1_PAYMENT_INSTRUCTIONS.wafacashBeneficiary,
+  supportWhatsAppPhone: STAGE1_PAYMENT_INSTRUCTIONS.defaultSupportWhatsAppPhone,
+};
+
+export function resolveDynamicCreditPacks(
+  pricingConfig?: DynamicPricingConfigInput | null
+): CreditPackDefinition[] {
+  const rawPacks = Array.isArray(pricingConfig?.packs) ? pricingConfig.packs : [];
+  if (rawPacks.length === 0) {
+    return CREDIT_PACKS.map((p) => ({ ...p }));
+  }
+
+  const byId = new Map<TopupPackId, CreditPackDefinition>();
+  for (const fallback of CREDIT_PACKS) {
+    byId.set(fallback.id, { ...fallback });
+  }
+  for (const item of rawPacks) {
+    if (
+      item &&
+      (item.id === 'depart' || item.id === 'artisan' || item.id === 'equipe') &&
+      typeof item.priceMad === 'number' &&
+      Number.isFinite(item.priceMad) &&
+      item.priceMad >= 20 &&
+      item.priceMad <= 10000 &&
+      typeof item.credits === 'number' &&
+      Number.isFinite(item.credits) &&
+      item.credits >= 1 &&
+      item.credits <= 500
+    ) {
+      byId.set(item.id, {
+        id: item.id,
+        priceMad: Math.round(item.priceMad),
+        credits: Math.round(item.credits),
+        ...(typeof item.popular === 'boolean'
+          ? { popular: item.popular }
+          : byId.get(item.id)?.popular
+          ? { popular: true }
+          : {}),
+      });
+    }
+  }
+  return ['depart', 'artisan', 'equipe'].map((id) => byId.get(id as TopupPackId)!);
+}
+
+export function getCreditPackById(
+  packId: string,
+  pricingConfig?: DynamicPricingConfigInput | null
+): CreditPackDefinition | undefined {
+  return resolveDynamicCreditPacks(pricingConfig).find((pack) => pack.id === packId);
+}
+
+export function resolveWelcomeBonusCredits(
+  pricingConfig?: DynamicPricingConfigInput | null
+): number {
+  const raw = pricingConfig?.welcomeBonusCredits;
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 && raw <= 100) {
+    return Math.round(raw);
+  }
+  return WELCOME_BONUS_CREDITS;
+}
+
+export function resolveMaxLeadUnlocks(
+  pricingConfig?: DynamicPricingConfigInput | null
+): number {
+  const raw = pricingConfig?.maxLeadUnlocks;
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 1 && raw <= 5) {
+    return Math.round(raw);
+  }
+  return MAX_LEAD_UNLOCKS;
 }
 
 export function computePricePerCreditMad(pack: CreditPackDefinition): number {
@@ -61,7 +172,7 @@ export function computePricePerCreditMad(pack: CreditPackDefinition): number {
 }
 
 /**
- * Dynamic lead unlock cost calculation:
+ * Dynamic lead unlock cost calculation (respects `system_config/pricing.leadCosts` when present):
  * - Large Project (est. 2,000+ DH): 5 credits
  * - Urgent "SOS 24h" Lead: 2 credits (<= 599 DH) or 3 credits (600–1,999 DH)
  * - Small Repair / Diagnostic (est. <= 300 DH): 1 credit
@@ -70,14 +181,39 @@ export function computePricePerCreditMad(pack: CreditPackDefinition): number {
 export function computeLeadCreditCost(params: {
   budgetMad: number;
   urgency: JobUrgency;
+  leadCosts?: DynamicLeadCostConfig | null;
 }): number {
   const budget = Math.max(0, Math.round(Number(params.budgetMad) || 0));
-  if (budget >= 2000) return 5;
-  if (params.urgency === 'urgent') {
-    return budget >= 600 ? 3 : 2;
+  const cfg = params.leadCosts;
+  const clampCredit = (val: unknown, fallback: number): number => {
+    const n = Number(val);
+    return Number.isFinite(n) && n >= 1 && n <= 5 ? Math.round(n) : fallback;
+  };
+  const largeProjectMinMad =
+    typeof cfg?.largeProjectMinMad === 'number' && cfg.largeProjectMinMad > 0
+      ? Math.round(cfg.largeProjectMinMad)
+      : 2000;
+  const smallRepairMaxMad =
+    typeof cfg?.smallRepairMaxMad === 'number' && cfg.smallRepairMaxMad > 0
+      ? Math.round(cfg.smallRepairMaxMad)
+      : 300;
+  const urgentLowMaxMad =
+    typeof cfg?.urgentLowMaxMad === 'number' && cfg.urgentLowMaxMad > 0
+      ? Math.round(cfg.urgentLowMaxMad)
+      : 599;
+
+  if (budget >= largeProjectMinMad) {
+    return clampCredit(cfg?.largeProjectCredits, 5);
   }
-  if (budget <= 300) return 1;
-  return 2;
+  if (params.urgency === 'urgent') {
+    return budget > urgentLowMaxMad
+      ? clampCredit(cfg?.urgentHighCredits, 3)
+      : clampCredit(cfg?.urgentLowCredits, 2);
+  }
+  if (budget <= smallRepairMaxMad) {
+    return clampCredit(cfg?.smallRepairCredits, 1);
+  }
+  return clampCredit(cfg?.standardCredits, 2);
 }
 
 export function resolveLeadTierId(params: {
@@ -114,10 +250,11 @@ export function isValidArtisanRefCodeFormat(code: string): boolean {
 }
 
 export function normalizeWhatsAppDigits(phone: string): string {
-  const digits = phone.replace(/[^\d]/g, '');
-  if (digits.startsWith('212')) return digits;
+  const digits = (phone || '').replace(/[^\d]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('212') && digits.length >= 12) return digits;
   if (digits.startsWith('0') && digits.length === 10) return `212${digits.slice(1)}`;
-  return digits || '212600000000';
+  return digits.length >= 8 ? digits : '';
 }
 
 export function buildTopupReceiptWhatsAppUrl(params: {
@@ -129,9 +266,8 @@ export function buildTopupReceiptWhatsAppUrl(params: {
   method: TopupMethod;
   lang: LanguageCode;
 }): string {
-  const digits = normalizeWhatsAppDigits(
-    params.supportPhone || STAGE1_PAYMENT_INSTRUCTIONS.defaultSupportWhatsAppPhone
-  );
+  const digits = normalizeWhatsAppDigits(params.supportPhone || '');
+  if (!digits) return '';
   const methodFr =
     params.method === 'virement'
       ? 'Virement bancaire'

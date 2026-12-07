@@ -16,6 +16,7 @@ export interface InboxNotificationsContextValue {
   unreadConversationsCount: number;
   markConversationRead: ReturnType<typeof useConversations>['markConversationRead'];
   updateConversationOnMessage: ReturnType<typeof useConversations>['updateConversationOnMessage'];
+  sendChatMessageAtomic: ReturnType<typeof useConversations>['sendChatMessageAtomic'];
   toggleBlockConversation: ReturnType<typeof useConversations>['toggleBlockConversation'];
   submitChatReport: ReturnType<typeof useConversations>['submitChatReport'];
   disputes: ReturnType<typeof useDisputes>['disputes'];
@@ -46,6 +47,7 @@ export const EMPTY_INBOX_NOTIFICATIONS_CONTEXT_VALUE: InboxNotificationsContextV
   unreadConversationsCount: 0,
   markConversationRead: async () => {},
   updateConversationOnMessage: async () => {},
+  sendChatMessageAtomic: async () => {},
   toggleBlockConversation: async () => {},
   submitChatReport: async () => {},
   disputes: [],
@@ -70,6 +72,7 @@ export function useInboxNotifications(): InboxNotificationsContextValue {
       unreadConversationsCount: legacy.unreadConversationsCount,
       markConversationRead: legacy.markConversationRead,
       updateConversationOnMessage: legacy.updateConversationOnMessage,
+      sendChatMessageAtomic: legacy.sendChatMessageAtomic,
       toggleBlockConversation: legacy.toggleBlockConversation,
       submitChatReport: legacy.submitChatReport,
       disputes: legacy.disputes,

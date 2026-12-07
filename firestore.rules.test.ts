@@ -431,7 +431,7 @@ test('Lead Credit Financial Isolation & Private Contact Master Gate: /provider_w
   const contactBlock = rulesContent.slice(privateContactStart);
 
   assert.ok(
-    leadsBlock.includes('(existing().clientPhoneVerified == true && isRegisteredProvider())') &&
+    leadsBlock.includes('((!isClientPhoneOtpRequired() || existing().clientPhoneVerified == true) && isRegisteredProvider())') &&
       leadsBlock.includes('existsAfter(/databases/$(database)/documents/leads/$(leadId)/private/contact)') &&
       leadsBlock.includes('isVerifiedCinProvider()'),
     '/leads must gate provider reads/unlocks and require atomic private/contact creation'
@@ -495,7 +495,7 @@ test('Phase 1 Regression (2/3): Non-providers cannot list /leads, and /notificat
   const privateContactStart = rulesContent.indexOf('match /private/contact', leadsStart);
   const leadsBlock = rulesContent.slice(leadsStart, privateContactStart);
   assert.ok(
-    leadsBlock.includes('(resource.data.clientPhoneVerified == true && isRegisteredProvider())'),
+    leadsBlock.includes('((!isClientPhoneOtpRequired() || resource.data.clientPhoneVerified == true) && isRegisteredProvider())'),
     '/leads allow list must require isRegisteredProvider() so clients/anonymous cannot enumerate leads'
   );
 
@@ -3160,6 +3160,339 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
     200,
     `Valid system_config/topup_instructions update by Super Admin must succeed: ${superAdminValidConfigWrite.body}`
   );
+
+  // =========================================================================
+  // Business Logic Hardening Live Emulator Suite
+  // =========================================================================
+
+  // 5A. Stage 1 default (requireClientPhoneOtp unset/false): Email/Google client lead with
+  // clientPhoneVerified: false is readable & atomically unlockable by CIN-verified prov1,
+  // and unlocks /leads/{leadId}/private/contact.
+  const seedProv1WalletForStage1 = await commitWrite({
+    token: 'owner',
+    docPath: 'provider_wallets/prov1',
+    data: {
+      balance: 10,
+      artisanRefCode: 'MK-1001A',
+      welcomeBonusClaimed: true,
+      totalPurchasedMAD: 100,
+      proPassExpiresAt: null,
+    },
+    rawTimestampFields: { updatedAt: fixedCreatedIso },
+  });
+  assert.equal(seedProv1WalletForStage1.status, 200);
+
+  const stage1LeadData = {
+    clientId: 'client1',
+    jobRef: 'JOB-STG1',
+    title: 'Réparation fuite cuisine urgente',
+    trade: 'Plomberie',
+    city: 'Casablanca',
+    neighborhood: 'Maârif',
+    description: 'Fuite sous évier cuisine, besoin intervention rapide.',
+    photos: [],
+    budgetMad: 450,
+    urgency: 'this_week',
+    preferredDate: '2026-12-01',
+    preferredTimeSlot: '09:00 - 12:00',
+    creditCost: 2,
+    unlockedCount: 0,
+    maxUnlocks: 3,
+    unlockedBy: [],
+    unreachableFlags: [],
+    refundedUids: [],
+    status: 'open',
+    clientPhoneVerified: false,
+  };
+
+  const clientCreateStage1Lead = await commitBatch({
+    token: clientToken,
+    ops: [
+      {
+        docPath: 'leads/lead_stage1_email',
+        data: stage1LeadData,
+        requestTimeFields: ['createdAt', 'updatedAt'],
+        currentDocumentExists: false,
+      },
+      {
+        docPath: 'leads/lead_stage1_email/private/contact',
+        data: {
+          clientId: 'client1',
+          clientName: 'Salma Bennani',
+          clientPhone: '+212661234567',
+          clientWhatsapp: '+212661234567',
+        },
+        requestTimeFields: ['updatedAt'],
+        currentDocumentExists: false,
+      },
+    ],
+  });
+  assert.equal(
+    clientCreateStage1Lead.status,
+    200,
+    `Stage 1 Email/Google client creating lead with clientPhoneVerified: false must succeed: ${clientCreateStage1Lead.body}`
+  );
+  const stage1LeadCreatedIso =
+    JSON.parse(clientCreateStage1Lead.body).writeResults?.[0]?.transformResults?.[0]?.timestampValue ??
+    fixedCreatedIso;
+
+  const prov1ReadStage1Lead = await getDocument({
+    token: providerToken,
+    docPath: 'leads/lead_stage1_email',
+  });
+  assert.equal(
+    prov1ReadStage1Lead.status,
+    200,
+    `Stage 1 default must allow registered provider to GET email/Google lead: ${prov1ReadStage1Lead.body}`
+  );
+
+  const prov1UnlockStage1Lead = await commitBatch({
+    token: providerToken,
+    ops: [
+      {
+        docPath: 'provider_wallets/prov1',
+        data: {
+          balance: 8,
+          artisanRefCode: 'MK-1001A',
+          welcomeBonusClaimed: true,
+          totalPurchasedMAD: 100,
+          proPassExpiresAt: null,
+        },
+        requestTimeFields: ['updatedAt'],
+        currentDocumentExists: true,
+      },
+      {
+        docPath: 'wallet_ledger/unlock_lead_stage1_email_prov1',
+        data: {
+          uid: 'prov1',
+          type: 'lead_unlock',
+          amount: -2,
+          referenceId: 'lead_stage1_email',
+          idempotencyKey: 'unlock_lead_stage1_email_prov1',
+          note: 'Déblocage contact #JOB-STG1',
+        },
+        requestTimeFields: ['createdAt'],
+        currentDocumentExists: false,
+      },
+      {
+        docPath: 'leads/lead_stage1_email',
+        data: {
+          ...stage1LeadData,
+          unlockedCount: 1,
+          unlockedBy: ['prov1'],
+          unlockedAtByUid: { prov1: fixedCreatedIso },
+          status: 'open',
+        },
+        rawTimestampFields: { createdAt: stage1LeadCreatedIso },
+        requestTimeFields: ['updatedAt'],
+        currentDocumentExists: true,
+      },
+    ],
+  });
+  assert.equal(
+    prov1UnlockStage1Lead.status,
+    200,
+    `Stage 1 default must allow CIN-verified provider to unlock email/Google lead atomically: ${prov1UnlockStage1Lead.body}`
+  );
+
+  const prov1ReadUnlockedContact = await getDocument({
+    token: providerToken,
+    docPath: 'leads/lead_stage1_email/private/contact',
+  });
+  assert.equal(
+    prov1ReadUnlockedContact.status,
+    200,
+    `Unlocked CIN-verified provider must read private/contact after Stage 1 unlock: ${prov1ReadUnlockedContact.body}`
+  );
+
+  // 5B. Stage 2 strict (system_config/feature_flags.requireClientPhoneOtp == true):
+  // unverified lead is denied on GET & unlock for providers.
+  const enableStrictOtpFlag = await commitWrite({
+    token: adminToken,
+    docPath: 'system_config/feature_flags',
+    data: {
+      section: 'feature_flags',
+      requireClientPhoneOtp: true,
+      enableProPass: false,
+      updatedByUid: 'admin1',
+      updatedByEmail: 'admin1@test.ma',
+    },
+    requestTimeFields: ['updatedAt'],
+  });
+  assert.equal(
+    enableStrictOtpFlag.status,
+    200,
+    `Super Admin enabling requireClientPhoneOtp feature flag must succeed: ${enableStrictOtpFlag.body}`
+  );
+
+  const seedStage2UnverifiedLead = await commitWrite({
+    token: 'owner',
+    docPath: 'leads/lead_stage2_unverified',
+    data: { ...stage1LeadData, jobRef: 'JOB-STG2' },
+    rawTimestampFields: { createdAt: fixedCreatedIso, updatedAt: fixedCreatedIso },
+  });
+  assert.equal(seedStage2UnverifiedLead.status, 200);
+
+  const prov1DeniedUnderStrictOtp = await getDocument({
+    token: providerToken,
+    docPath: 'leads/lead_stage2_unverified',
+  });
+  assert.equal(
+    prov1DeniedUnderStrictOtp.status,
+    403,
+    'Stage 2 requireClientPhoneOtp: true must deny provider GET on lead with clientPhoneVerified: false'
+  );
+
+  // 5C. /rate_limits/{bucketId} is strictly server-only (clients & admins denied via Firestore client SDK)
+  const clientRateLimitWrite = await commitWrite({
+    token: clientToken,
+    docPath: 'rate_limits/rl_test_bucket',
+    data: { timestampsMs: [1700000000000] },
+  });
+  assert.equal(clientRateLimitWrite.status, 403, 'Client write to /rate_limits must be denied');
+
+  const adminRateLimitRead = await getDocument({
+    token: adminToken,
+    docPath: 'rate_limits/rl_test_bucket',
+  });
+  assert.equal(adminRateLimitRead.status, 403, 'Client SDK read to /rate_limits must be denied');
+
+  // 5D. Dynamic system_config/pricing allows bounded custom topup pack amounts
+  const seedDynamicPricing = await commitWrite({
+    token: adminToken,
+    docPath: 'system_config/pricing',
+    data: {
+      section: 'pricing',
+      welcomeBonusCredits: 5,
+      maxLeadUnlocks: 4,
+      updatedByUid: 'admin1',
+      updatedByEmail: 'admin1@test.ma',
+    },
+    requestTimeFields: ['updatedAt'],
+  });
+  assert.equal(seedDynamicPricing.status, 200);
+
+  const dynamicPackTopup = await commitWrite({
+    token: providerToken,
+    docPath: 'topup_requests/req_dyn_pack_1',
+    data: {
+      uid: 'prov1',
+      artisanRefCode: 'MK-1001A',
+      packId: 'depart',
+      amountMAD: 120,
+      creditsToGrant: 12,
+      method: 'virement',
+      receiptUrl: null,
+      status: 'pending',
+      reviewedAt: null,
+      reviewedBy: null,
+    },
+    requestTimeFields: ['createdAt'],
+    currentDocumentExists: false,
+  });
+  assert.equal(
+    dynamicPackTopup.status,
+    200,
+    `Dynamic system_config/pricing topup pack tuple must succeed: ${dynamicPackTopup.body}`
+  );
+
+  // 5E. Atomic scheduleLocks/{lockId} deletion upon booking completion & atomic chat+conversation batch
+  const lockId = 'prov1_2026-12-08_0900-1200';
+  const seedLockBooking = await commitBatch({
+    token: 'owner',
+    ops: [
+      {
+        docPath: 'bookings/bk_lock_cleanup',
+        data: {
+          ...lifecycleBookingBase,
+          bookingRef: 'MK-LOCK1',
+          preferredDate: '2026-12-08',
+          preferredTimeSlot: '09:00 - 12:00',
+          status: 'in_progress',
+        },
+        rawTimestampFields: { createdAt: fixedCreatedIso, updatedAt: fixedCreatedIso },
+      },
+      {
+        docPath: `scheduleLocks/${lockId}`,
+        data: {
+          providerId: 'prov1',
+          bookingId: 'bk_lock_cleanup',
+          clientId: 'client1',
+          dateIso: '2026-12-08',
+          timeSlot: '09:00 - 12:00',
+        },
+        rawTimestampFields: { createdAt: fixedCreatedIso },
+      },
+    ],
+  });
+  assert.equal(seedLockBooking.status, 200);
+
+  const completeAndFreeLock = await commitBatch({
+    token: providerToken,
+    ops: [
+      {
+        docPath: 'bookings/bk_lock_cleanup',
+        data: {
+          ...lifecycleBookingBase,
+          bookingRef: 'MK-LOCK1',
+          preferredDate: '2026-12-08',
+          preferredTimeSlot: '09:00 - 12:00',
+          status: 'completed',
+          paymentStatus: 'paid',
+        },
+        rawTimestampFields: { createdAt: fixedCreatedIso },
+        requestTimeFields: ['updatedAt'],
+        currentDocumentExists: true,
+      },
+      {
+        type: 'delete',
+        docPath: `scheduleLocks/${lockId}`,
+        currentDocumentExists: true,
+      },
+    ],
+  });
+  assert.equal(
+    completeAndFreeLock.status,
+    200,
+    `Booking completion + scheduleLocks deletion in one atomic batch must succeed: ${completeAndFreeLock.body}`
+  );
+
+  const atomicChatBatch = await commitBatch({
+    token: clientToken,
+    ops: [
+      {
+        docPath: 'chats/bk_lock_cleanup/messages/msg_atomic_1',
+        data: {
+          bookingId: 'bk_lock_cleanup',
+          clientId: 'client1',
+          providerId: 'prov1',
+          senderId: 'client1',
+          senderName: 'Salma Bennani',
+          senderRole: 'client',
+          text: 'Bonjour Maâlem, merci pour votre intervention !',
+        },
+        requestTimeFields: ['createdAt'],
+        currentDocumentExists: false,
+      },
+      {
+        docPath: 'conversations/bk_lock_cleanup',
+        data: {
+          bookingId: 'bk_lock_cleanup',
+          clientId: 'client1',
+          providerId: 'prov1',
+          lastMessageText: 'Bonjour Maâlem, merci pour votre intervention !',
+          lastSenderId: 'client1',
+        },
+        requestTimeFields: ['lastMessageAt', 'clientLastReadAt', 'updatedAt'],
+        currentDocumentExists: false,
+      },
+    ],
+  });
+  assert.equal(
+    atomicChatBatch.status,
+    200,
+    `Atomic chat message + conversations metadata batch must succeed: ${atomicChatBatch.body}`
+  );
 });
 
 test('Lead Credit Monetization Rules, Storage Receipts & Composite Indexes: provider_wallets, wallet_ledger, topup_requests, leads, private/contact', () => {
@@ -3173,8 +3506,9 @@ test('Lead Credit Monetization Rules, Storage Receipts & Composite Indexes: prov
   assert.ok(rulesContent.includes('function isValidLead(data)'));
   assert.ok(rulesContent.includes('match /leads/{leadId}'));
   assert.ok(rulesContent.includes('match /private/contact'));
-  assert.ok(rulesContent.includes("incoming().unlockedCount < 3 ? incoming().status == 'open' : incoming().status == 'closed_to_quotes'"));
+  assert.ok(rulesContent.includes("incoming().unlockedCount < existing().maxUnlocks ? incoming().status == 'open' : incoming().status == 'closed_to_quotes'"));
   assert.ok(rulesContent.includes("existsAfter(/databases/$(database)/documents/wallet_ledger/$('unlock_' + leadId + '_' + request.auth.uid))"));
+  assert.ok(rulesContent.includes('match /rate_limits/{bucketId}'));
 
   // Private top-up receipt storage rule
   assert.ok(storageRulesContent.includes('match /topupReceipts/{uid}/{fileName}'));

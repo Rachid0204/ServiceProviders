@@ -1,7 +1,8 @@
 import {
   PRO_PASS_CONFIG,
-  WELCOME_BONUS_CREDITS,
   generateArtisanRefCode,
+  resolveWelcomeBonusCredits,
+  type DynamicPricingConfigInput,
 } from '../config/pricing.ts';
 import type {
   AdminAuditActionType,
@@ -176,7 +177,7 @@ export async function approveCinVerificationTransaction(
 
   return store.runTransaction(async (tx) => {
     const ledgerId = `welcome_bonus_${uid}`;
-    const [docSnap, providerSnap, privateProfileSnap, userSnap, walletSnap, ledgerSnap] =
+    const [docSnap, providerSnap, privateProfileSnap, userSnap, walletSnap, ledgerSnap, pricingSnap] =
       await Promise.all([
         tx.get(`providerDocuments/${uid}`),
         tx.get(`providers/${uid}`),
@@ -184,6 +185,7 @@ export async function approveCinVerificationTransaction(
         tx.get(`users/${uid}`),
         tx.get(`provider_wallets/${uid}`),
         tx.get(`wallet_ledger/${ledgerId}`),
+        tx.get('system_config/pricing'),
       ]);
 
     if (!providerSnap.exists && !docSnap.exists) {
@@ -256,10 +258,15 @@ export async function approveCinVerificationTransaction(
     }
 
     const currentBalance = Number(walletSnap.data?.balance ?? 0);
+    const welcomeBonusCredits = resolveWelcomeBonusCredits(
+      pricingSnap.exists ? (pricingSnap.data as DynamicPricingConfigInput) : null
+    );
     const shouldGrantWelcome =
-      walletSnap.data?.welcomeBonusClaimed !== true && !ledgerSnap.exists;
+      welcomeBonusCredits > 0 &&
+      walletSnap.data?.welcomeBonusClaimed !== true &&
+      !ledgerSnap.exists;
     const nextBalance = shouldGrantWelcome
-      ? currentBalance + WELCOME_BONUS_CREDITS
+      ? currentBalance + welcomeBonusCredits
       : currentBalance;
 
     if (shouldGrantWelcome) {
@@ -278,10 +285,10 @@ export async function approveCinVerificationTransaction(
         {
           uid,
           type: 'welcome_bonus' satisfies WalletLedgerType,
-          amount: WELCOME_BONUS_CREDITS,
+          amount: welcomeBonusCredits,
           referenceId: uid,
           idempotencyKey: ledgerId,
-          note: 'Pack Découverte — Bonus de bienvenue CIN vérifiée (+3 crédits)',
+          note: `Pack Découverte — Bonus de bienvenue CIN vérifiée (+${welcomeBonusCredits} crédits)`,
         },
         ['createdAt']
       );
@@ -314,7 +321,7 @@ export async function approveCinVerificationTransaction(
       cinStatus: 'verified',
       ofpptVerified: nextOfppt,
       welcomeBonusGranted: shouldGrantWelcome,
-      creditsGranted: shouldGrantWelcome ? WELCOME_BONUS_CREDITS : 0,
+      creditsGranted: shouldGrantWelcome ? welcomeBonusCredits : 0,
       newBalance: nextBalance,
     };
   });
@@ -906,6 +913,7 @@ export async function fetchServerOverviewMetrics(
     leadDocs,
     providerDocs,
     pendingKycDocs,
+    pricingDoc,
   ] = await Promise.all([
     safeAggregate(
       'providers',
@@ -968,6 +976,7 @@ export async function fetchServerOverviewMetrics(
       [{ field: 'status', op: 'IN', value: ['submitted', 'under_review'] }],
       100
     ),
+    restClient.getDocument('system_config/pricing').catch(() => ({ exists: false, data: null })),
   ]);
 
   const mapTopup = ({ id, data }: { id: string; data: Record<string, unknown> }): TopupRequest => ({
@@ -1097,7 +1106,14 @@ export async function fetchServerOverviewMetrics(
   });
 
   const proPassActiveCount = activeProPassAgg?.proPassActiveCount ?? baseKpis.proPassActiveCount;
-  const proPassRevenueMad = proPassActiveCount * PRO_PASS_CONFIG.priceMad;
+  const rawProPassPrice = pricingDoc.exists
+    ? Number((pricingDoc.data as DynamicPricingConfigInput | null)?.proPassMonthlyPriceMad)
+    : NaN;
+  const proPassMonthlyPriceMad =
+    Number.isFinite(rawProPassPrice) && rawProPassPrice > 0
+      ? Math.round(rawProPassPrice)
+      : PRO_PASS_CONFIG.priceMad;
+  const proPassRevenueMad = proPassActiveCount * proPassMonthlyPriceMad;
   const approvedTopupsCount =
     range === 'all' && approvedTopupsAgg
       ? approvedTopupsAgg.approvedCount

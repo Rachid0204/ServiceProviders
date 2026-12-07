@@ -1,4 +1,5 @@
 import { initializeApp } from 'firebase/app';
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
 import {
   getAuth,
   EmailAuthProvider,
@@ -163,27 +164,35 @@ export const appCheckStatus: AppCheckStatus = {
 };
 
 export const app = initializeApp(firebaseConfig);
-// Activate Firebase App Check gracefully in browsers when VITE_FIREBASE_APP_CHECK_SITE_KEY
-// (or legacy alias VITE_FIREBASE_RECAPTCHA_SITE_KEY) is provided. Dynamically imported so
-// App Check does not bloat the initial bundle when unconfigured.
+// Activate Firebase App Check synchronously BEFORE initializing Firestore/Auth in browsers
+// when VITE_FIREBASE_APP_CHECK_SITE_KEY (or VITE_FIREBASE_RECAPTCHA_SITE_KEY) is provided,
+// ensuring every production Firestore/Storage request carries a verified App Check token.
 if (typeof window !== 'undefined') {
+  const envVars = (import.meta as unknown as { env?: Record<string, string | boolean | undefined> })
+    .env;
   const siteKey = firebaseConfig.recaptchaSiteKey;
   if (siteKey) {
-    void import('firebase/app-check')
-      .then(({ initializeAppCheck, ReCaptchaV3Provider }) => {
-        initializeAppCheck(app, {
-          provider: new ReCaptchaV3Provider(siteKey),
-          isTokenAutoRefreshEnabled: true,
-        });
-        appCheckStatus.active = true;
-      })
-      .catch((err) => {
-        appCheckStatus.error = err instanceof Error ? err.message : String(err);
-        if ((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV) {
-          console.warn('Firebase App Check initialization skipped:', err);
-        }
+    try {
+      const debugToken =
+        envVars?.DEV && typeof envVars.VITE_FIREBASE_APP_CHECK_DEBUG_TOKEN === 'string'
+          ? envVars.VITE_FIREBASE_APP_CHECK_DEBUG_TOKEN.trim()
+          : '';
+      if (debugToken) {
+        (globalThis as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: string | boolean })
+          .FIREBASE_APPCHECK_DEBUG_TOKEN = debugToken === 'true' ? true : debugToken;
+      }
+      initializeAppCheck(app, {
+        provider: new ReCaptchaV3Provider(siteKey),
+        isTokenAutoRefreshEnabled: true,
       });
-  } else if ((import.meta as unknown as { env?: { PROD?: boolean } }).env?.PROD) {
+      appCheckStatus.active = true;
+    } catch (err) {
+      appCheckStatus.error = err instanceof Error ? err.message : String(err);
+      if (envVars?.DEV) {
+        console.warn('Firebase App Check initialization skipped:', err);
+      }
+    }
+  } else if (envVars?.PROD) {
     console.warn(
       '[Security / AUD-016] Firebase App Check is not active because VITE_FIREBASE_APP_CHECK_SITE_KEY is not configured.'
     );

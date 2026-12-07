@@ -287,6 +287,17 @@ export interface BookingRecord {
   reviewComment?: string;
   reviewCategories?: ReviewCategoryBreakdown;
   createdAtIso: string;
+  createdAtMs?: number;
+}
+
+export function compareCreatedDesc(
+  a: { createdAtMs?: number; createdAtIso: string },
+  b: { createdAtMs?: number; createdAtIso: string }
+): number {
+  const aMs = typeof a.createdAtMs === 'number' && Number.isFinite(a.createdAtMs) ? a.createdAtMs : 0;
+  const bMs = typeof b.createdAtMs === 'number' && Number.isFinite(b.createdAtMs) ? b.createdAtMs : 0;
+  if (bMs !== aMs) return bMs - aMs;
+  return b.createdAtIso.localeCompare(a.createdAtIso);
 }
 
 export type ServiceRequestRecord = BookingRecord;
@@ -1000,6 +1011,7 @@ export interface JobPostRecord {
   assignedProviderName?: string;
   assignedBookingId?: string;
   createdAtIso: string;
+  createdAtMs?: number;
 }
 
 export interface JobProposalRecord {
@@ -1024,6 +1036,7 @@ export interface JobProposalRecord {
   message: string;
   status: ProposalStatus;
   createdAtIso: string;
+  createdAtMs?: number;
 }
 
 export interface BookingTimelineEntry {

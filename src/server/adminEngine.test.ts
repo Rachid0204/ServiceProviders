@@ -488,6 +488,11 @@ test('fetchServerOverviewMetrics uses runAggregationQuery and runQuery with zero
       }
       return result;
     },
+    getDocument: async (docPath: string) => ({
+      exists: docPath === 'system_config/pricing',
+      path: docPath,
+      data: docPath === 'system_config/pricing' ? { proPassMonthlyPriceMad: 249 } : null,
+    }),
     runQuery: async () => {
       queryCalls += 1;
       return [];
@@ -501,6 +506,7 @@ test('fetchServerOverviewMetrics uses runAggregationQuery and runQuery with zero
   assert.equal(metrics.kpis.verifiedProvidersCount, 25);
   assert.equal(metrics.kpis.availableNowProvidersCount, 9);
   assert.equal(metrics.kpis.proPassActiveCount, 2);
+  assert.equal(metrics.kpis.revenueCollectedMad, 1748);
   assert.equal(metrics.kpis.approvedTopupsCount, 5);
   assert.equal(metrics.kpis.leadsPublished, 40);
   assert.equal(metrics.sla.pendingTopupsTotal, 3);

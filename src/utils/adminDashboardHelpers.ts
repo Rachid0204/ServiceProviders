@@ -599,7 +599,7 @@ export function getDefaultSystemConfigBundle(): SystemConfigBundle {
       publicProviderCountThreshold: 10,
       enableProPass: false,
       enableAutomatedCardGateway: false,
-      requireClientPhoneOtp: true,
+      requireClientPhoneOtp: false,
     },
   };
 }

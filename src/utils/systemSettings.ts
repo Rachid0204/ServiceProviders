@@ -1,3 +1,12 @@
+import {
+  CREDIT_PACKS,
+  DEFAULT_TOPUP_INSTRUCTIONS,
+  MAX_LEAD_UNLOCKS,
+  PRO_PASS_CONFIG,
+  WELCOME_BONUS_CREDITS,
+  type DynamicPricingConfigInput,
+  type TopupInstructionsConfig,
+} from '../config/pricing';
 import { isValidMoroccanPhone, normalizeMoroccanPhone } from './marketplace';
 
 export const DEFAULT_ADMIN_EMAIL_PLACEHOLDER = 'admin@moul-lkhedma.ma';
@@ -9,6 +18,10 @@ export interface SystemSettingsRecord {
   requireKycForEscrowPayout: boolean;
   cmiEscrowEnabled: boolean;
   supportWhatsAppPhone: string;
+  topupInstructions: TopupInstructionsConfig;
+  pricing: DynamicPricingConfigInput;
+  requireClientPhoneOtp: boolean;
+  enableProPass: boolean;
   updatedByEmail: string;
   updatedAtIso: string;
 }
@@ -20,6 +33,16 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettingsRecord = {
   requireKycForEscrowPayout: true,
   cmiEscrowEnabled: false,
   supportWhatsAppPhone: '',
+  topupInstructions: { ...DEFAULT_TOPUP_INSTRUCTIONS },
+  pricing: {
+    packs: CREDIT_PACKS.map((p) => ({ ...p })),
+    welcomeBonusCredits: WELCOME_BONUS_CREDITS,
+    maxLeadUnlocks: MAX_LEAD_UNLOCKS,
+    proPassMonthlyPriceMad: PRO_PASS_CONFIG.priceMad,
+    proPassMonthlyCredits: PRO_PASS_CONFIG.monthlyCredits,
+  },
+  requireClientPhoneOtp: false,
+  enableProPass: PRO_PASS_CONFIG.enabled,
   updatedByEmail: DEFAULT_ADMIN_EMAIL_PLACEHOLDER,
   updatedAtIso: '2026-11-18 09:00',
 };

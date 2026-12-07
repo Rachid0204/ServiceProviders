@@ -45,12 +45,20 @@ test('buildSupportWhatsAppUrl generates pre-filled FR and AR wa.me links with bo
   assert.ok(decodedFr.includes('#AGR-MK-7042'));
   assert.ok(decodedFr.includes('Karim Tazi'));
 
-  const arUrl = buildSupportWhatsAppUrl({
+  // Empty / unconfigured support phone must return '' (no fake +212600000000 fallback)
+  const emptyUrl = buildSupportWhatsAppUrl({
     supportPhone: '',
     lang: 'ar',
     bookingRefFallback: 'MK-9910',
   });
-  assert.ok(arUrl.startsWith('https://wa.me/212'));
+  assert.equal(emptyUrl, '');
+
+  const arUrl = buildSupportWhatsAppUrl({
+    supportPhone: '+212661998877',
+    lang: 'ar',
+    bookingRefFallback: 'MK-9910',
+  });
+  assert.ok(arUrl.startsWith('https://wa.me/212661998877?text='));
   const decodedAr = decodeURIComponent(arUrl.split('?text=')[1]);
   assert.ok(decodedAr.includes('#MK-9910'));
   assert.ok(decodedAr.includes('فريق دعم مول الخدمة'));

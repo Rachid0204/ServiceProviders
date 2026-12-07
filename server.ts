@@ -52,6 +52,11 @@ import {
   type AdminActorContext,
 } from './src/server/adminEngine.ts';
 import { normalizeAdminRole } from './src/utils/adminDashboardHelpers.ts';
+import {
+  getServiceAccountAccessToken,
+  isServiceAccountConfigured,
+} from './src/server/googleServiceAccountAuth.ts';
+import { checkFirestoreRateLimit } from './src/server/firestoreRateLimit.ts';
 import type {
   AdminRole,
   AdminTimeRange,
@@ -136,9 +141,18 @@ interface VerifiedFirebaseUser {
   idToken: string;
 }
 
-const BOOTSTRAP_SUPER_ADMIN_EMAIL = (process.env.BOOTSTRAP_SUPER_ADMIN_EMAIL || '')
-  .trim()
-  .toLowerCase();
+async function getServerServiceAccountFirestoreClient(): Promise<FirestoreRestClient | null> {
+  try {
+    const tokenRes = await getServiceAccountAccessToken();
+    if (!tokenRes) return null;
+    return new FirestoreRestClient(tokenRes.accessToken, {
+      projectId: tokenRes.projectId || FIREBASE_PROJECT_ID,
+    });
+  } catch (err) {
+    console.error('[server-auth] Failed to mint service account OAuth2 token:', err);
+    return null;
+  }
+}
 
 async function verifyFirebaseBearerToken(req: Request): Promise<VerifiedFirebaseUser | null> {
   const authHeader = req.headers.authorization || '';
@@ -205,13 +219,6 @@ async function resolveVerifiedAdminRole(
 ): Promise<AdminRole | null> {
   if (user.isAdminClaim || user.adminRoleClaim) {
     return user.adminRoleClaim || 'super_admin';
-  }
-  if (
-    BOOTSTRAP_SUPER_ADMIN_EMAIL &&
-    user.email &&
-    user.email.toLowerCase() === BOOTSTRAP_SUPER_ADMIN_EMAIL
-  ) {
-    return 'super_admin';
   }
   try {
     const adminDoc = await client.getDocument(`admins/${user.uid}`);
@@ -515,6 +522,7 @@ export function createApp() {
     res.json({
       gatewayConfigured: gatewayProvider !== null,
       gatewayProvider,
+      serviceAccountConfigured: isServiceAccountConfigured(),
     });
   });
 
@@ -528,8 +536,18 @@ export function createApp() {
       return;
     }
 
-    if (isRateLimited(`lead_alert:${verifiedUser.uid}`, 8, 10 * 60 * 1000)) {
-      res.status(429).json({ error: 'Too many lead alert dispatches. Please wait a few minutes.' });
+    const serviceAccountClient = await getServerServiceAccountFirestoreClient();
+    const persistentRl = await checkFirestoreRateLimit({
+      client: serviceAccountClient,
+      bucketKey: `lead_alert:${verifiedUser.uid}`,
+      maxRequests: 8,
+      windowMs: 10 * 60 * 1000,
+    });
+    if (persistentRl.limited || isRateLimited(`lead_alert:${verifiedUser.uid}`, 8, 10 * 60 * 1000)) {
+      res.status(429).json({
+        error: 'Too many lead alert dispatches. Please wait a few minutes.',
+        code: 'RATE_LIMITED',
+      });
       return;
     }
 
@@ -721,41 +739,85 @@ export function createApp() {
     const gateway = detectConfiguredGateway();
 
     // Provider private phones are isolated in /providers/{uid}/private/profile;
-    // never trust client-supplied phone numbers or leak provider phones back to clients.
-    const results: LeadAlertRecipientResult[] = selectedRecipients.map((recipient) => {
-      const messageText = buildWhatsAppLeadAlertMessage({
-        providerName: recipient.providerName,
-        jobRef,
-        title,
-        category,
-        city,
-        neighborhood,
-        budgetMad,
-        urgency,
-        preferredDate,
-        preferredTimeSlot,
-        photoCount,
-        quoteUrl,
-        matchScope: recipient.matchScope,
-        lang,
-        expressLane: recipient.expressLane,
-      });
+    // when FIREBASE_SERVICE_ACCOUNT_JSON is configured, read private phones strictly on the
+    // server and dispatch live Meta Cloud / Twilio WhatsApp alerts without leaking phones to clients.
+    const results: LeadAlertRecipientResult[] = await Promise.all(
+      selectedRecipients.map(async (recipient) => {
+        const messageText = buildWhatsAppLeadAlertMessage({
+          providerName: recipient.providerName,
+          jobRef,
+          title,
+          category,
+          city,
+          neighborhood,
+          budgetMad,
+          urgency,
+          preferredDate,
+          preferredTimeSlot,
+          photoCount,
+          quoteUrl,
+          matchScope: recipient.matchScope,
+          lang,
+          expressLane: recipient.expressLane,
+        });
 
-      return {
-        providerId: recipient.providerId,
-        providerName: recipient.providerName,
-        phoneMasked: recipient.phoneMasked,
-        matchScope: recipient.matchScope,
-        isAvailableNow: recipient.isAvailableNow,
-        ...(recipient.expressLane ? { expressLane: true } : {}),
-        channel: 'whatsapp_deeplink',
-        deliveryStatus: 'queued',
-        quotePath,
-        quoteUrl,
-        whatsappDeeplink: '',
-        messagePreview: messageText,
-      };
-    });
+        let channel: LeadAlertChannel = 'whatsapp_deeplink';
+        let deliveryStatus: LeadAlertRecipientResult['deliveryStatus'] = 'queued';
+        let providerMessageId: string | undefined;
+        let errorReason: string | undefined;
+
+        if (serviceAccountClient && gateway) {
+          try {
+            const [privateSnap, userSnap] = await Promise.all([
+              serviceAccountClient.getDocument(
+                `providers/${recipient.providerId}/private/profile`
+              ),
+              serviceAccountClient.getDocument(`users/${recipient.providerId}`),
+            ]);
+            const rawPhone =
+              (typeof privateSnap.data?.phone === 'string' && privateSnap.data.phone) ||
+              (typeof userSnap.data?.phone === 'string' && userSnap.data.phone) ||
+              '';
+            const normalizedPhone = normalizeMoroccanPhone(rawPhone);
+            if (/^\+212[5-7]\d{8}$/.test(normalizedPhone)) {
+              const dispatchRes = await dispatchSingleWhatsAppMessage({
+                gateway,
+                toPhoneE164: normalizedPhone,
+                bodyText: messageText,
+              });
+              channel = dispatchRes.channel;
+              deliveryStatus = dispatchRes.deliveryStatus;
+              providerMessageId = dispatchRes.providerMessageId;
+              errorReason = dispatchRes.errorReason;
+            }
+          } catch (dispatchErr) {
+            channel = gateway;
+            deliveryStatus = 'failed';
+            errorReason =
+              dispatchErr instanceof Error
+                ? dispatchErr.message.slice(0, 160)
+                : 'dispatch_error';
+          }
+        }
+
+        return {
+          providerId: recipient.providerId,
+          providerName: recipient.providerName,
+          phoneMasked: recipient.phoneMasked,
+          matchScope: recipient.matchScope,
+          isAvailableNow: recipient.isAvailableNow,
+          ...(recipient.expressLane ? { expressLane: true } : {}),
+          channel,
+          deliveryStatus,
+          ...(providerMessageId ? { providerMessageId } : {}),
+          ...(errorReason ? { errorReason } : {}),
+          quotePath,
+          quoteUrl,
+          whatsappDeeplink: '',
+          messagePreview: messageText,
+        };
+      })
+    );
 
     // Persist deterministic /leadAlerts/{jobId}_{providerId} and in-app /notifications records from the backend
     if (results.length > 0) {
@@ -864,7 +926,14 @@ export function createApp() {
       return;
     }
 
-    if (isRateLimited(`test_alert:${verifiedUser.uid}`, 3, 60 * 60 * 1000)) {
+    const serviceAccountClient = await getServerServiceAccountFirestoreClient();
+    const persistentRl = await checkFirestoreRateLimit({
+      client: serviceAccountClient,
+      bucketKey: `test_alert:${verifiedUser.uid}`,
+      maxRequests: 3,
+      windowMs: 60 * 60 * 1000,
+    });
+    if (persistentRl.limited || isRateLimited(`test_alert:${verifiedUser.uid}`, 3, 60 * 60 * 1000)) {
       res.status(429).json({
         error: 'Rate limit exceeded: maximum 3 WhatsApp test alerts per hour.',
         code: 'RATE_LIMITED',

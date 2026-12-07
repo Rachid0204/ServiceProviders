@@ -1109,6 +1109,8 @@ export const UI_COPY_FR = {
     topupBankLabel: "Banque",
     topupBeneficiaryLabel: "Bénéficiaire",
     topupRibLabel: "RIB Bancaire",
+    topupBankPendingConfigNotice: "Coordonnées bancaires en cours de configuration par l’administration. Veuillez réessayer sous peu ou contacter le support.",
+    topupAgencyPendingConfigNotice: "Bénéficiaire d’agence en cours de configuration par l’administration.",
     topupAgencyHint: "Présentez-vous dans l’agence la plus proche, indiquez le bénéficiaire ci-dessous et mentionnez impérativement votre code référence.",
     topupRefMustIncludeHint: "Indiquez obligatoirement le code {v0} en motif pour un crédit rapide.",
     topupReceiptLabel: "3. Photo du reçu (optionnel — recommandé)",

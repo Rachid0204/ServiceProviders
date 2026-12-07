@@ -14,11 +14,13 @@ import {
   Wallet,
 } from 'lucide-react';
 import {
-  CREDIT_PACKS,
   PRO_PASS_CONFIG,
   computePricePerCreditMad,
   generateArtisanRefCode,
   isProPassActive,
+  resolveDynamicCreditPacks,
+  type DynamicPricingConfigInput,
+  type TopupInstructionsConfig,
 } from '../../config/pricing';
 import { interpolateCopy, uiText } from '../../i18n/uiCopy';
 import type {
@@ -42,6 +44,9 @@ interface ProviderWalletTabProps {
   ledger: WalletLedgerEntry[];
   topupRequests: TopupRequest[];
   supportWhatsAppPhone?: string;
+  topupInstructions?: TopupInstructionsConfig;
+  pricingConfig?: DynamicPricingConfigInput;
+  proPassEnabled?: boolean;
   onGoToVerification?: () => void;
   onSubmitTopupRequest: (payload: {
     packId: TopupPackId;
@@ -60,6 +65,9 @@ export const ProviderWalletTab: React.FC<ProviderWalletTabProps> = ({
   ledger,
   topupRequests,
   supportWhatsAppPhone,
+  topupInstructions,
+  pricingConfig,
+  proPassEnabled,
   onGoToVerification,
   onSubmitTopupRequest,
 }) => {
@@ -69,6 +77,11 @@ export const ProviderWalletTab: React.FC<ProviderWalletTabProps> = ({
 
   const [selectedPack, setSelectedPack] = useState<CreditPackDefinition | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+
+  const creditPacks = resolveDynamicCreditPacks(pricingConfig);
+  const isProPassFeatureEnabled = proPassEnabled ?? PRO_PASS_CONFIG.enabled;
+  const effectiveSupportWhatsAppPhone =
+    supportWhatsAppPhone || topupInstructions?.supportWhatsAppPhone || '';
 
   const balance = wallet?.balance ?? 0;
   const artisanRefCode = wallet?.artisanRefCode || generateArtisanRefCode(uid);
@@ -164,7 +177,7 @@ export const ProviderWalletTab: React.FC<ProviderWalletTabProps> = ({
             <button
               type="button"
               data-testid="wallet-header-recharge-btn"
-              onClick={() => setSelectedPack(CREDIT_PACKS[1])}
+              onClick={() => setSelectedPack(creditPacks[1] ?? creditPacks[0] ?? null)}
               className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors cursor-pointer"
             >
               <Coins className="w-4 h-4 shrink-0" />
@@ -243,7 +256,7 @@ export const ProviderWalletTab: React.FC<ProviderWalletTabProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {CREDIT_PACKS.map((pack) => {
+          {creditPacks.map((pack) => {
             const perCredit = computePricePerCreditMad(pack);
             const isPopular = Boolean(pack.popular);
             return (
@@ -301,7 +314,7 @@ export const ProviderWalletTab: React.FC<ProviderWalletTabProps> = ({
           })}
         </div>
 
-        {!PRO_PASS_CONFIG.enabled && (
+        {!isProPassFeatureEnabled && (
           <p className="text-[11px] text-slate-500 flex items-center gap-1.5 pt-1">
             <Award className="w-3.5 h-3.5 text-amber-600 shrink-0" />
             <span>{copy.proPassComingSoon}</span>
@@ -407,7 +420,8 @@ export const ProviderWalletTab: React.FC<ProviderWalletTabProps> = ({
         artisanRefCode={artisanRefCode}
         userId={uid}
         providerName={providerName}
-        supportWhatsAppPhone={supportWhatsAppPhone}
+        supportWhatsAppPhone={effectiveSupportWhatsAppPhone}
+        topupInstructions={topupInstructions}
         onClose={() => setSelectedPack(null)}
         onSubmitTopupRequest={onSubmitTopupRequest}
       />

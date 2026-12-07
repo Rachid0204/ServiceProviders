@@ -207,17 +207,19 @@ export const DisputesPage: React.FC = () => {
           )}
         </div>
 
-        <a
-          data-testid="disputes-whatsapp-support-btn"
-          href={directWhatsAppUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl transition-colors whitespace-nowrap shrink-0"
-        >
-          <MessageCircle className="w-4 h-4 shrink-0" />
-          <span>{copy.whatsappSupportBtn}</span>
-          <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80 rtl:-scale-x-100" />
-        </a>
+        {directWhatsAppUrl && (
+          <a
+            data-testid="disputes-whatsapp-support-btn"
+            href={directWhatsAppUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl transition-colors whitespace-nowrap shrink-0"
+          >
+            <MessageCircle className="w-4 h-4 shrink-0" />
+            <span>{copy.whatsappSupportBtn}</span>
+            <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-80 rtl:-scale-x-100" />
+          </a>
+        )}
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -456,15 +458,17 @@ export const DisputesPage: React.FC = () => {
                         </div>
                       </div>
 
-                      <a
-                        href={followUpUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline whitespace-nowrap shrink-0"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        <span>{copy.whatsappFollowUpBtn}</span>
-                      </a>
+                      {followUpUrl && (
+                        <a
+                          href={followUpUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline whitespace-nowrap shrink-0"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>{copy.whatsappFollowUpBtn}</span>
+                        </a>
+                      )}
                     </div>
 
                     {linkedBooking?.quoteAgreement && (

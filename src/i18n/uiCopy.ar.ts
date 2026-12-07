@@ -1111,6 +1111,8 @@ export const UI_COPY_AR: UiCopyDictionary = {
     topupBankLabel: "البنك",
     topupBeneficiaryLabel: "المستفيد",
     topupRibLabel: "رقم الحساب البنكي (RIB)",
+    topupBankPendingConfigNotice: "جاري إعداد البيانات البنكية من طرف الإدارة. يرجى المحاولة لاحقاً أو التواصل مع الدعم.",
+    topupAgencyPendingConfigNotice: "جاري إعداد اسم المستفيد لدى الوكالة من طرف الإدارة.",
     topupAgencyHint: "توجّه لأقرب وكالة، قدّم اسم المستفيد أسفله ولا تنسَ ذكر رمزك المرجعي.",
     topupRefMustIncludeHint: "يجب ذكر الرمز {v0} في خانة المرجع لتسريع إضافة الرصيد.",
     topupReceiptLabel: "3. صورة وصل الدفع (اختياري — يُنصح به)",

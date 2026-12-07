@@ -407,6 +407,11 @@ describe('Phase 3 Hardening — Deferred Photo Uploads, Zero Read Churn & Server
       listDocuments: listDocumentsSpy,
       runAggregationQuery: runAggregationQuerySpy,
       runQuery: runQuerySpy,
+      getDocument: vi.fn(async (docPath: string) => ({
+        exists: false,
+        path: docPath,
+        data: null,
+      })),
     } as unknown as FirestoreRestClient;
 
     const overview = await fetchServerOverviewMetrics(fakeRestClient, 'all');

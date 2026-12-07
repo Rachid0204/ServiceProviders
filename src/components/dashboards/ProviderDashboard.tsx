@@ -176,6 +176,7 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
     authReady: Boolean(firebaseUser),
     isVerified: Boolean(firebaseUser?.emailVerified || firebaseUser?.phoneNumber),
     enabled: Boolean(firebaseUser && ownProvider),
+    requireClientPhoneOtp: systemSettings.requireClientPhoneOtp,
   });
 
   const onboarding = useMemo(
@@ -713,6 +714,9 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
             ledger={walletLedger}
             topupRequests={walletTopupRequests}
             supportWhatsAppPhone={systemSettings.supportWhatsAppPhone}
+            topupInstructions={systemSettings.topupInstructions}
+            pricingConfig={systemSettings.pricing}
+            proPassEnabled={systemSettings.enableProPass}
             onGoToVerification={() => setActiveTab('verification')}
             onSubmitTopupRequest={submitTopupRequest}
           />

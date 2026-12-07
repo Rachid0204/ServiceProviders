@@ -330,10 +330,15 @@ export const MaskedLeadCard: React.FC<MaskedLeadCardProps> = ({
                   <p className="text-[11px] text-slate-500 mt-0.5">{copy.leadContactMaskedHint}</p>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold shrink-0">
-                <ShieldCheck className="w-3 h-3" />
-                <span>{copy.leadPhoneVerifiedBadge}</span>
-              </span>
+              {leadMeta?.clientPhoneVerified === true && (
+                <span
+                  data-testid={`lead-phone-verified-badge-${job.id}`}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold shrink-0"
+                >
+                  <ShieldCheck className="w-3 h-3" />
+                  <span>{copy.leadPhoneVerifiedBadge}</span>
+                </span>
+              )}
             </div>
 
             {unlockError && (

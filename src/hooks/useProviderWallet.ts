@@ -155,8 +155,15 @@ export function useProviderWallet(params: {
   authReady: boolean;
   isVerified: boolean;
   enabled: boolean;
+  requireClientPhoneOtp?: boolean;
 }) {
-  const { firebaseUser, authReady, isVerified, enabled } = params;
+  const {
+    firebaseUser,
+    authReady,
+    isVerified,
+    enabled,
+    requireClientPhoneOtp = false,
+  } = params;
 
   const [wallet, setWallet] = useState<ProviderWallet | null>(null);
   const [ledger, setLedger] = useState<WalletLedgerEntry[]>([]);
@@ -281,13 +288,17 @@ export function useProviderWallet(params: {
       (err) => reportFirestoreError(err, OperationType.LIST, 'topup_requests')
     );
 
+    const leadsQuery = requireClientPhoneOtp
+      ? query(
+          collection(db, 'leads'),
+          where('clientPhoneVerified', '==', true),
+          orderBy('createdAt', 'desc'),
+          limit(100)
+        )
+      : query(collection(db, 'leads'), orderBy('createdAt', 'desc'), limit(100));
+
     const unsubLeads = onSnapshot(
-      query(
-        collection(db, 'leads'),
-        where('clientPhoneVerified', '==', true),
-        orderBy('createdAt', 'desc'),
-        limit(100)
-      ),
+      leadsQuery,
       (snap) => {
         const nextMap: Record<string, LeadRecord> = {};
         const uncachedUnlockedIds: string[] = [];
@@ -355,7 +366,7 @@ export function useProviderWallet(params: {
       unsubTopups();
       unsubLeads();
     };
-  }, [authReady, firebaseUser?.uid, isVerified, enabled]);
+  }, [authReady, firebaseUser?.uid, isVerified, enabled, requireClientPhoneOtp]);
 
   const unlockLead = useCallback(
     async (leadId: string): Promise<LeadUnlockResult> => {

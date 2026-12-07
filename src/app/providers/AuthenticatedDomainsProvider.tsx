@@ -227,6 +227,7 @@ export const AuthenticatedDomainsBridge: React.FC<AuthenticatedDomainsBridgeProp
       userProfile,
       ownProvider,
       lang,
+      pricingConfig: systemSettings.pricing,
       onBootstrapUserProfile: hydrateUserProfile,
       onJobPostCreated: dispatchLeadAlertsForJob,
       onProposalSubmitted: handleProposalSubmitted,
@@ -352,6 +353,7 @@ export const AuthenticatedDomainsBridge: React.FC<AuthenticatedDomainsBridgeProp
       unreadConversationsCount,
       markConversationRead,
       updateConversationOnMessage,
+      sendChatMessageAtomic,
       toggleBlockConversation,
       submitChatReport,
     } = useConversations(firebaseUser, authReady, isVerified);
@@ -370,6 +372,7 @@ export const AuthenticatedDomainsBridge: React.FC<AuthenticatedDomainsBridgeProp
       saveNotificationPreferences,
       markConversationRead,
       updateConversationOnMessage,
+      sendChatMessageAtomic,
       toggleBlockConversation,
       submitChatReport,
       openDispute,
@@ -381,6 +384,7 @@ export const AuthenticatedDomainsBridge: React.FC<AuthenticatedDomainsBridgeProp
       saveNotificationPreferences,
       markConversationRead,
       updateConversationOnMessage,
+      sendChatMessageAtomic,
       toggleBlockConversation,
       submitChatReport,
       openDispute,
@@ -412,6 +416,10 @@ export const AuthenticatedDomainsBridge: React.FC<AuthenticatedDomainsBridgeProp
           inboxActionsRef.current.updateConversationOnMessage(
             ...args
           )) as InboxNotificationsContextValue['updateConversationOnMessage'],
+        sendChatMessageAtomic: ((...args) =>
+          inboxActionsRef.current.sendChatMessageAtomic(
+            ...args
+          )) as InboxNotificationsContextValue['sendChatMessageAtomic'],
         toggleBlockConversation: ((...args) =>
           inboxActionsRef.current.toggleBlockConversation(
             ...args

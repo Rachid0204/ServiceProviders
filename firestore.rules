@@ -2797,7 +2797,7 @@ service cloud.firestore {
             isVerifiedCinProvider() &&
             exists(/databases/$(database)/documents/leads/$(incoming().referenceId)) &&
             get(/databases/$(database)/documents/leads/$(incoming().referenceId)).data.status == 'open' &&
-            get(/databases/$(database)/documents/leads/$(incoming().referenceId)).data.clientPhoneVerified == true &&
+            (!isClientPhoneOtpRequired() || get(/databases/$(database)/documents/leads/$(incoming().referenceId)).data.clientPhoneVerified == true) &&
             get(/databases/$(database)/documents/leads/$(incoming().referenceId)).data.clientId != request.auth.uid &&
             !(request.auth.uid in get(/databases/$(database)/documents/leads/$(incoming().referenceId)).data.unlockedBy) &&
             get(/databases/$(database)/documents/leads/$(incoming().referenceId)).data.creditCost == -incoming().amount &&
@@ -2817,7 +2817,13 @@ service cloud.firestore {
     function isValidTopupPackTuple(packId, amountMAD, creditsToGrant) {
       return (packId == 'depart' && amountMAD == 100 && creditsToGrant == 10) ||
         (packId == 'artisan' && amountMAD == 250 && creditsToGrant == 30) ||
-        (packId == 'equipe' && amountMAD == 500 && creditsToGrant == 70);
+        (packId == 'equipe' && amountMAD == 500 && creditsToGrant == 70) ||
+        (
+          exists(/databases/$(database)/documents/system_config/pricing) &&
+          packId in ['depart', 'artisan', 'equipe'] &&
+          amountMAD >= 20 && amountMAD <= 10000 &&
+          creditsToGrant >= 1 && creditsToGrant <= 500
+        );
     }
 
     function isValidTopupRequest(data) {
@@ -2915,11 +2921,18 @@ service cloud.firestore {
     }
 
     // 41. Protected Masked Leads (/leads/{leadId}) & Private Contact Subcollection (/leads/{leadId}/private/contact)
+    function isClientPhoneOtpRequired() {
+      return exists(/databases/$(database)/documents/system_config/feature_flags) &&
+        get(/databases/$(database)/documents/system_config/feature_flags).data.get('requireClientPhoneOtp', false) == true;
+    }
+
     function isValidLeadUidList(uids) {
-      return uids is list && uids.size() >= 0 && uids.size() <= 3 &&
+      return uids is list && uids.size() >= 0 && uids.size() <= 5 &&
         (uids.size() < 1 || isValidId(uids[0])) &&
         (uids.size() < 2 || isValidId(uids[1])) &&
-        (uids.size() < 3 || isValidId(uids[2]));
+        (uids.size() < 3 || isValidId(uids[2])) &&
+        (uids.size() < 4 || isValidId(uids[3])) &&
+        (uids.size() < 5 || isValidId(uids[4]));
     }
 
     function isValidLead(data) {
@@ -2987,11 +3000,11 @@ service cloud.firestore {
         data.preferredDate is string && data.preferredDate.size() >= 8 && data.preferredDate.size() <= 16 &&
         data.preferredTimeSlot in ['09:00 - 12:00', '14:00 - 17:00', '18:00 - 20:00'] &&
         data.creditCost is int && data.creditCost >= 1 && data.creditCost <= 5 &&
-        data.unlockedCount is int && data.unlockedCount >= 0 && data.unlockedCount <= 3 &&
-        data.maxUnlocks is int && data.maxUnlocks == 3 &&
+        data.maxUnlocks is int && data.maxUnlocks >= 1 && data.maxUnlocks <= 5 &&
+        data.unlockedCount is int && data.unlockedCount >= 0 && data.unlockedCount <= data.maxUnlocks &&
         isValidLeadUidList(data.unlockedBy) &&
         data.unlockedBy.size() == data.unlockedCount &&
-        (!('unlockedAtByUid' in data) || (data.unlockedAtByUid is map && data.unlockedAtByUid.size() <= 3)) &&
+        (!('unlockedAtByUid' in data) || (data.unlockedAtByUid is map && data.unlockedAtByUid.size() <= 5)) &&
         (!('unreachableFlags' in data) || isValidLeadUidList(data.unreachableFlags)) &&
         (!('refundedUids' in data) || isValidLeadUidList(data.refundedUids)) &&
         data.status is string && data.status.size() >= 4 && data.status.size() <= 24 && (
@@ -3033,14 +3046,14 @@ service cloud.firestore {
     }
 
     match /leads/{leadId} {
-      // Public masked lead metadata (zero contact PII) readable ONLY by registered providers (verified leads), owning client, or admin.
+      // Public masked lead metadata (zero contact PII) readable ONLY by registered providers (enforcing clientPhoneVerified when feature_flags.requireClientPhoneOtp is enabled), owning client, or admin.
       allow get: if isVerifiedUser() && isValidId(leadId) && (
-        (existing().clientPhoneVerified == true && isRegisteredProvider()) ||
+        ((!isClientPhoneOtpRequired() || existing().clientPhoneVerified == true) && isRegisteredProvider()) ||
         existing().clientId == request.auth.uid ||
         isAdmin()
       );
       allow list: if isVerifiedUser() && (
-        (resource.data.clientPhoneVerified == true && isRegisteredProvider()) ||
+        ((!isClientPhoneOtpRequired() || resource.data.clientPhoneVerified == true) && isRegisteredProvider()) ||
         resource.data.clientId == request.auth.uid ||
         isAdmin()
       );
@@ -3050,7 +3063,8 @@ service cloud.firestore {
         isValidLead(incoming()) &&
         incoming().clientId == request.auth.uid &&
         incoming().unlockedCount == 0 &&
-        incoming().maxUnlocks == 3 &&
+        incoming().maxUnlocks >= 1 &&
+        incoming().maxUnlocks <= 5 &&
         incoming().unlockedBy.size() == 0 &&
         incoming().status == 'open' &&
         (
@@ -3070,18 +3084,18 @@ service cloud.firestore {
         incoming().maxUnlocks == existing().maxUnlocks &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          // Action 1: Atomic CIN-verified Maâlem lead unlock (enforces 3-artisan cap, auto-close, wallet debit & ledger write)
+          // Action 1: Atomic CIN-verified Maâlem lead unlock (enforces maxUnlocks cap, auto-close, wallet debit & ledger write)
           (
             existing().status == 'open' &&
-            existing().clientPhoneVerified == true &&
+            (!isClientPhoneOtpRequired() || existing().clientPhoneVerified == true) &&
             existing().clientId != request.auth.uid &&
-            existing().unlockedCount < 3 &&
+            existing().unlockedCount < existing().maxUnlocks &&
             !(request.auth.uid in existing().unlockedBy) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['unlockedCount', 'unlockedBy', 'unlockedAtByUid', 'status', 'updatedAt']) &&
             incoming().unlockedCount == existing().unlockedCount + 1 &&
             incoming().unlockedBy.hasAll(existing().unlockedBy) &&
             request.auth.uid in incoming().unlockedBy &&
-            (incoming().unlockedCount < 3 ? incoming().status == 'open' : incoming().status == 'closed_to_quotes') &&
+            (incoming().unlockedCount < existing().maxUnlocks ? incoming().status == 'open' : incoming().status == 'closed_to_quotes') &&
             isVerifiedCinProvider() &&
             existsAfter(/databases/$(database)/documents/wallet_ledger/$('unlock_' + leadId + '_' + request.auth.uid)) &&
             exists(/databases/$(database)/documents/provider_wallets/$(request.auth.uid)) &&
@@ -3337,6 +3351,12 @@ service cloud.firestore {
         incoming().updatedByUid == request.auth.uid &&
         incoming().updatedAt == request.time;
       allow delete: if false;
+    }
+
+    // 44. Server-only persistent rate-limit buckets (/rate_limits/{bucketId})
+    // Accessed exclusively by server-side Google OAuth2 service-account credentials.
+    match /rate_limits/{bucketId} {
+      allow read, write: if false;
     }
   }
 }

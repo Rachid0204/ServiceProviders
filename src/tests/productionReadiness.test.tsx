@@ -150,6 +150,7 @@ function createArabicContext(
     unreadConversationsCount: 0,
     markConversationRead: vi.fn().mockResolvedValue(undefined),
     updateConversationOnMessage: vi.fn().mockResolvedValue(undefined),
+    sendChatMessageAtomic: vi.fn().mockResolvedValue(undefined),
     toggleBlockConversation: vi.fn().mockResolvedValue(undefined),
     submitChatReport: vi.fn().mockResolvedValue(undefined),
     disputes: [],
