@@ -26,6 +26,7 @@ import {
   canAccessAdminModule,
   runAdminGlobalQuickSearch,
 } from '../../utils/adminDashboardHelpers';
+import { getAdminModuleSubscriptionPlan } from '../../utils/adminSubscriptionScope';
 import type {
   AdminModuleId,
   AdminQuickSearchResult,
@@ -94,6 +95,14 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
     ? layoutBridge.setSearchQuery
     : setStandaloneSearchQuery;
 
+  const activeModule: AdminModuleId = getAdminModuleFromPathname(location.pathname);
+  const hasActiveSearch = searchQuery.trim().length >= 2;
+
+  const subscriptionPlan = useMemo(
+    () => getAdminModuleSubscriptionPlan(activeModule, hasActiveSearch),
+    [activeModule, hasActiveSearch]
+  );
+
   const {
     isLiveAdmin,
     adminToast,
@@ -112,6 +121,10 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
     onApplyProviderOverride,
     onRemoveProviderReview,
     onApplyBookingPatch,
+    subscribeUsers: subscriptionPlan.users.enabled,
+    usersLimit: subscriptionPlan.users.limit,
+    subscribeBookings: subscriptionPlan.bookings.enabled,
+    bookingsLimit: subscriptionPlan.bookings.limit,
   });
 
   const {
@@ -122,11 +135,20 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
   } = useAdminModeration({
     isLiveAdmin,
     firebaseUser,
+    subscribeKyc: subscriptionPlan.providerDocuments.enabled,
+    kycLimit: subscriptionPlan.providerDocuments.limit,
+    subscribeDisputes: subscriptionPlan.disputes.enabled,
+    disputesLimit: subscriptionPlan.disputes.limit,
+    subscribeReports: subscriptionPlan.moderationReports.enabled,
   });
 
   const { topupRequests, walletToast } = useAdminWallet({
     isLiveAdmin,
     firebaseUser,
+    subscribeTopups: subscriptionPlan.topupRequests.enabled,
+    topupsLimit: subscriptionPlan.topupRequests.limit,
+    // Leads are subscribed once in useAdminConsoleData — avoid duplicate listener
+    subscribeLeads: false,
   });
 
   const consoleData = useAdminConsoleData({
@@ -138,9 +160,8 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
     kycDocuments,
     disputes: adminDisputes,
     topupRequests,
+    subscriptionPlan,
   });
-
-  const activeModule: AdminModuleId = getAdminModuleFromPathname(location.pathname);
 
   const handleNavigateModule = useCallback(
     (moduleId: AdminModuleId) => {

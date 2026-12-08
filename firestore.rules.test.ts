@@ -3457,6 +3457,67 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
     `Booking completion + scheduleLocks deletion in one atomic batch must succeed: ${completeAndFreeLock.body}`
   );
 
+  // Client-initiated completion must also be allowed to free scheduleLocks/{lockId} atomically
+  const clientLockId = 'prov1_2026-12-09_1400-1700';
+  const seedClientLockBooking = await commitBatch({
+    token: 'owner',
+    ops: [
+      {
+        docPath: 'bookings/bk_lock_cleanup_client',
+        data: {
+          ...lifecycleBookingBase,
+          bookingRef: 'MK-LOCK2',
+          preferredDate: '2026-12-09',
+          preferredTimeSlot: '14:00 - 17:00',
+          status: 'in_progress',
+        },
+        rawTimestampFields: { createdAt: fixedCreatedIso, updatedAt: fixedCreatedIso },
+      },
+      {
+        docPath: `scheduleLocks/${clientLockId}`,
+        data: {
+          providerId: 'prov1',
+          bookingId: 'bk_lock_cleanup_client',
+          clientId: 'client1',
+          dateIso: '2026-12-09',
+          timeSlot: '14:00 - 17:00',
+        },
+        rawTimestampFields: { createdAt: fixedCreatedIso },
+      },
+    ],
+  });
+  assert.equal(seedClientLockBooking.status, 200);
+
+  const clientCompleteAndFreeLock = await commitBatch({
+    token: clientToken,
+    ops: [
+      {
+        docPath: 'bookings/bk_lock_cleanup_client',
+        data: {
+          ...lifecycleBookingBase,
+          bookingRef: 'MK-LOCK2',
+          preferredDate: '2026-12-09',
+          preferredTimeSlot: '14:00 - 17:00',
+          status: 'completed',
+          paymentStatus: 'paid',
+        },
+        rawTimestampFields: { createdAt: fixedCreatedIso },
+        requestTimeFields: ['updatedAt'],
+        currentDocumentExists: true,
+      },
+      {
+        type: 'delete',
+        docPath: `scheduleLocks/${clientLockId}`,
+        currentDocumentExists: true,
+      },
+    ],
+  });
+  assert.equal(
+    clientCompleteAndFreeLock.status,
+    200,
+    `Client booking completion + scheduleLocks deletion in one atomic batch must succeed: ${clientCompleteAndFreeLock.body}`
+  );
+
   const atomicChatBatch = await commitBatch({
     token: clientToken,
     ops: [

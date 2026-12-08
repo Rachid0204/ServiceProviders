@@ -624,6 +624,38 @@ export function useBookings(params: {
         return true;
       }
 
+      if (nextStatus === 'completed' && isClientActor && target.clientId === firebaseUser.uid) {
+        const bookingRef = doc(db, 'bookings', bookingId);
+        await runTransaction(db, async (tx) => {
+          const bookingSnap = await tx.get(bookingRef);
+          if (!bookingSnap.exists() || bookingSnap.data().status !== 'in_progress') {
+            throw new Error(
+              lang === 'ar'
+                ? 'لا يمكن إتمام هذه المهمة لأنها ليست قيد الإنجاز.'
+                : 'Impossible de clôturer cette mission car elle n’est plus en cours.'
+            );
+          }
+          const liveBookingData = bookingSnap.data();
+          const liveProviderId = String(liveBookingData.providerId || target.providerId);
+          const liveDate = String(liveBookingData.preferredDate || target.preferredDate);
+          const liveSlot = (liveBookingData.preferredTimeSlot ||
+            target.preferredTimeSlot) as TimeSlot;
+          const liveLockId = buildScheduleLockId(liveProviderId, liveDate, liveSlot);
+          const liveLockRef = doc(db, 'scheduleLocks', liveLockId);
+          const lockSnap = await tx.get(liveLockRef);
+
+          tx.update(bookingRef, updatePayload);
+          if (lockSnap.exists()) {
+            const lockBookingId = lockSnap.data()?.bookingId;
+            if (!lockBookingId || lockBookingId === bookingId) {
+              tx.delete(liveLockRef);
+            }
+          }
+        });
+        notifyStatusChange();
+        return true;
+      }
+
       await updateDoc(doc(db, 'bookings', bookingId), updatePayload);
       notifyStatusChange();
 

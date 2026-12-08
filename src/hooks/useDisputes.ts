@@ -91,13 +91,21 @@ export function useDisputes(
   firebaseUser: User | null,
   authReady: boolean,
   isVerified: boolean,
-  lang: LanguageCode
+  lang: LanguageCode,
+  isProvider = false,
+  enabled = true
 ) {
   const [clientDisputes, setClientDisputes] = useState<DisputeRecord[]>([]);
   const [providerDisputes, setProviderDisputes] = useState<DisputeRecord[]>([]);
 
   useEffect(() => {
-    if (!authReady || !firebaseUser || !isVerified || !isVerifiedAuthUser(firebaseUser)) {
+    if (
+      !enabled ||
+      !authReady ||
+      !firebaseUser ||
+      !isVerified ||
+      !isVerifiedAuthUser(firebaseUser)
+    ) {
       setClientDisputes([]);
       setProviderDisputes([]);
       return;
@@ -110,12 +118,6 @@ export function useDisputes(
       orderBy('createdAt', 'desc'),
       limit(50)
     );
-    const providerQ = query(
-      collection(db, 'disputes'),
-      where('providerId', '==', uid),
-      orderBy('createdAt', 'desc'),
-      limit(50)
-    );
 
     const unsubClient = onSnapshot(
       clientQ,
@@ -123,17 +125,28 @@ export function useDisputes(
       (err) => reportFirestoreError(err, OperationType.LIST, 'disputes')
     );
 
-    const unsubProvider = onSnapshot(
-      providerQ,
-      (snap) => setProviderDisputes(snap.docs.map((d) => mapFirestoreDispute(d.id, d.data()))),
-      (err) => reportFirestoreError(err, OperationType.LIST, 'disputes')
-    );
+    let unsubProvider: (() => void) | null = null;
+    if (isProvider) {
+      const providerQ = query(
+        collection(db, 'disputes'),
+        where('providerId', '==', uid),
+        orderBy('createdAt', 'desc'),
+        limit(50)
+      );
+      unsubProvider = onSnapshot(
+        providerQ,
+        (snap) => setProviderDisputes(snap.docs.map((d) => mapFirestoreDispute(d.id, d.data()))),
+        (err) => reportFirestoreError(err, OperationType.LIST, 'disputes')
+      );
+    } else {
+      setProviderDisputes([]);
+    }
 
     return () => {
       unsubClient();
-      unsubProvider();
+      unsubProvider?.();
     };
-  }, [authReady, firebaseUser, isVerified]);
+  }, [enabled, authReady, firebaseUser, isVerified, isProvider]);
 
   const disputes = useMemo(() => {
     const byId = new Map<string, DisputeRecord>();

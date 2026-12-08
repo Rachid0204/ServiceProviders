@@ -16,6 +16,7 @@ import { useAuthSession } from '../../app/providers/AuthSessionContext';
 import { useBookingsDomain } from '../../app/providers/BookingsContext';
 import { useInboxNotifications } from '../../app/providers/InboxNotificationsContext';
 import { useProvidersDomain } from '../../app/providers/ProvidersContext';
+import { useDisputes } from '../../hooks/useDisputes';
 import {
   DISPUTE_REASONS,
   type DisputeReason,
@@ -50,10 +51,26 @@ export const DisputesPage: React.FC = () => {
   const preselectedBookingId = searchParams.get('bookingId') ?? '';
 
   const { lang, t, isAr } = useLocale();
-  const { firebaseUser, userProfile } = useAuthSession();
+  const { firebaseUser, authReady, isVerified, userProfile } = useAuthSession();
   const { bookings } = useBookingsDomain();
-  const { disputes, openDispute } = useInboxNotifications();
-  const { systemSettings } = useProvidersDomain();
+  const inbox = useInboxNotifications();
+  const { systemSettings, isProviderAccount } = useProvidersDomain();
+
+  const isDefaultNoop = Boolean(
+    (inbox.openDispute as { __isDefaultNoop?: boolean } | undefined)?.__isDefaultNoop
+  );
+  const usesExternalContext =
+    Boolean(inbox.openDispute) && (!isDefaultNoop || (inbox.disputes?.length ?? 0) > 0);
+  const liveDisputesApi = useDisputes(
+    firebaseUser,
+    authReady,
+    isVerified,
+    lang,
+    isProviderAccount,
+    !usesExternalContext
+  );
+  const disputes = usesExternalContext ? inbox.disputes : liveDisputesApi.disputes;
+  const openDispute = usesExternalContext ? inbox.openDispute : liveDisputesApi.openDispute;
 
   const copy = uiText(isAr).disputes;
 

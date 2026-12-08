@@ -81,7 +81,7 @@ export class ErrorBoundary extends Component<Props, State> {
       const homeFallbackFr = 'Retour à l’accueil';
       const homeFallbackAr = 'العودة إلى الرئيسية';
       const homeLabel =
-        uiText(isAr).common?.explorerLesMaalems || (isAr ? homeFallbackAr : homeFallbackFr);
+        uiText(isAr).profile?.retourALAccueil || (isAr ? homeFallbackAr : homeFallbackFr);
 
       const containerClasses = isSection
         ? 'min-h-[45vh] bg-slate-50 flex items-center justify-center p-6'

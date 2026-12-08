@@ -15,7 +15,9 @@ export function MarketplaceApp() {
     <ToastProvider>
       <MarketplaceProvider>
         <AppRouter />
-        <GlobalModals />
+        <ErrorBoundary variant="section">
+          <GlobalModals />
+        </ErrorBoundary>
       </MarketplaceProvider>
     </ToastProvider>
   );

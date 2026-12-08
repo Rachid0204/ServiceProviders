@@ -92,8 +92,21 @@ function mapAdminDispute(id: string, data: DocumentData): DisputeRecord {
 export function useAdminModeration(params: {
   isLiveAdmin: boolean;
   firebaseUser: User | null;
+  subscribeKyc?: boolean;
+  kycLimit?: number;
+  subscribeDisputes?: boolean;
+  disputesLimit?: number;
+  subscribeReports?: boolean;
 }) {
-  const { isLiveAdmin, firebaseUser } = params;
+  const {
+    isLiveAdmin,
+    firebaseUser,
+    subscribeKyc = true,
+    kycLimit = 100,
+    subscribeDisputes = true,
+    disputesLimit = 100,
+    subscribeReports = false,
+  } = params;
 
   const [kycDocuments, setKycDocuments] = useState<ProviderKycDocumentRecord[]>([]);
   const [adminDisputes, setAdminDisputes] = useState<DisputeRecord[]>([]);
@@ -140,16 +153,13 @@ export function useAdminModeration(params: {
   );
 
   useEffect(() => {
-    if (!isLiveAdmin || !firebaseUser) {
+    if (!isLiveAdmin || !firebaseUser || !subscribeKyc) {
       setKycDocuments([]);
-      setAdminDisputes([]);
-      setReviewReports([]);
-      setChatReports([]);
       return;
     }
 
     const unsubKyc = onSnapshot(
-      query(collection(db, 'providerDocuments'), orderBy('submittedAt', 'desc'), limit(100)),
+      query(collection(db, 'providerDocuments'), orderBy('submittedAt', 'desc'), limit(kycLimit)),
       (snap) => {
         const list = snap.docs
           .map((d) => mapKycDoc(d.id, d.data()))
@@ -159,8 +169,19 @@ export function useAdminModeration(params: {
       (err) => reportFirestoreError(err, OperationType.LIST, 'providerDocuments')
     );
 
+    return () => {
+      unsubKyc();
+    };
+  }, [isLiveAdmin, firebaseUser, subscribeKyc, kycLimit]);
+
+  useEffect(() => {
+    if (!isLiveAdmin || !firebaseUser || !subscribeDisputes) {
+      setAdminDisputes([]);
+      return;
+    }
+
     const unsubDisputes = onSnapshot(
-      query(collection(db, 'disputes'), orderBy('createdAt', 'desc'), limit(100)),
+      query(collection(db, 'disputes'), orderBy('createdAt', 'desc'), limit(disputesLimit)),
       (snap) => {
         const list = snap.docs
           .map((d) => mapAdminDispute(d.id, d.data()))
@@ -169,6 +190,18 @@ export function useAdminModeration(params: {
       },
       (err) => reportFirestoreError(err, OperationType.LIST, 'disputes')
     );
+
+    return () => {
+      unsubDisputes();
+    };
+  }, [isLiveAdmin, firebaseUser, subscribeDisputes, disputesLimit]);
+
+  useEffect(() => {
+    if (!isLiveAdmin || !firebaseUser || !subscribeReports) {
+      setReviewReports([]);
+      setChatReports([]);
+      return;
+    }
 
     const unsubReviewReports = onSnapshot(
       query(collection(db, 'reviewReports'), orderBy('createdAt', 'desc'), limit(100)),
@@ -215,12 +248,10 @@ export function useAdminModeration(params: {
     );
 
     return () => {
-      unsubKyc();
-      unsubDisputes();
       unsubReviewReports();
       unsubChatReports();
     };
-  }, [isLiveAdmin, firebaseUser]);
+  }, [isLiveAdmin, firebaseUser, subscribeReports]);
 
   const moderationReports = useMemo(
     () =>

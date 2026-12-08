@@ -161,16 +161,6 @@ export const LiveFirebaseBridge: React.FC<LiveFirebaseBridgeProps> = memo(
       onAuthChange(authValue);
     }, [authValue, onAuthChange]);
 
-    const canReadTopupInstructions = Boolean(
-      hasAdminAccess || userProfile?.role === 'provider' || userProfile?.role === 'both'
-    );
-
-    const { systemSettings, updateLocalSettings } = useSystemSettings(
-      firebaseUser,
-      authReady,
-      canReadTopupInstructions
-    );
-
     const {
       allProviders,
       firestoreProviders,
@@ -194,6 +184,17 @@ export const LiveFirebaseBridge: React.FC<LiveFirebaseBridgeProps> = memo(
     const ownProvider = useMemo(
       () => (firebaseUser ? allProviders.find((p) => p.uid === firebaseUser.uid) ?? null : null),
       [firebaseUser, allProviders]
+    );
+
+    // Matches firestore.rules: system_config/topup_instructions requires isVerifiedUser() && (isRegisteredProvider() || isAdmin())
+    const canReadTopupInstructions = Boolean(
+      isVerified && (hasAdminAccess || ownProvider)
+    );
+
+    const { systemSettings, updateLocalSettings } = useSystemSettings(
+      firebaseUser,
+      authReady,
+      canReadTopupInstructions
     );
 
     const isProviderAccount = useMemo(

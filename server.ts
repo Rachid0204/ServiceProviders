@@ -57,6 +57,12 @@ import {
   isServiceAccountConfigured,
 } from './src/server/googleServiceAccountAuth.ts';
 import { checkFirestoreRateLimit } from './src/server/firestoreRateLimit.ts';
+import {
+  injectOpenGraphMeta,
+  isSocialCrawlerUserAgent,
+  resolveCategoryOgMeta,
+  resolveProviderOgMeta,
+} from './src/server/ogMeta.ts';
 import type {
   AdminRole,
   AdminTimeRange,
@@ -514,6 +520,70 @@ export function createApp() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     next();
+  });
+
+  let cachedProdHtml: string | null = null;
+  const loadBaseIndexHtml = (): string => {
+    if (IS_PROD && cachedProdHtml) return cachedProdHtml;
+    const distIndex = path.join(DIST_DIR, 'index.html');
+    const rootIndex = path.join(ROOT_DIR, 'index.html');
+    const htmlPath = fs.existsSync(distIndex) ? distIndex : rootIndex;
+    const html = fs.readFileSync(htmlPath, 'utf8');
+    if (IS_PROD) cachedProdHtml = html;
+    return html;
+  };
+
+  const renderProviderOgHtml = async (req: Request, res: Response) => {
+    const providerId = String(req.params.id || '').trim();
+    const origin = resolveAuthoritativeOrigin(req);
+    const meta = await resolveProviderOgMeta(providerId, origin);
+    const html = injectOpenGraphMeta(loadBaseIndexHtml(), meta);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Vary', 'User-Agent');
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
+    res.status(200).send(html);
+  };
+
+  const renderCategoryOgHtml = (req: Request, res: Response, next: () => void) => {
+    const categorySlug = String(req.params.categorySlug || '').trim();
+    const origin = resolveAuthoritativeOrigin(req);
+    const meta = resolveCategoryOgMeta(categorySlug, origin);
+    if (!meta) {
+      next();
+      return;
+    }
+    const html = injectOpenGraphMeta(loadBaseIndexHtml(), meta);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Vary', 'User-Agent');
+    res.setHeader('Cache-Control', 'public, max-age=600, s-maxage=1800');
+    res.status(200).send(html);
+  };
+
+  // Explicit Vercel / Edge OG preview routes (invoked by vercel.json crawler rewrites)
+  app.get('/api/og/providers/:id', (req, res) => {
+    void renderProviderOgHtml(req, res);
+  });
+  app.get('/api/og/services/:categorySlug', (req, res) => {
+    renderCategoryOgHtml(req, res, () => {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.status(200).send(loadBaseIndexHtml());
+    });
+  });
+
+  // Dynamic OpenGraph link previews on canonical SPA URLs for WhatsApp / social crawlers
+  app.get('/providers/:id', (req, res, next) => {
+    if (!isSocialCrawlerUserAgent(req.get('user-agent'))) {
+      next();
+      return;
+    }
+    void renderProviderOgHtml(req, res);
+  });
+  app.get('/services/:categorySlug', (req, res, next) => {
+    if (!isSocialCrawlerUserAgent(req.get('user-agent'))) {
+      next();
+      return;
+    }
+    renderCategoryOgHtml(req, res, next);
   });
 
   // Public read-only status endpoint (exposes zero secrets)

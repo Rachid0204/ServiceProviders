@@ -26,6 +26,10 @@ export interface InboxNotificationsContextValue {
 
 export const InboxNotificationsContext = createContext<InboxNotificationsContextValue | null>(null);
 
+const defaultOpenDisputeNoop = Object.assign(async () => '', {
+  __isDefaultNoop: true,
+}) as unknown as InboxNotificationsContextValue['openDispute'];
+
 export const EMPTY_INBOX_NOTIFICATIONS_CONTEXT_VALUE: InboxNotificationsContextValue = {
   notifications: [],
   unreadNotificationCount: 0,
@@ -52,7 +56,7 @@ export const EMPTY_INBOX_NOTIFICATIONS_CONTEXT_VALUE: InboxNotificationsContextV
   submitChatReport: async () => {},
   disputes: [],
   openDisputesCount: 0,
-  openDispute: (async () => '') as unknown as InboxNotificationsContextValue['openDispute'],
+  openDispute: defaultOpenDisputeNoop,
 };
 
 export function useInboxNotifications(): InboxNotificationsContextValue {

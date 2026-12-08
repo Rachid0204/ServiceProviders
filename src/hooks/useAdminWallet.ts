@@ -125,8 +125,19 @@ export async function triggerAdminWelcomeBonusApi(
 export function useAdminWallet(params: {
   isLiveAdmin: boolean;
   firebaseUser: User | null;
+  subscribeTopups?: boolean;
+  topupsLimit?: number;
+  subscribeLeads?: boolean;
+  leadsLimit?: number;
 }) {
-  const { isLiveAdmin, firebaseUser } = params;
+  const {
+    isLiveAdmin,
+    firebaseUser,
+    subscribeTopups = true,
+    topupsLimit = 100,
+    subscribeLeads = false,
+    leadsLimit = 100,
+  } = params;
   const [topupRequests, setTopupRequests] = useState<TopupRequest[]>([]);
   const [adminLeads, setAdminLeads] = useState<LeadRecord[]>([]);
   const [walletToast, setWalletToast] = useState<{
@@ -144,14 +155,13 @@ export function useAdminWallet(params: {
   );
 
   useEffect(() => {
-    if (!isLiveAdmin || !firebaseUser) {
+    if (!isLiveAdmin || !firebaseUser || !subscribeTopups) {
       setTopupRequests([]);
-      setAdminLeads([]);
       return;
     }
 
     const unsubTopups = onSnapshot(
-      query(collection(db, 'topup_requests'), orderBy('createdAt', 'desc'), limit(100)),
+      query(collection(db, 'topup_requests'), orderBy('createdAt', 'desc'), limit(topupsLimit)),
       (snap) => {
         const list = snap.docs
           .map((d) => mapAdminTopup(d.id, d.data()))
@@ -165,8 +175,19 @@ export function useAdminWallet(params: {
       (err) => reportFirestoreError(err, OperationType.LIST, 'topup_requests')
     );
 
+    return () => {
+      unsubTopups();
+    };
+  }, [isLiveAdmin, firebaseUser, subscribeTopups, topupsLimit]);
+
+  useEffect(() => {
+    if (!isLiveAdmin || !firebaseUser || !subscribeLeads) {
+      setAdminLeads([]);
+      return;
+    }
+
     const unsubLeads = onSnapshot(
-      query(collection(db, 'leads'), orderBy('createdAt', 'desc'), limit(100)),
+      query(collection(db, 'leads'), orderBy('createdAt', 'desc'), limit(leadsLimit)),
       (snap) => {
         const list = snap.docs
           .map((d) => mapAdminLead(d.id, d.data()))
@@ -177,10 +198,9 @@ export function useAdminWallet(params: {
     );
 
     return () => {
-      unsubTopups();
       unsubLeads();
     };
-  }, [isLiveAdmin, firebaseUser]);
+  }, [isLiveAdmin, firebaseUser, subscribeLeads, leadsLimit]);
 
   const refundableLeads = useMemo(
     () =>

@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import { defineConfig } from 'vite';
-import { createWebpAssetsVitePlugin } from './scripts/webpAssets';
+import { createWebpAssetsVitePlugin } from './scripts/webpAssets.ts';
 
 const rootDir = import.meta.dirname;
 const DEFAULT_SITE_ORIGIN = 'https://servicepro-one.vercel.app';

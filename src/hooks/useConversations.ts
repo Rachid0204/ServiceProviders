@@ -106,7 +106,8 @@ function mapFirestoreConversation(id: string, data: DocumentData): ConversationM
 export function useConversations(
   firebaseUser: User | null,
   authReady: boolean,
-  isVerified: boolean
+  isVerified: boolean,
+  isProvider = false
 ) {
   const [clientConvos, setClientConvos] = useState<ConversationMetadataRecord[]>([]);
   const [providerConvos, setProviderConvos] = useState<ConversationMetadataRecord[]>([]);
@@ -125,12 +126,6 @@ export function useConversations(
       orderBy('updatedAt', 'desc'),
       limit(100)
     );
-    const providerQ = query(
-      collection(db, 'conversations'),
-      where('providerId', '==', uid),
-      orderBy('updatedAt', 'desc'),
-      limit(100)
-    );
 
     const unsubClient = onSnapshot(
       clientQ,
@@ -142,21 +137,32 @@ export function useConversations(
       }
     );
 
-    const unsubProvider = onSnapshot(
-      providerQ,
-      (snap) => {
-        setProviderConvos(snap.docs.map((d) => mapFirestoreConversation(d.id, d.data())));
-      },
-      (err) => {
-        reportFirestoreError(err, OperationType.LIST, 'conversations');
-      }
-    );
+    let unsubProvider: (() => void) | null = null;
+    if (isProvider) {
+      const providerQ = query(
+        collection(db, 'conversations'),
+        where('providerId', '==', uid),
+        orderBy('updatedAt', 'desc'),
+        limit(100)
+      );
+      unsubProvider = onSnapshot(
+        providerQ,
+        (snap) => {
+          setProviderConvos(snap.docs.map((d) => mapFirestoreConversation(d.id, d.data())));
+        },
+        (err) => {
+          reportFirestoreError(err, OperationType.LIST, 'conversations');
+        }
+      );
+    } else {
+      setProviderConvos([]);
+    }
 
     return () => {
       unsubClient();
-      unsubProvider();
+      unsubProvider?.();
     };
-  }, [authReady, firebaseUser, isVerified]);
+  }, [authReady, firebaseUser, isVerified, isProvider]);
 
   const conversationsByBookingId = useMemo(() => {
     const map: Record<string, ConversationMetadataRecord> = {};

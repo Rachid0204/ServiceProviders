@@ -7,7 +7,6 @@ import { useJobPosts } from '../../hooks/useJobPosts';
 import { useLeadAlerts } from '../../hooks/useLeadAlerts';
 import { useNotifications } from '../../hooks/useNotifications';
 import { useConversations } from '../../hooks/useConversations';
-import { useDisputes } from '../../hooks/useDisputes';
 import {
   EMPTY_BOOKINGS_CONTEXT_VALUE,
   type BookingsContextValue,
@@ -356,15 +355,9 @@ export const AuthenticatedDomainsBridge: React.FC<AuthenticatedDomainsBridgeProp
       sendChatMessageAtomic,
       toggleBlockConversation,
       submitChatReport,
-    } = useConversations(firebaseUser, authReady, isVerified);
+    } = useConversations(firebaseUser, authReady, isVerified, isProviderAccount);
 
-    const { disputes, openDisputesCount, openDispute } = useDisputes(
-      firebaseUser,
-      authReady,
-      isVerified,
-      lang
-    );
-
+    // Disputes are mounted lazily inside DisputesPage (/disputes) so non-dispute sessions attach 0 disputes listeners.
     const inboxActionsRef = useRef({
       markNotificationRead,
       markAllNotificationsRead,
@@ -375,7 +368,6 @@ export const AuthenticatedDomainsBridge: React.FC<AuthenticatedDomainsBridgeProp
       sendChatMessageAtomic,
       toggleBlockConversation,
       submitChatReport,
-      openDispute,
     });
     inboxActionsRef.current = {
       markNotificationRead,
@@ -387,7 +379,6 @@ export const AuthenticatedDomainsBridge: React.FC<AuthenticatedDomainsBridgeProp
       sendChatMessageAtomic,
       toggleBlockConversation,
       submitChatReport,
-      openDispute,
     };
 
     const stableInboxActions = useMemo(
@@ -428,10 +419,7 @@ export const AuthenticatedDomainsBridge: React.FC<AuthenticatedDomainsBridgeProp
           inboxActionsRef.current.submitChatReport(
             ...args
           )) as InboxNotificationsContextValue['submitChatReport'],
-        openDispute: ((...args) =>
-          inboxActionsRef.current.openDispute(
-            ...args
-          )) as InboxNotificationsContextValue['openDispute'],
+        openDispute: EMPTY_INBOX_NOTIFICATIONS_CONTEXT_VALUE.openDispute,
       }),
       []
     );
@@ -443,8 +431,8 @@ export const AuthenticatedDomainsBridge: React.FC<AuthenticatedDomainsBridgeProp
         notificationPreferences,
         conversationsByBookingId,
         unreadConversationsCount,
-        disputes,
-        openDisputesCount,
+        disputes: EMPTY_INBOX_NOTIFICATIONS_CONTEXT_VALUE.disputes,
+        openDisputesCount: 0,
         ...stableInboxActions,
       }),
       [
@@ -453,8 +441,6 @@ export const AuthenticatedDomainsBridge: React.FC<AuthenticatedDomainsBridgeProp
         notificationPreferences,
         conversationsByBookingId,
         unreadConversationsCount,
-        disputes,
-        openDisputesCount,
         stableInboxActions,
       ]
     );

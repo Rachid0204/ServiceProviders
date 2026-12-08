@@ -21,6 +21,7 @@ import {
   normalizeAdminRole,
   parseIsoMs,
 } from '../utils/adminDashboardHelpers';
+import type { AdminSubscriptionPlan } from '../utils/adminSubscriptionScope';
 import {
   adjustProviderWalletApi,
   approveCinVerificationApi,
@@ -101,8 +102,9 @@ export function useAdminConsoleData(params: {
   kycDocuments: ProviderKycDocumentRecord[];
   disputes: DisputeRecord[];
   topupRequests: TopupRequest[];
+  subscriptionPlan?: AdminSubscriptionPlan;
 }) {
-  const { enabled, isLiveAdmin, firebaseUser } = params;
+  const { enabled, isLiveAdmin, firebaseUser, subscriptionPlan } = params;
 
   const [adminRole, setAdminRole] = useState<AdminRole | null>(null);
   const [roleResolved, setRoleResolved] = useState<boolean>(false);
@@ -203,18 +205,27 @@ export function useAdminConsoleData(params: {
     };
   }, [enabled, isLiveAdmin, firebaseUser]);
 
-  // Real-time Firestore listeners for Admin Console modules
+  const subscribeWallets = subscriptionPlan ? subscriptionPlan.providerWallets.enabled : true;
+  const walletsLimit = subscriptionPlan ? subscriptionPlan.providerWallets.limit : 300;
+  const subscribeLedger = subscriptionPlan ? subscriptionPlan.walletLedger.enabled : true;
+  const ledgerLimit = subscriptionPlan ? subscriptionPlan.walletLedger.limit : 250;
+  const subscribeLeads = subscriptionPlan ? subscriptionPlan.leads.enabled : true;
+  const leadsLimit = subscriptionPlan ? subscriptionPlan.leads.limit : 250;
+  const subscribeProvidersMeta = subscriptionPlan ? subscriptionPlan.providersMeta.enabled : true;
+  const providersMetaLimit = subscriptionPlan ? subscriptionPlan.providersMeta.limit : 300;
+  const subscribeAuditLogs = subscriptionPlan ? subscriptionPlan.auditLogs.enabled : true;
+  const auditLogsLimit = subscriptionPlan ? subscriptionPlan.auditLogs.limit : 200;
+  const subscribeSystemConfig = subscriptionPlan ? subscriptionPlan.systemConfig.enabled : true;
+
+  // Scoped listener 1: provider_wallets
   useEffect(() => {
-    if (!enabled || !isLiveAdmin || !firebaseUser) {
+    if (!enabled || !isLiveAdmin || !firebaseUser || !subscribeWallets) {
       setWallets([]);
-      setWalletLedger([]);
-      setLeads([]);
-      setAuditLogs([]);
       return;
     }
 
     const unsubWallets = onSnapshot(
-      query(collection(db, 'provider_wallets'), orderBy('updatedAt', 'desc'), limit(300)),
+      query(collection(db, 'provider_wallets'), orderBy('updatedAt', 'desc'), limit(walletsLimit)),
       (snap) => {
         setWallets(
           snap.docs.map((d) => {
@@ -237,8 +248,20 @@ export function useAdminConsoleData(params: {
       (err) => reportFirestoreError(err, OperationType.LIST, 'provider_wallets')
     );
 
+    return () => {
+      unsubWallets();
+    };
+  }, [enabled, isLiveAdmin, firebaseUser, subscribeWallets, walletsLimit]);
+
+  // Scoped listener 2: wallet_ledger
+  useEffect(() => {
+    if (!enabled || !isLiveAdmin || !firebaseUser || !subscribeLedger) {
+      setWalletLedger([]);
+      return;
+    }
+
     const unsubLedger = onSnapshot(
-      query(collection(db, 'wallet_ledger'), orderBy('createdAt', 'desc'), limit(250)),
+      query(collection(db, 'wallet_ledger'), orderBy('createdAt', 'desc'), limit(ledgerLimit)),
       (snap) => {
         setWalletLedger(
           snap.docs.map((d) => {
@@ -259,8 +282,20 @@ export function useAdminConsoleData(params: {
       (err) => reportFirestoreError(err, OperationType.LIST, 'wallet_ledger')
     );
 
+    return () => {
+      unsubLedger();
+    };
+  }, [enabled, isLiveAdmin, firebaseUser, subscribeLedger, ledgerLimit]);
+
+  // Scoped listener 3: leads
+  useEffect(() => {
+    if (!enabled || !isLiveAdmin || !firebaseUser || !subscribeLeads) {
+      setLeads([]);
+      return;
+    }
+
     const unsubLeads = onSnapshot(
-      query(collection(db, 'leads'), orderBy('createdAt', 'desc'), limit(250)),
+      query(collection(db, 'leads'), orderBy('createdAt', 'desc'), limit(leadsLimit)),
       (snap) => {
         const list: LeadRecord[] = snap.docs.map((d) => {
           const data = d.data();
@@ -315,8 +350,20 @@ export function useAdminConsoleData(params: {
       (err) => reportFirestoreError(err, OperationType.LIST, 'leads')
     );
 
+    return () => {
+      unsubLeads();
+    };
+  }, [enabled, isLiveAdmin, firebaseUser, subscribeLeads, leadsLimit]);
+
+  // Scoped listener 4: providers metadata (CIN status / OFPPT flags)
+  useEffect(() => {
+    if (!enabled || !isLiveAdmin || !firebaseUser || !subscribeProvidersMeta) {
+      setProviderMetaByUid(new Map());
+      return;
+    }
+
     const unsubProvidersMeta = onSnapshot(
-      query(collection(db, 'providers'), orderBy('createdAt', 'desc'), limit(300)),
+      query(collection(db, 'providers'), orderBy('createdAt', 'desc'), limit(providersMetaLimit)),
       (snap) => {
         const nextMap = new Map<
           string,
@@ -351,8 +398,20 @@ export function useAdminConsoleData(params: {
       (err) => reportFirestoreError(err, OperationType.LIST, 'providers')
     );
 
+    return () => {
+      unsubProvidersMeta();
+    };
+  }, [enabled, isLiveAdmin, firebaseUser, subscribeProvidersMeta, providersMetaLimit]);
+
+  // Scoped listener 5: admin_audit_logs
+  useEffect(() => {
+    if (!enabled || !isLiveAdmin || !firebaseUser || !subscribeAuditLogs) {
+      setAuditLogs([]);
+      return;
+    }
+
     const unsubAuditLogs = onSnapshot(
-      query(collection(db, 'admin_audit_logs'), orderBy('createdAt', 'desc'), limit(200)),
+      query(collection(db, 'admin_audit_logs'), orderBy('createdAt', 'desc'), limit(auditLogsLimit)),
       (snap) => {
         setAuditLogs(
           snap.docs.map((d) => {
@@ -381,6 +440,17 @@ export function useAdminConsoleData(params: {
       },
       (err) => reportFirestoreError(err, OperationType.LIST, 'admin_audit_logs')
     );
+
+    return () => {
+      unsubAuditLogs();
+    };
+  }, [enabled, isLiveAdmin, firebaseUser, subscribeAuditLogs, auditLogsLimit]);
+
+  // Scoped listener 6: system_config
+  useEffect(() => {
+    if (!enabled || !isLiveAdmin || !firebaseUser || !subscribeSystemConfig) {
+      return;
+    }
 
     const unsubConfig = onSnapshot(
       collection(db, 'system_config'),
@@ -426,14 +496,9 @@ export function useAdminConsoleData(params: {
     );
 
     return () => {
-      unsubWallets();
-      unsubLedger();
-      unsubLeads();
-      unsubProvidersMeta();
-      unsubAuditLogs();
       unsubConfig();
     };
-  }, [enabled, isLiveAdmin, firebaseUser]);
+  }, [enabled, isLiveAdmin, firebaseUser, subscribeSystemConfig]);
 
   const walletsByUid = useMemo(() => {
     const map = new Map<string, ProviderWallet>();
