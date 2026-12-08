@@ -3,18 +3,18 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { AdminLayout, ADMIN_MODULE_NAV_ITEMS } from '../layouts/AdminLayout';
-import { AdminOverviewModule } from '../components/admin/AdminOverviewModule';
-import { CinVerificationModule } from '../components/admin/CinVerificationModule';
-import { FinanceCreditsModule } from '../components/admin/FinanceCreditsModule';
-import { LeadsDispatchModule } from '../components/admin/LeadsDispatchModule';
-import { PlatformSettingsModule } from '../components/admin/PlatformSettingsModule';
-import { AuditLogsModule } from '../components/admin/AuditLogsModule';
-import { getDefaultSystemConfigBundle } from '../utils/adminDashboardHelpers';
-import type { AdminAuditLogRecord } from '../types/admin';
-import type { LeadRecord, ProviderWallet, TopupRequest, WalletLedgerEntry } from '../types/wallet';
-import type { ProviderKycDocumentRecord } from '../utils/marketplace';
-import type { AdminProviderExtended } from '../hooks/useAdminConsoleData';
+import { AdminLayout, ADMIN_MODULE_NAV_ITEMS } from '../layouts/AdminLayout.tsx';
+import { AdminOverviewModule } from '../components/admin/AdminOverviewModule.tsx';
+import { CinVerificationModule } from '../components/admin/CinVerificationModule.tsx';
+import { FinanceCreditsModule } from '../components/admin/FinanceCreditsModule.tsx';
+import { LeadsDispatchModule } from '../components/admin/LeadsDispatchModule.tsx';
+import { PlatformSettingsModule } from '../components/admin/PlatformSettingsModule.tsx';
+import { AuditLogsModule } from '../components/admin/AuditLogsModule.tsx';
+import { getDefaultSystemConfigBundle } from '../utils/adminDashboardHelpers.ts';
+import type { AdminAuditLogRecord } from '../types/admin.ts';
+import type { LeadRecord, ProviderWallet, TopupRequest, WalletLedgerEntry } from '../types/wallet.ts';
+import type { ProviderKycDocumentRecord } from '../utils/marketplace.ts';
+import type { AdminProviderExtended } from '../hooks/useAdminConsoleData.ts';
 
 const SAMPLE_PROVIDER: AdminProviderExtended = {
   uid: 'prov-1',

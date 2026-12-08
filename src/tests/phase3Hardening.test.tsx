@@ -2,20 +2,18 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import type { User } from 'firebase/auth';
-import { TRANSLATIONS } from '../i18n/translations';
+import { TRANSLATIONS } from '../i18n/translations.ts';
 import {
   buildStructuredQuery,
   buildStructuredAggregationQuery,
   type FirestoreRestClient,
-} from '../server/firestoreRestClient';
-import { fetchServerOverviewMetrics } from '../server/adminEngine';
+} from '../server/firestoreRestClient.ts';
+import { fetchServerOverviewMetrics } from '../server/adminEngine.ts';
 
 // Mock storageUpload to spy on uploadMarketplacePhoto while keeping real validateImageFile + revokePreviewObjectUrl
 const mockUploadMarketplacePhoto = vi.fn();
-vi.mock('../utils/storageUpload', async () => {
-  const actual = await vi.importActual<typeof import('../utils/storageUpload')>(
-    '../utils/storageUpload'
-  );
+vi.mock('../utils/storageUpload.ts', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('../utils/storageUpload.ts');
   return {
     ...actual,
     uploadMarketplacePhoto: (...args: unknown[]) => mockUploadMarketplacePhoto(...args),
@@ -29,7 +27,7 @@ const mockSetDoc = vi.fn();
 const mockOnSnapshot = vi.fn();
 
 vi.mock('firebase/firestore', async () => {
-  const actual = await vi.importActual<typeof import('firebase/firestore')>('firebase/firestore');
+  const actual = await vi.importActual<Record<string, unknown>>('firebase/firestore');
   return {
     ...actual,
     doc: (...args: unknown[]) => ({ __path: args.slice(1).join('/') }),
@@ -46,9 +44,9 @@ vi.mock('firebase/firestore', async () => {
   };
 });
 
-import { PostJobModal } from '../components/PostJobModal';
-import { useAdminAccess } from '../hooks/useAdminAccess';
-import { useProviderWallet } from '../hooks/useProviderWallet';
+import { PostJobModal } from '../components/PostJobModal.tsx';
+import { useAdminAccess } from '../hooks/useAdminAccess.ts';
+import { useProviderWallet } from '../hooks/useProviderWallet.ts';
 
 function createFakeUser(overrides?: Partial<User>): User {
   return {

@@ -2,12 +2,12 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { TRANSLATIONS } from '../i18n/translations';
-import { ToastProvider } from '../components/ToastProvider';
-import { ProviderLeadsTab } from '../components/dashboards/ProviderLeadsTab';
-import { ClientJobsTab } from '../components/dashboards/ClientJobsTab';
-import { BookingDetailModal } from '../components/BookingLifecycleModals';
-import { DisputesPage } from '../pages/disputes/DisputesPage';
+import { TRANSLATIONS } from '../i18n/translations.ts';
+import { ToastProvider } from '../components/ToastProvider.tsx';
+import { ProviderLeadsTab } from '../components/dashboards/ProviderLeadsTab.tsx';
+import { ClientJobsTab } from '../components/dashboards/ClientJobsTab.tsx';
+import { BookingDetailModal } from '../components/BookingLifecycleModals.tsx';
+import { DisputesPage } from '../pages/disputes/DisputesPage.tsx';
 import type {
   BookingRecord,
   DisputeRecord,
@@ -15,16 +15,16 @@ import type {
   JobProposalRecord,
   QuoteAgreementRecord,
   VettedProvider,
-} from '../utils/marketplace';
+} from '../utils/marketplace.ts';
 import {
   buildDevisExpressSummaryMessage,
   buildQuoteAgreementRecord,
-} from '../utils/devisExpress';
-import { getTodayIsoDate } from '../utils/marketplace';
+} from '../utils/devisExpress.ts';
+import { getTodayIsoDate } from '../utils/marketplace.ts';
 
 const mockProposalList: JobProposalRecord[] = [];
 
-vi.mock('../hooks/useJobPosts', () => ({
+vi.mock('../hooks/useJobPosts.ts', () => ({
   useJobProposalsForClient: () => ({
     proposals: mockProposalList,
     loading: false,
@@ -41,19 +41,19 @@ const mockMarketplaceState = {
   openDispute: vi.fn().mockResolvedValue('disp-1'),
 };
 
-vi.mock('../app/providers/LocaleContext', () => ({
+vi.mock('../app/providers/LocaleContext.tsx', () => ({
   useLocale: () => mockMarketplaceState,
 }));
-vi.mock('../app/providers/AuthSessionContext', () => ({
+vi.mock('../app/providers/AuthSessionContext.tsx', () => ({
   useAuthSession: () => mockMarketplaceState,
 }));
-vi.mock('../app/providers/BookingsContext', () => ({
+vi.mock('../app/providers/BookingsContext.tsx', () => ({
   useBookingsDomain: () => mockMarketplaceState,
 }));
-vi.mock('../app/providers/InboxNotificationsContext', () => ({
+vi.mock('../app/providers/InboxNotificationsContext.tsx', () => ({
   useInboxNotifications: () => mockMarketplaceState,
 }));
-vi.mock('../app/providers/ProvidersContext', () => ({
+vi.mock('../app/providers/ProvidersContext.tsx', () => ({
   useProvidersDomain: () => mockMarketplaceState,
 }));
 

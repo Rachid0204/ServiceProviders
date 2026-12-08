@@ -27,19 +27,19 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { MarketplaceContext } from '../app/providers/MarketplaceContext';
-import { LocaleContext } from '../app/providers/LocaleContext';
-import { AuthSessionContext } from '../app/providers/AuthSessionContext';
-import { ROUTE_PATHS, getAdminModuleFromPathname } from '../app/routePaths';
+import { MarketplaceContext } from '../app/providers/MarketplaceContext.tsx';
+import { LocaleContext } from '../app/providers/LocaleContext.tsx';
+import { AuthSessionContext } from '../app/providers/AuthSessionContext.tsx';
+import { ROUTE_PATHS, getAdminModuleFromPathname } from '../app/routePaths.ts';
 import type {
   AdminModuleId,
   AdminQuickSearchResult,
   AdminRole,
-} from '../types/admin';
-import type { LanguageCode } from '../utils/marketplace';
-import { canAccessAdminModule } from '../utils/adminDashboardHelpers';
-import { adminText } from '../i18n/adminCopy';
-import { interpolateCopy } from '../i18n/uiCopy';
+} from '../types/admin.ts';
+import type { LanguageCode } from '../utils/marketplace.ts';
+import { canAccessAdminModule } from '../utils/adminDashboardHelpers.ts';
+import { adminText } from '../i18n/adminCopy.ts';
+import { interpolateCopy } from '../i18n/uiCopy.ts';
 
 export interface AdminLayoutBadges {
   cin: number;

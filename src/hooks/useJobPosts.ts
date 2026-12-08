@@ -10,7 +10,6 @@ import {
   doc,
   getDoc,
   getDocs,
-  setDoc,
   updateDoc,
   writeBatch,
   runTransaction,
@@ -19,7 +18,7 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, handleFirestoreError, reportFirestoreError, OperationType } from '../firebase';
+import { db, handleFirestoreError, reportFirestoreError, OperationType } from '../firebase.ts';
 import {
   buildAcceptedProposalBookingPayload,
   buildScheduleLockId,
@@ -44,16 +43,16 @@ import {
   type TimeSlot,
   type UserProfileRecord,
   type VettedProvider,
-} from '../utils/marketplace';
-import { buildBootstrapClientProfile } from '../utils/authHelpers';
+} from '../utils/marketplace.ts';
+import { buildBootstrapClientProfile } from '../utils/authHelpers.ts';
 import {
   computeLeadCreditCost,
   resolveMaxLeadUnlocks,
   type DynamicPricingConfigInput,
-} from '../config/pricing';
-import { MAX_QUOTES_PER_JOB_POST } from '../utils/bookingModeRules';
-import { dispatchUserNotification } from './useNotifications';
-import type { DispatchLeadAlertsJobInput } from './useLeadAlerts';
+} from '../config/pricing.ts';
+import { MAX_QUOTES_PER_JOB_POST } from '../utils/bookingModeRules.ts';
+import { dispatchUserNotification } from './useNotifications.ts';
+import type { DispatchLeadAlertsJobInput } from './useLeadAlerts.ts';
 
 function extractTimestampMeta(ts: unknown): { isoDate: string; ms?: number } {
   if (ts && typeof ts === 'object') {
@@ -307,8 +306,10 @@ export function useJobPosts(params: {
   }, [authReady, firebaseUser, isVerified, isProvider]);
 
   // For signed-in Maâlems, batch-load all of their own submitted proposals in a single collection-group query (AUD-019)
+  const currentUserUid = firebaseUser?.uid ?? null;
+  const ownProviderUid = ownProvider?.uid ?? null;
   useEffect(() => {
-    if (!authReady || !firebaseUser || !isVerified || !ownProvider) {
+    if (!authReady || !currentUserUid || !isVerified || !ownProviderUid) {
       setMyProposalsByJobId({});
       return;
     }
@@ -318,7 +319,7 @@ export function useJobPosts(params: {
         const snap = await getDocs(
           query(
             collectionGroup(db, 'proposals'),
-            where('providerId', '==', firebaseUser.uid),
+            where('providerId', '==', currentUserUid),
             orderBy('createdAt', 'desc'),
             limit(100)
           )
@@ -342,7 +343,7 @@ export function useJobPosts(params: {
     return () => {
       active = false;
     };
-  }, [authReady, firebaseUser?.uid, isVerified, ownProvider?.uid]);
+  }, [authReady, currentUserUid, isVerified, ownProviderUid]);
 
   const createJobPost = useCallback(
     async (payload: CreateJobPostPayload): Promise<string> => {
@@ -1006,7 +1007,7 @@ export function useJobPosts(params: {
         handleFirestoreError(err, OperationType.WRITE, path);
       }
     },
-    [firebaseUser, isVerified, lang, onBootstrapUserProfile]
+    [firebaseUser, isVerified, lang, onBootstrapUserProfile, userProfile?.phone]
   );
 
   return {

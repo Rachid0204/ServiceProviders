@@ -16,16 +16,16 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, reportFirestoreError, OperationType } from '../firebase';
+import { db, reportFirestoreError, OperationType } from '../firebase.ts';
 import {
   createDefaultNotificationPreferences,
   sanitizeNotificationLinkPath,
   type NotificationPreferencesRecord,
   type NotificationRecord,
   type NotificationType,
-} from '../utils/marketplace';
-import { isVerifiedAuthUser } from '../utils/authHelpers';
-import { shouldShowNotificationForPreferences } from '../utils/bookingLogic';
+} from '../utils/marketplace.ts';
+import { isVerifiedAuthUser } from '../utils/authHelpers.ts';
+import { shouldShowNotificationForPreferences } from '../utils/bookingLogic.ts';
 
 function parseTimestampMs(ts: unknown): { ms: number; iso: string } {
   if (ts && typeof ts === 'object' && 'toDate' in ts) {

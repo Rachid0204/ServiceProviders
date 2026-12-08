@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db } from '../firebase';
-import { hasAdminCustomClaim, isVerifiedAuthUser } from '../utils/authHelpers';
+import { db } from '../firebase.ts';
+import { hasAdminCustomClaim, isVerifiedAuthUser } from '../utils/authHelpers.ts';
 
 export interface AdminAccessState {
   hasAdminAccess: boolean;

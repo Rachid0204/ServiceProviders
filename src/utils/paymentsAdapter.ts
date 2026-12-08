@@ -1,4 +1,4 @@
-import { formatMadCurrency, type BookingRecord, type LanguageCode } from './marketplace';
+import { formatMadCurrency, type BookingRecord, type LanguageCode } from './marketplace.ts';
 
 export type MoroccoPaymentGatewayId = 'cash_on_completion' | 'cmi_card' | 'bank_transfer';
 

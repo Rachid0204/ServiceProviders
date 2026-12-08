@@ -1,15 +1,15 @@
 import React, { useMemo } from 'react';
 import { AlertCircle, CheckCircle2, Circle, Clock } from 'lucide-react';
-import { interpolateCopy, uiText } from '../../i18n/uiCopy';
-import type { LanguageCode, UserProfileRecord, VettedProvider } from '../../utils/marketplace';
-import { useProviderServices } from '../../hooks/useProviderServices';
-import { useProviderAvailability } from '../../hooks/useProviderAvailability';
-import { useProviderVerification } from '../../hooks/useProviderVerification';
+import { interpolateCopy, uiText } from '../../i18n/uiCopy.ts';
+import type { LanguageCode, UserProfileRecord, VettedProvider } from '../../utils/marketplace.ts';
+import { useProviderServices } from '../../hooks/useProviderServices.ts';
+import { useProviderAvailability } from '../../hooks/useProviderAvailability.ts';
+import { useProviderVerification } from '../../hooks/useProviderVerification.ts';
 import {
   computeUnifiedProviderOnboarding,
   type UnifiedOnboardingStepId,
   type UnifiedProviderOnboardingSummary,
-} from '../../utils/uxHelpers';
+} from '../../utils/uxHelpers.ts';
 
 export type ProviderActivationTabTarget = UnifiedOnboardingStepId;
 

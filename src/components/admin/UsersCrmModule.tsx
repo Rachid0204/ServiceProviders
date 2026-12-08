@@ -12,28 +12,28 @@ import {
 import type {
   AdminRole,
   AdminUserStatusPatchPayload,
-} from '../../types/admin';
+} from '../../types/admin.ts';
 import type {
   LeadRecord,
   ProviderWallet,
   WalletLedgerEntry,
-} from '../../types/wallet';
+} from '../../types/wallet.ts';
 import {
   MOROCCAN_CITIES,
   SERVICE_CATEGORIES,
   type BookingRecord,
   type LanguageCode,
   type UserProfileRecord,
-} from '../../utils/marketplace';
-import type { AdminProviderExtended } from '../../hooks/useAdminConsoleData';
+} from '../../utils/marketplace.ts';
+import type { AdminProviderExtended } from '../../hooks/useAdminConsoleData.ts';
 import {
   generateArtisanRefCode,
   isProPassActive,
   normalizeWhatsAppDigits,
-} from '../../config/pricing';
-import { canPerformAdminAction } from '../../utils/adminDashboardHelpers';
-import { adminText } from '../../i18n/adminCopy';
-import { interpolateCopy } from '../../i18n/uiCopy';
+} from '../../config/pricing.ts';
+import { canPerformAdminAction } from '../../utils/adminDashboardHelpers.ts';
+import { adminText } from '../../i18n/adminCopy.ts';
+import { interpolateCopy } from '../../i18n/uiCopy.ts';
 
 interface UsersCrmModuleProps {
   lang: LanguageCode;

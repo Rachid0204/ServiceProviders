@@ -14,7 +14,7 @@ import {
   canExploreMarketplace,
   getDefaultDashboardForRole,
   computeProviderProfileCompleteness,
-} from './authHelpers';
+} from './authHelpers.ts';
 
 test('extractFirebaseAuthErrorCode extracts auth/* codes from Firebase errors and messages', () => {
   assert.equal(extractFirebaseAuthErrorCode({ code: 'auth/popup-blocked' }), 'auth/popup-blocked');
@@ -212,7 +212,7 @@ test('AUD-003 & AUD-004: isSuspendedUserProfile, preserveProtectedUserFields, an
     isSuspendedUserProfile,
     preserveProtectedUserFields,
     preserveProtectedProviderFields,
-  } = await import('./authHelpers');
+  } = await import('./authHelpers.ts');
 
   assert.equal(isSuspendedUserProfile(null), false);
   assert.equal(isSuspendedUserProfile({ accountStatus: 'active' }), false);
@@ -294,7 +294,7 @@ test('AUD-011: preserveProtectedUserFields stamps termsAcceptedAt on new user cr
     persistTermsAcceptedIntent,
     hasPendingTermsAcceptedIntent,
     clearTermsAcceptedIntent,
-  } = await import('./authHelpers');
+  } = await import('./authHelpers.ts');
 
   // New user creation (existingData === null) automatically stamps termsAcceptedAt using fallback serverTimestamp
   const createdWithDefault = preserveProtectedUserFields(
@@ -372,7 +372,7 @@ test('AUD-011: preserveProtectedUserFields stamps termsAcceptedAt on new user cr
 
 test('Law 09-08 Storage erasure helpers extract all canonical KYC fields, portfolio URLs, and owner prefixes', async () => {
   const { collectAccountStorageUrlsToDelete, getAccountStoragePrefixesToSweep } = await import(
-    './authHelpers'
+    './authHelpers.ts'
   );
 
   const urls = collectAccountStorageUrlsToDelete(

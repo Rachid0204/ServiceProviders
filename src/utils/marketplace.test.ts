@@ -22,8 +22,8 @@ import {
   validateJobProposalInput,
   filterJobPosts,
   type JobPostRecord,
-} from './marketplace';
-import { VETTED_PROVIDERS } from '../data/providers';
+} from './marketplace.ts';
+import { VETTED_PROVIDERS } from '../data/providers.ts';
 
 test('normalizeMoroccanPhone converts local 06/07 numbers to +212 format', () => {
   assert.equal(normalizeMoroccanPhone('06 61 23 45 67'), '+212661234567');
@@ -452,7 +452,7 @@ test('Phase 2 Catalog & KYC Helpers: 12 categories, sorting/favorites filter, CI
     CATEGORY_SUGGESTED_SKILLS,
     maskMoroccanCin,
     validateProviderServiceInput,
-  } = await import('./marketplace');
+  } = await import('./marketplace.ts');
 
   assert.equal(SERVICE_CATEGORIES.length, 12);
   for (const cat of SERVICE_CATEGORIES) {
@@ -527,7 +527,7 @@ test('Phase 3 Quotations, Anti-Double-Booking & Weekly Availability Calendar Hel
     hasScheduleConflict,
     createDefaultWeeklySchedule,
     isProviderSlotAvailable,
-  } = await import('./marketplace');
+  } = await import('./marketplace.ts');
 
   // Itemized quotation math invariant
   const q = computeQuotationTotals(250, 120);
@@ -593,7 +593,7 @@ test('Phase 4 Messaging & Notifications Helpers: unread tracking, default prefer
     createDefaultNotificationPreferences,
     isConversationUnreadForUser,
     sanitizeNotificationLinkPath,
-  } = await import('./marketplace');
+  } = await import('./marketplace.ts');
 
   // Default notification preferences keep marketing opt-out by default (Law 09-08)
   const prefs = createDefaultNotificationPreferences('user-42');
@@ -626,14 +626,14 @@ test('Phase 4 Messaging & Notifications Helpers: unread tracking, default prefer
 });
 
 test('Phase 5 Payments Adapter (0% Default Commission), Bilingual Receipts & Structured Disputes Helpers', async () => {
-  const { DEFAULT_SYSTEM_SETTINGS } = await import('./systemSettings');
+  const { DEFAULT_SYSTEM_SETTINGS } = await import('./systemSettings.ts');
   const {
     getActivePaymentGateways,
     buildPaymentIdempotencyKey,
     computeInvoiceBreakdown,
     buildBookingReceiptHtml,
-  } = await import('./paymentsAdapter');
-  const { canTransitionDisputeStatus, validateDisputeInput } = await import('./marketplace');
+  } = await import('./paymentsAdapter.ts');
+  const { canTransitionDisputeStatus, validateDisputeInput } = await import('./marketplace.ts');
 
   // 0% default commission at launch (Spec §11)
   assert.equal(DEFAULT_SYSTEM_SETTINGS.platformFeePct, 0);
@@ -708,7 +708,7 @@ test('Phase 5 Payments Adapter (0% Default Commission), Bilingual Receipts & Str
 });
 
 test('AUD-001: computeProviderEarningsBreakdown excludes COD earnings from platform-held withdrawable balance and prevents duplicate pending withdrawals', async () => {
-  const { computeProviderEarningsBreakdown } = await import('./marketplace');
+  const { computeProviderEarningsBreakdown } = await import('./marketplace.ts');
 
   // Completed COD bookings must increase cashCollectedDirectlyMad and NEVER platformHeldWithdrawableMad
   const codBreakdown = computeProviderEarningsBreakdown({
@@ -778,7 +778,7 @@ test('AUD-006 & AUD-010: parseProviderAvailabilitySnapshot normalizes provider a
     parseProviderAvailabilitySnapshot,
     isProviderSlotAvailable,
     buildWhatsAppUrl,
-  } = await import('./marketplace');
+  } = await import('./marketplace.ts');
 
   // AUD-006: parseProviderAvailabilitySnapshot falls back to defaults and preserves blockedDates & custom day toggles;
   // missing availability document (null) defaults to available on valid date + standard timeSlot and rejects invalid date/slot.
@@ -827,7 +827,7 @@ test('AUD-006 & AUD-010: parseProviderAvailabilitySnapshot normalizes provider a
 });
 
 test('AUD-013 & AUD-016: selectCompetingPendingProposals isolates competing pending quotes and maskMoroccanPhone hides raw middle digits', async () => {
-  const { selectCompetingPendingProposals, maskMoroccanPhone } = await import('./marketplace');
+  const { selectCompetingPendingProposals, maskMoroccanPhone } = await import('./marketplace.ts');
 
   // AUD-013: only competing pending proposals are selected for auto-rejection
   const competing = selectCompetingPendingProposals(
@@ -859,7 +859,7 @@ test('AUD-013 & AUD-016: selectCompetingPendingProposals isolates competing pend
 });
 
 test('Quote acceptance payload builder: buildAcceptedProposalBookingPayload normalizes phones, clamps dates/descriptions, and falls back to multi-photo problemPhotoUrls', async () => {
-  const { buildAcceptedProposalBookingPayload } = await import('./marketplace');
+  const { buildAcceptedProposalBookingPayload } = await import('./marketplace.ts');
 
   const longDesc = 'A'.repeat(750);
   const bundle = buildAcceptedProposalBookingPayload({

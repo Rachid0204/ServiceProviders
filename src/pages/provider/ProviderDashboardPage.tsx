@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ProviderDashboard,
   type ProviderTab,
-} from '../../components/dashboards/ProviderDashboard';
+} from '../../components/dashboards/ProviderDashboard.tsx';
 import {
   useAuthSession,
   useBookingsDomain,
@@ -11,13 +11,13 @@ import {
   useLocale,
   useModalsState,
   useProvidersDomain,
-} from '../../app/providers/MarketplaceContext';
+} from '../../app/providers/MarketplaceContext.tsx';
 import {
   ROUTE_PATHS,
   buildMessageThreadPath,
   getPathForProviderTab,
   getProviderTabFromPathname,
-} from '../../app/routePaths';
+} from '../../app/routePaths.ts';
 
 export const ProviderDashboardPage: React.FC = () => {
   const location = useLocation();

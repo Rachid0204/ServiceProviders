@@ -1,15 +1,15 @@
-import { uiText } from '../i18n/uiCopy';
+import { uiText } from '../i18n/uiCopy.ts';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck } from 'lucide-react';
-import { MOROCCAN_CITIES, SERVICE_CATEGORIES } from '../utils/marketplace';
-import { getTradeShortLabel } from '../utils/tradeMeta';
+import { MOROCCAN_CITIES, SERVICE_CATEGORIES } from '../utils/marketplace.ts';
+import { getTradeShortLabel } from '../utils/tradeMeta.ts';
 import {
   useAuthSession,
   useLocale,
   useProvidersDomain,
-} from '../app/providers/MarketplaceContext';
-import { ROUTE_PATHS, buildServiceCategoryPath } from '../app/routePaths';
+} from '../app/providers/MarketplaceContext.tsx';
+import { ROUTE_PATHS, buildServiceCategoryPath } from '../app/routePaths.ts';
 
 export const Footer: React.FC = () => {
   const { lang, t, isAr } = useLocale();

@@ -1,8 +1,8 @@
 import { createContext, use, useContext } from 'react';
-import type { VettedProvider } from '../../utils/marketplace';
-import { DEFAULT_SYSTEM_SETTINGS, type SystemSettingsRecord } from '../../utils/systemSettings';
-import type { useProviders } from '../../hooks/useProviders';
-import { MarketplaceContext } from './MarketplaceCompatContext';
+import type { VettedProvider } from '../../utils/marketplace.ts';
+import { DEFAULT_SYSTEM_SETTINGS, type SystemSettingsRecord } from '../../utils/systemSettings.ts';
+import type { useProviders } from '../../hooks/useProviders.ts';
+import { MarketplaceContext } from './MarketplaceCompatContext.ts';
 
 export interface ProvidersContextValue {
   systemSettings: SystemSettingsRecord;

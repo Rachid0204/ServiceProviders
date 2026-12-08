@@ -16,14 +16,14 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, reportFirestoreError, OperationType } from '../firebase';
+import { db, reportFirestoreError, OperationType } from '../firebase.ts';
 import {
   isConversationUnreadForUser,
   isSafeImageUrl,
   type BookingRecord,
   type ConversationMetadataRecord,
-} from '../utils/marketplace';
-import { isVerifiedAuthUser } from '../utils/authHelpers';
+} from '../utils/marketplace.ts';
+import { isVerifiedAuthUser } from '../utils/authHelpers.ts';
 
 export interface SendChatMessageAtomicParams {
   booking: BookingRecord;

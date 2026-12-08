@@ -8,8 +8,8 @@ import type {
   AdminVerificationActionResult,
   AdminWalletAdjustResult,
   SystemConfigSectionId,
-} from '../types/admin';
-import type { LeadRefundResult, TopupDecisionResult } from '../types/wallet';
+} from '../types/admin.ts';
+import type { LeadRefundResult, TopupDecisionResult } from '../types/wallet.ts';
 
 export class AdminApiError extends Error {
   readonly status: number;

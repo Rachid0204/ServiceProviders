@@ -1549,6 +1549,14 @@ export function createApp() {
     }
   });
 
+  // Unmatched /api/* routes always return 404 JSON (never fall through to Vite/SPA index.html)
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({
+      error: 'Endpoint API introuvable.',
+      code: 'API_NOT_FOUND',
+    });
+  });
+
   // Final JSON error handler for /api/* so Express never leaks HTML error pages to API clients
   app.use('/api', (err: unknown, _req: Request, res: Response, _next: express.NextFunction) => {
     console.error('[api-error]', err);

@@ -1,21 +1,21 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef } from 'react';
-import { useLocale } from './LocaleContext';
-import { useAuthSession } from './AuthSessionContext';
-import { useProvidersDomain } from './ProvidersContext';
-import { useBookings } from '../../hooks/useBookings';
-import { useJobPosts } from '../../hooks/useJobPosts';
-import { useLeadAlerts } from '../../hooks/useLeadAlerts';
-import { useNotifications } from '../../hooks/useNotifications';
-import { useConversations } from '../../hooks/useConversations';
+import { memo, useCallback, useEffect, useMemo, useRef, type FC } from 'react';
+import { useLocale } from './LocaleContext.tsx';
+import { useAuthSession } from './AuthSessionContext.tsx';
+import { useProvidersDomain } from './ProvidersContext.tsx';
+import { useBookings } from '../../hooks/useBookings.ts';
+import { useJobPosts } from '../../hooks/useJobPosts.ts';
+import { useLeadAlerts } from '../../hooks/useLeadAlerts.ts';
+import { useNotifications } from '../../hooks/useNotifications.ts';
+import { useConversations } from '../../hooks/useConversations.ts';
 import {
   EMPTY_BOOKINGS_CONTEXT_VALUE,
   type BookingsContextValue,
-} from './BookingsContext';
-import { EMPTY_JOBS_CONTEXT_VALUE, type JobsContextValue } from './JobsContext';
+} from './BookingsContext.tsx';
+import { EMPTY_JOBS_CONTEXT_VALUE, type JobsContextValue } from './JobsContext.tsx';
 import {
   EMPTY_INBOX_NOTIFICATIONS_CONTEXT_VALUE,
   type InboxNotificationsContextValue,
-} from './InboxNotificationsContext';
+} from './InboxNotificationsContext.tsx';
 
 export interface AuthenticatedDomainsBridgeProps {
   onBookingsChange: (next: BookingsContextValue) => void;
@@ -27,7 +27,7 @@ export interface AuthenticatedDomainsBridgeProps {
  * Dynamically loaded ONLY when `firebaseUser != null` so anonymous public landing visitors
  * never download Bookings, JobPosts, LeadAlerts, Notifications, Chat, or Disputes hooks.
  */
-export const AuthenticatedDomainsBridge: React.FC<AuthenticatedDomainsBridgeProps> = memo(
+export const AuthenticatedDomainsBridge: FC<AuthenticatedDomainsBridgeProps> = memo(
   function AuthenticatedDomainsBridge({ onBookingsChange, onJobsChange, onInboxChange }) {
     const { lang } = useLocale();
     const {

@@ -2,25 +2,44 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { TRANSLATIONS } from '../i18n/translations';
-import { VETTED_PROVIDERS } from '../data/providers';
-import { ToastProvider } from '../components/ToastProvider';
-import { BookingModal } from '../components/BookingModal';
-import { PostJobModal } from '../components/PostJobModal';
-import { ProviderCard } from '../components/ProviderCard';
-import { UserProfile } from '../components/profile/UserProfile';
-import { Navbar } from '../components/Navbar';
-import { MobileBottomNav } from '../components/MobileBottomNav';
-import { ClientDashboard } from '../components/dashboards/ClientDashboard';
-import { ProviderDashboard } from '../components/dashboards/ProviderDashboard';
-import { ProviderLeadsTab } from '../components/dashboards/ProviderLeadsTab';
-import { ProviderActivationChecklist } from '../components/dashboards/ProviderActivationChecklist';
-import { OnboardingForm } from '../components/OnboardingModal';
+
+vi.mock('firebase/firestore', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('firebase/firestore');
+  return {
+    ...actual,
+    collection: vi.fn(() => ({})),
+    doc: vi.fn(() => ({})),
+    query: vi.fn(() => ({})),
+    where: vi.fn(() => ({})),
+    orderBy: vi.fn(() => ({})),
+    limit: vi.fn(() => ({})),
+    getDoc: vi.fn(async () => ({ exists: () => false, data: () => undefined })),
+    getDocs: vi.fn(async () => ({ docs: [] })),
+    onSnapshot: vi.fn(() => () => {}),
+    setDoc: vi.fn(async () => undefined),
+    updateDoc: vi.fn(async () => undefined),
+  };
+});
+
+import { TRANSLATIONS } from '../i18n/translations.ts';
+import { VETTED_PROVIDERS } from '../data/providers.ts';
+import { ToastProvider } from '../components/ToastProvider.tsx';
+import { BookingModal } from '../components/BookingModal.tsx';
+import { PostJobModal } from '../components/PostJobModal.tsx';
+import { ProviderCard } from '../components/ProviderCard.tsx';
+import { UserProfile } from '../components/profile/UserProfile.tsx';
+import { Navbar } from '../components/Navbar.tsx';
+import { MobileBottomNav } from '../components/MobileBottomNav.tsx';
+import { ClientDashboard } from '../components/dashboards/ClientDashboard.tsx';
+import { ProviderDashboard } from '../components/dashboards/ProviderDashboard.tsx';
+import { ProviderLeadsTab } from '../components/dashboards/ProviderLeadsTab.tsx';
+import { ProviderActivationChecklist } from '../components/dashboards/ProviderActivationChecklist.tsx';
+import { OnboardingForm } from '../components/OnboardingModal.tsx';
 import {
   MarketplaceContext,
   type MarketplaceContextValue,
-} from '../app/providers/MarketplaceContext';
-import { DEFAULT_SYSTEM_SETTINGS } from '../utils/systemSettings';
+} from '../app/providers/MarketplaceContext.tsx';
+import { DEFAULT_SYSTEM_SETTINGS } from '../utils/systemSettings.ts';
 import {
   TIME_SLOTS,
   createDefaultNotificationPreferences,
@@ -28,8 +47,8 @@ import {
   type JobPostRecord,
   type UserProfileRecord,
   type VettedProvider,
-} from '../utils/marketplace';
-import { computeUnifiedProviderOnboarding } from '../utils/uxHelpers';
+} from '../utils/marketplace.ts';
+import { computeUnifiedProviderOnboarding } from '../utils/uxHelpers.ts';
 import type { User } from 'firebase/auth';
 
 const MOCK_PROVIDER: VettedProvider = {
@@ -240,16 +259,16 @@ function createMockContext(
 }
 
 // Mock Firestore-dependent sub-panels to avoid network side-effects in unit tests
-vi.mock('../components/dashboards/ProviderServicesManager', () => ({
+vi.mock('../components/dashboards/ProviderServicesManager.tsx', () => ({
   ProviderServicesManager: () => <div data-testid="mock-services-manager" />,
 }));
-vi.mock('../components/dashboards/ProviderVerificationPanel', () => ({
+vi.mock('../components/dashboards/ProviderVerificationPanel.tsx', () => ({
   ProviderVerificationPanel: () => <div data-testid="mock-cin-panel" />,
 }));
-vi.mock('../components/dashboards/ProviderAvailabilityCalendar', () => ({
+vi.mock('../components/dashboards/ProviderAvailabilityCalendar.tsx', () => ({
   ProviderAvailabilityCalendar: () => <div data-testid="mock-availability-calendar" />,
 }));
-vi.mock('../components/dashboards/ProviderEarningsTab', () => ({
+vi.mock('../components/dashboards/ProviderEarningsTab.tsx', () => ({
   ProviderEarningsTab: () => <div data-testid="mock-earnings-tab" />,
 }));
 
@@ -533,7 +552,7 @@ describe('UI/UX Upgrades & Cleanup Quick Wins', () => {
     );
   });
 
-  it('removes 3-way role selector on /profile and renders single Devenir Maâlem button for Clients', () => {
+  it('removes 3-way role selector on /profile and renders single Devenir Maâlem button for Clients', async () => {
     const onBecomeMaalem = vi.fn();
     const clientProfile: UserProfileRecord = {
       ...MOCK_MAALEM_PROFILE,
@@ -562,7 +581,10 @@ describe('UI/UX Upgrades & Cleanup Quick Wins', () => {
     expect(screen.getByTestId('account-password-security')).toBeInTheDocument();
     const becomeBtn = screen.getByTestId('become-maalem-btn');
     fireEvent.click(becomeBtn);
-    expect(onBecomeMaalem).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(onBecomeMaalem).toHaveBeenCalledTimes(1);
+      expect(becomeBtn).not.toBeDisabled();
+    });
   });
 
   it('consolidates Maâlem Workspace into 4 core tabs (Offres, Agenda, Ma Fiche, Revenus) with clean sub-views', () => {

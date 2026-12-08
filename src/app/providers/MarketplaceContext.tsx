@@ -11,63 +11,63 @@ import React, {
   useState,
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import type { UserRole } from '../../utils/marketplace';
-import { resolvePostAuthTargetPath } from '../../utils/authHelpers';
+import type { UserRole } from '../../utils/marketplace.ts';
+import { resolvePostAuthTargetPath } from '../../utils/authHelpers.ts';
 import {
   WORKSPACE_MODE_STORAGE_KEY,
   resolveActiveWorkspaceMode,
   type ActiveWorkspaceMode,
-} from '../../utils/uxHelpers';
-import { ROUTE_PATHS } from '../routePaths';
-import { LocaleProvider, useLocale } from './LocaleContext';
+} from '../../utils/uxHelpers.ts';
+import { ROUTE_PATHS } from '../routePaths.ts';
+import { LocaleProvider, useLocale } from './LocaleContext.tsx';
 import {
   AuthSessionContext,
   INITIAL_AUTH_SESSION_VALUE,
   useAuthSession,
   type AuthSessionContextValue,
-} from './AuthSessionContext';
-import { ModalsStateProvider, useModalsState } from './ModalsStateContext';
+} from './AuthSessionContext.tsx';
+import { ModalsStateProvider, useModalsState } from './ModalsStateContext.tsx';
 import {
   ProvidersContext,
   INITIAL_PROVIDERS_VALUE,
   useProvidersDomain,
   type ProvidersContextValue,
-} from './ProvidersContext';
+} from './ProvidersContext.tsx';
 import {
   BookingsContext,
   EMPTY_BOOKINGS_CONTEXT_VALUE,
   useBookingsDomain,
   type BookingsContextValue,
-} from './BookingsContext';
+} from './BookingsContext.tsx';
 import {
   JobsContext,
   EMPTY_JOBS_CONTEXT_VALUE,
   useJobsDomain,
   type JobsContextValue,
-} from './JobsContext';
+} from './JobsContext.tsx';
 import {
   InboxNotificationsContext,
   EMPTY_INBOX_NOTIFICATIONS_CONTEXT_VALUE,
   useInboxNotifications,
   type InboxNotificationsContextValue,
-} from './InboxNotificationsContext';
+} from './InboxNotificationsContext.tsx';
 import {
   MarketplaceContext,
   type MarketplaceContextValue,
-} from './MarketplaceCompatContext';
+} from './MarketplaceCompatContext.ts';
 
 const LiveFirebaseBridge = lazy(() =>
-  import('./LiveFirebaseBridge').then((m) => ({ default: m.LiveFirebaseBridge }))
+  import('./LiveFirebaseBridge.tsx').then((m) => ({ default: m.LiveFirebaseBridge }))
 );
 
-export { MarketplaceContext, type MarketplaceContextValue } from './MarketplaceCompatContext';
-export { useLocale } from './LocaleContext';
-export { useAuthSession } from './AuthSessionContext';
-export { useModalsState } from './ModalsStateContext';
-export { useProvidersDomain } from './ProvidersContext';
-export { useBookingsDomain } from './BookingsContext';
-export { useJobsDomain } from './JobsContext';
-export { useInboxNotifications } from './InboxNotificationsContext';
+export { MarketplaceContext, type MarketplaceContextValue } from './MarketplaceCompatContext.ts';
+export { useLocale } from './LocaleContext.tsx';
+export { useAuthSession } from './AuthSessionContext.tsx';
+export { useModalsState } from './ModalsStateContext.tsx';
+export { useProvidersDomain } from './ProvidersContext.tsx';
+export { useBookingsDomain } from './BookingsContext.tsx';
+export { useJobsDomain } from './JobsContext.tsx';
+export { useInboxNotifications } from './InboxNotificationsContext.tsx';
 
 export interface WorkspaceNavContextValue {
   activeWorkspaceMode: ActiveWorkspaceMode;

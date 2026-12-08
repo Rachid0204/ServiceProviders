@@ -1,5 +1,5 @@
-import type { MoroccanCity, ServiceCategory } from '../utils/marketplace';
-import type { TopupMethod, TopupPackId } from './wallet';
+import type { MoroccanCity, ServiceCategory } from '../utils/marketplace.ts';
+import type { TopupMethod, TopupPackId } from './wallet.ts';
 
 export type AdminRole = 'super_admin' | 'ops' | 'finance';
 

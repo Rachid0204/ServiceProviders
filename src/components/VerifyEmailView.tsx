@@ -1,4 +1,4 @@
-import { uiText, interpolateCopy } from '../i18n/uiCopy';
+import { uiText, interpolateCopy } from '../i18n/uiCopy.ts';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Mail,
@@ -11,9 +11,9 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import type { LanguageCode, UserRole } from '../utils/marketplace';
-import { resendVerificationEmail } from '../firebase';
-import { mapFirebaseAuthError } from '../utils/authHelpers';
+import type { LanguageCode, UserRole } from '../utils/marketplace.ts';
+import { resendVerificationEmail } from '../firebase.ts';
+import { mapFirebaseAuthError } from '../utils/authHelpers.ts';
 
 interface VerifyEmailViewProps {
   lang: LanguageCode;

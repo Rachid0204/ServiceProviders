@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ClientDashboard } from '../../components/dashboards/ClientDashboard';
+import { ClientDashboard } from '../../components/dashboards/ClientDashboard.tsx';
 import {
   useAuthSession,
   useBookingsDomain,
@@ -8,8 +8,8 @@ import {
   useLocale,
   useModalsState,
   useProvidersDomain,
-} from '../../app/providers/MarketplaceContext';
-import { ROUTE_PATHS, buildMessageThreadPath } from '../../app/routePaths';
+} from '../../app/providers/MarketplaceContext.tsx';
+import { ROUTE_PATHS, buildMessageThreadPath } from '../../app/routePaths.ts';
 
 export const CustomerDashboardPage: React.FC = () => {
   const navigate = useNavigate();

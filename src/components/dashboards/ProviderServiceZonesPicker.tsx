@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Check, MapPin, Plus, Radar, X } from 'lucide-react';
-import { interpolateCopy, uiText } from '../../i18n/uiCopy';
-import type { LanguageCode, MoroccanCity } from '../../utils/marketplace';
+import { interpolateCopy, uiText } from '../../i18n/uiCopy.ts';
+import type { LanguageCode, MoroccanCity } from '../../utils/marketplace.ts';
 import {
   MAX_SERVICE_NEIGHBORHOODS,
   MIN_RECOMMENDED_SERVICE_ZONES,
@@ -10,7 +10,7 @@ import {
   getNeighborhoodsForCity,
   normalizeZoneText,
   sanitizeServiceNeighborhoods,
-} from '../../utils/serviceZones';
+} from '../../utils/serviceZones.ts';
 
 interface ProviderServiceZonesPickerProps {
   lang: LanguageCode;

@@ -1,4 +1,4 @@
-import { uiText } from '../../i18n/uiCopy';
+import { uiText } from '../../i18n/uiCopy.ts';
 import React from 'react';
 import { AlertCircle, Award, CheckCircle2, MessageCircle, Navigation } from 'lucide-react';
 import {
@@ -8,20 +8,20 @@ import {
   type MoroccanCity,
   type ServiceCategory,
   type VettedProvider,
-} from '../../utils/marketplace';
-import type { Translations } from '../../i18n/translations';
-import type { useProviderCardStudio } from '../../hooks/useProviderCardStudio';
-import { ProviderCard } from '../ProviderCard';
+} from '../../utils/marketplace.ts';
+import type { Translations } from '../../i18n/translations.ts';
+import type { useProviderCardStudio } from '../../hooks/useProviderCardStudio.ts';
+import { ProviderCard } from '../ProviderCard.tsx';
 import {
   ProviderCardPhotosSection,
   ProviderCardSkillsSection,
-} from './ProviderCardMediaSkills';
-import { ProviderServiceZonesPicker } from './ProviderServiceZonesPicker';
+} from './ProviderCardMediaSkills.tsx';
+import { ProviderServiceZonesPicker } from './ProviderServiceZonesPicker.tsx';
 import {
   computeUnifiedProviderOnboarding,
   type UnifiedProviderOnboardingSummary,
-} from '../../utils/uxHelpers';
-import type { ProviderTab } from './ProviderDashboard';
+} from '../../utils/uxHelpers.ts';
+import type { ProviderTab } from './ProviderDashboard.tsx';
 
 interface ProviderCardStudioTabProps {
   lang: LanguageCode;

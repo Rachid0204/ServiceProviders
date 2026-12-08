@@ -14,17 +14,17 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, reportFirestoreError, OperationType } from '../firebase';
+import { db, reportFirestoreError, OperationType } from '../firebase.ts';
 import {
   DEFAULT_ADMIN_EMAIL_PLACEHOLDER,
   computeAdminAnalytics,
   type AdminActionType,
   type AdminTargetCollection,
   type SystemSettingsRecord,
-} from '../utils/adminMetrics';
-import { hasAdminCustomClaim, isVerifiedAuthUser } from '../utils/authHelpers';
-import { parseQuoteAgreementSnapshot } from '../utils/devisExpress';
-import { validateOptionalSupportWhatsAppPhone } from '../utils/systemSettings';
+} from '../utils/adminMetrics.ts';
+import { hasAdminCustomClaim, isVerifiedAuthUser } from '../utils/authHelpers.ts';
+import { parseQuoteAgreementSnapshot } from '../utils/devisExpress.ts';
+import { validateOptionalSupportWhatsAppPhone } from '../utils/systemSettings.ts';
 import type {
   BookingRecord,
   BookingStatus,
@@ -35,9 +35,9 @@ import type {
   TimeSlot,
   UserProfileRecord,
   VettedProvider,
-} from '../utils/marketplace';
-import type { ProviderOverride } from './useProviders';
-import type { AdminBookingPatch } from './useBookings';
+} from '../utils/marketplace.ts';
+import type { ProviderOverride } from './useProviders.ts';
+import type { AdminBookingPatch } from './useBookings.ts';
 
 function formatTimestamp(ts: unknown): string {
   if (ts && typeof ts === 'object' && 'toDate' in ts) {

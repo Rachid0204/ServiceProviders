@@ -7,13 +7,13 @@ import {
   type ServiceCategory,
   type UserProfileRecord,
   type VettedProvider,
-} from './marketplace';
+} from './marketplace.ts';
 
 export {
   DEFAULT_ADMIN_EMAIL_PLACEHOLDER,
   DEFAULT_SYSTEM_SETTINGS,
   type SystemSettingsRecord,
-} from './systemSettings';
+} from './systemSettings.ts';
 
 export type AdminActionType =
   | 'cin_approved'

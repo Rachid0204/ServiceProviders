@@ -20,18 +20,18 @@ import {
   computeLeadCreditCost,
   isUnreachableFlagWindowOpen,
   normalizeWhatsAppDigits,
-} from '../../config/pricing';
-import { interpolateCopy, uiText } from '../../i18n/uiCopy';
-import type { Translations } from '../../i18n/translations';
-import type { LeadPrivateContact, LeadRecord } from '../../types/wallet';
+} from '../../config/pricing.ts';
+import { interpolateCopy, uiText } from '../../i18n/uiCopy.ts';
+import type { Translations } from '../../i18n/translations.ts';
+import type { LeadPrivateContact, LeadRecord } from '../../types/wallet.ts';
 import {
   formatMadCurrency,
   type JobPostRecord,
   type JobProposalRecord,
   type LanguageCode,
-} from '../../utils/marketplace';
-import { getJobPostPhotos } from '../../utils/uxHelpers';
-import type { ServiceZoneMatchResult } from '../../utils/serviceZones';
+} from '../../utils/marketplace.ts';
+import { getJobPostPhotos } from '../../utils/uxHelpers.ts';
+import type { ServiceZoneMatchResult } from '../../utils/serviceZones.ts';
 
 interface MaskedLeadCardProps {
   lang: LanguageCode;

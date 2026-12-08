@@ -11,7 +11,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, reportFirestoreError, OperationType } from '../firebase';
+import { db, reportFirestoreError, OperationType } from '../firebase.ts';
 
 const GUEST_FAVORITES_KEY = 'moul_lkhedma_guest_favorites';
 

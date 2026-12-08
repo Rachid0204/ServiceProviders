@@ -1,13 +1,13 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { ProviderWalletTab } from '../components/wallet/ProviderWalletTab';
-import { MaskedLeadCard } from '../components/wallet/MaskedLeadCard';
-import { FinanceCreditsModule } from '../components/admin/FinanceCreditsModule';
-import { LeadsDispatchModule } from '../components/admin/LeadsDispatchModule';
-import { TRANSLATIONS } from '../i18n/translations';
-import type { LeadRecord, ProviderWallet, TopupRequest, WalletLedgerEntry } from '../types/wallet';
-import type { JobPostRecord } from '../utils/marketplace';
+import { ProviderWalletTab } from '../components/wallet/ProviderWalletTab.tsx';
+import { MaskedLeadCard } from '../components/wallet/MaskedLeadCard.tsx';
+import { FinanceCreditsModule } from '../components/admin/FinanceCreditsModule.tsx';
+import { LeadsDispatchModule } from '../components/admin/LeadsDispatchModule.tsx';
+import { TRANSLATIONS } from '../i18n/translations.ts';
+import type { LeadRecord, ProviderWallet, TopupRequest, WalletLedgerEntry } from '../types/wallet.ts';
+import type { JobPostRecord } from '../utils/marketplace.ts';
 
 const SAMPLE_WALLET: ProviderWallet = {
   uid: 'maalem_1',

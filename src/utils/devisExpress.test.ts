@@ -10,12 +10,12 @@ import {
   parseQuoteAgreementSnapshot,
   resolveProposalArrivalSlot,
   validateDevisExpressInput,
-} from './devisExpress';
+} from './devisExpress.ts';
 import {
   buildAcceptedProposalBookingPayload,
   type JobPostRecord,
   type JobProposalRecord,
-} from './marketplace';
+} from './marketplace.ts';
 
 const TODAY = '2026-12-03';
 

@@ -6,45 +6,45 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { User } from 'firebase/auth';
-import { TRANSLATIONS } from '../i18n/translations';
-import { VETTED_PROVIDERS } from '../data/providers';
-import type { UserProfileRecord, UserRole } from '../utils/marketplace';
-import { DEFAULT_SYSTEM_SETTINGS } from '../utils/systemSettings';
-import { isDemoFixturesEnabled } from '../utils/featureFlags';
+import { TRANSLATIONS } from '../i18n/translations.ts';
+import { VETTED_PROVIDERS } from '../data/providers.ts';
+import type { UserProfileRecord, UserRole } from '../utils/marketplace.ts';
+import { DEFAULT_SYSTEM_SETTINGS } from '../utils/systemSettings.ts';
+import { isDemoFixturesEnabled } from '../utils/featureFlags.ts';
 import {
   MarketplaceContext,
   type MarketplaceContextValue,
-} from '../app/providers/MarketplaceContext';
-import { AppRouter } from '../app/router';
+} from '../app/providers/MarketplaceContext.tsx';
+import { AppRouter } from '../app/router.tsx';
 import {
   ROUTE_PATHS,
   resolveCategoryFromSlug,
   buildServiceCategoryPath,
   sanitizeRedirectPath,
-} from '../app/routePaths';
+} from '../app/routePaths.ts';
 
 // Mock heavy dashboard & Firebase-connected leaf modules so route tests run fast and deterministically
-vi.mock('../pages/customer/CustomerDashboardPage', () => ({
+vi.mock('../pages/customer/CustomerDashboardPage.tsx', () => ({
   CustomerDashboardPage: () => <div data-testid="customer-dashboard-page">Customer Dashboard</div>,
 }));
 
-vi.mock('../pages/customer/ProfileSettingsPage', () => ({
+vi.mock('../pages/customer/ProfileSettingsPage.tsx', () => ({
   ProfileSettingsPage: () => <div data-testid="profile-settings-page">Profile Settings</div>,
 }));
 
-vi.mock('../pages/provider/ProviderDashboardPage', () => ({
+vi.mock('../pages/provider/ProviderDashboardPage.tsx', () => ({
   ProviderDashboardPage: () => <div data-testid="provider-dashboard-page">Provider Dashboard</div>,
 }));
 
-vi.mock('../pages/admin/AdminDashboardPage', () => ({
+vi.mock('../pages/admin/AdminDashboardPage.tsx', () => ({
   AdminDashboardPage: () => <div data-testid="admin-dashboard-page">Admin Dashboard</div>,
 }));
 
-vi.mock('../pages/auth/VerifyEmailPage', () => ({
+vi.mock('../pages/auth/VerifyEmailPage.tsx', () => ({
   VerifyEmailPage: () => <div data-testid="verify-email-page">Verify Email Page</div>,
 }));
 
-vi.mock('../firebase', () => ({
+vi.mock('../firebase.ts', () => ({
   db: {},
   auth: {},
   reportFirestoreError: vi.fn(),
@@ -636,7 +636,7 @@ describe('Phase 1 Routing Acceptance Tests (Spec §2B)', () => {
   });
 
   it('supports bookmarkable nested /admin/* sub-routes (/admin/kyc, /admin/disputes, /admin/users) for admins and blocks non-admins', async () => {
-    const { getAdminSectionFromPathname, getPathForAdminSection } = await import('../app/routePaths');
+    const { getAdminSectionFromPathname, getPathForAdminSection } = await import('../app/routePaths.ts');
     expect(getAdminSectionFromPathname('/admin/kyc')).toBe('kyc');
     expect(getAdminSectionFromPathname('/admin/disputes')).toBe('disputes');
     expect(getAdminSectionFromPathname('/admin/users')).toBe('users');

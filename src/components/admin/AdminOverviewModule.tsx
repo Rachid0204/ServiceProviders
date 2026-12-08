@@ -15,26 +15,26 @@ import {
 import type {
   AdminModuleId,
   AdminTimeRange,
-} from '../../types/admin';
+} from '../../types/admin.ts';
 import type {
   LeadRecord,
   ProviderWallet,
   TopupRequest,
   WalletLedgerEntry,
-} from '../../types/wallet';
+} from '../../types/wallet.ts';
 import type {
   LanguageCode,
   ProviderKycDocumentRecord,
   VettedProvider,
-} from '../../utils/marketplace';
+} from '../../utils/marketplace.ts';
 import {
   build14DayLeadsVsUnlocksTrend,
   buildCityTradeSupplyDemand,
   computeAdminOverviewKpis,
   computeAdminSlaAlerts,
-} from '../../utils/adminDashboardHelpers';
-import { adminText } from '../../i18n/adminCopy';
-import { interpolateCopy } from '../../i18n/uiCopy';
+} from '../../utils/adminDashboardHelpers.ts';
+import { adminText } from '../../i18n/adminCopy.ts';
+import { interpolateCopy } from '../../i18n/uiCopy.ts';
 
 interface AdminOverviewModuleProps {
   lang: LanguageCode;

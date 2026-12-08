@@ -5,16 +5,16 @@ import {
   MessageCircle,
   RotateCcw,
 } from 'lucide-react';
-import type { AdminSupportTicket } from '../../types/admin';
-import type { LeadRecord } from '../../types/wallet';
+import type { AdminSupportTicket } from '../../types/admin.ts';
+import type { LeadRecord } from '../../types/wallet.ts';
 import type {
   LanguageCode,
   UserProfileRecord,
   VettedProvider,
-} from '../../utils/marketplace';
-import { normalizeWhatsAppDigits } from '../../config/pricing';
-import { adminText } from '../../i18n/adminCopy';
-import { interpolateCopy } from '../../i18n/uiCopy';
+} from '../../utils/marketplace.ts';
+import { normalizeWhatsAppDigits } from '../../config/pricing.ts';
+import { adminText } from '../../i18n/adminCopy.ts';
+import { interpolateCopy } from '../../i18n/uiCopy.ts';
 
 interface SupportTriageModuleProps {
   lang: LanguageCode;

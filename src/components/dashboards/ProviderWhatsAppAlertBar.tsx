@@ -10,20 +10,20 @@ import {
   Send,
   X,
 } from 'lucide-react';
-import { interpolateCopy, uiText } from '../../i18n/uiCopy';
+import { interpolateCopy, uiText } from '../../i18n/uiCopy.ts';
 import {
   formatMadCurrency,
   maskMoroccanPhone,
   type LanguageCode,
   type VettedProvider,
-} from '../../utils/marketplace';
-import type { LeadAlertRecord } from '../../utils/whatsappLeadAlerts';
+} from '../../utils/marketplace.ts';
+import type { LeadAlertRecord } from '../../utils/whatsappLeadAlerts.ts';
 import {
   formatProviderServiceZonesSummary,
   hasConfiguredServiceZones,
-} from '../../utils/serviceZones';
-import type { TestWhatsAppAlertResult } from '../../hooks/useLeadAlerts';
-import type { Translations } from '../../i18n/translations';
+} from '../../utils/serviceZones.ts';
+import type { TestWhatsAppAlertResult } from '../../hooks/useLeadAlerts.ts';
+import type { Translations } from '../../i18n/translations.ts';
 
 interface ProviderWhatsAppAlertBarProps {
   lang: LanguageCode;

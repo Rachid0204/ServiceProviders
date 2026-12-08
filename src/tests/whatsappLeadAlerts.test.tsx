@@ -1,20 +1,20 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { TRANSLATIONS } from '../i18n/translations';
-import { VETTED_PROVIDERS } from '../data/providers';
-import { PostJobModal } from '../components/PostJobModal';
-import { ProviderWhatsAppAlertBar } from '../components/dashboards/ProviderWhatsAppAlertBar';
-import { ProviderLeadsTab } from '../components/dashboards/ProviderLeadsTab';
+import { TRANSLATIONS } from '../i18n/translations.ts';
+import { VETTED_PROVIDERS } from '../data/providers.ts';
+import { PostJobModal } from '../components/PostJobModal.tsx';
+import { ProviderWhatsAppAlertBar } from '../components/dashboards/ProviderWhatsAppAlertBar.tsx';
+import { ProviderLeadsTab } from '../components/dashboards/ProviderLeadsTab.tsx';
 import type {
   JobPostRecord,
   UserProfileRecord,
   VettedProvider,
-} from '../utils/marketplace';
+} from '../utils/marketplace.ts';
 import type {
   LeadAlertDispatchSummary,
   LeadAlertRecord,
-} from '../utils/whatsappLeadAlerts';
+} from '../utils/whatsappLeadAlerts.ts';
 import type { User } from 'firebase/auth';
 
 const MOCK_USER = {

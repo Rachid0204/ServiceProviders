@@ -1,4 +1,4 @@
-import { uiText } from '../../i18n/uiCopy';
+import { uiText } from '../../i18n/uiCopy.ts';
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -18,18 +18,18 @@ import {
   SERVICE_CATEGORIES,
   type MoroccanCity,
   type ServiceCategory,
-} from '../../utils/marketplace';
-import { countSosAvailableProviders } from '../../utils/sosExpressLane';
-import { getTradeShortLabel } from '../../utils/tradeMeta';
-import { formatHeroSosAvailabilityLabel, getHomepageTrustMetrics } from '../../utils/uxHelpers';
-import { useLocale } from '../../app/providers/LocaleContext';
-import { useAuthSession } from '../../app/providers/AuthSessionContext';
-import { useProvidersDomain } from '../../app/providers/ProvidersContext';
-import { useModalsState } from '../../app/providers/ModalsStateContext';
-import { buildHomePageMeta, usePageMeta } from '../../hooks/usePageMeta';
-import { ROUTE_PATHS, buildServiceCategoryPath } from '../../app/routePaths';
-import { ProviderDiscoverySection } from '../../components/ProviderDiscoverySection';
-import { OptimizedPicture } from '../../components/OptimizedPicture';
+} from '../../utils/marketplace.ts';
+import { countSosAvailableProviders } from '../../utils/sosExpressLane.ts';
+import { getTradeShortLabel } from '../../utils/tradeMeta.ts';
+import { formatHeroSosAvailabilityLabel, getHomepageTrustMetrics } from '../../utils/uxHelpers.ts';
+import { useLocale } from '../../app/providers/LocaleContext.tsx';
+import { useAuthSession } from '../../app/providers/AuthSessionContext.tsx';
+import { useProvidersDomain } from '../../app/providers/ProvidersContext.tsx';
+import { useModalsState } from '../../app/providers/ModalsStateContext.tsx';
+import { buildHomePageMeta, usePageMeta } from '../../hooks/usePageMeta.ts';
+import { ROUTE_PATHS, buildServiceCategoryPath } from '../../app/routePaths.ts';
+import { ProviderDiscoverySection } from '../../components/ProviderDiscoverySection.tsx';
+import { OptimizedPicture } from '../../components/OptimizedPicture.tsx';
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();

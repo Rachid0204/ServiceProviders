@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { MoveHorizontal } from 'lucide-react';
-import type { LanguageCode } from '../utils/marketplace';
-import { clampComparisonPercent } from '../utils/portfolioGallery';
-import { uiText } from '../i18n/uiCopy';
+import type { LanguageCode } from '../utils/marketplace.ts';
+import { clampComparisonPercent } from '../utils/portfolioGallery.ts';
+import { uiText } from '../i18n/uiCopy.ts';
 
 interface BeforeAfterSliderProps {
   beforeUrl: string;

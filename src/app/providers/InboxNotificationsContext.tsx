@@ -1,8 +1,8 @@
 import { createContext, use, useContext } from 'react';
-import type { useNotifications } from '../../hooks/useNotifications';
-import type { useConversations } from '../../hooks/useConversations';
-import type { useDisputes } from '../../hooks/useDisputes';
-import { MarketplaceContext } from './MarketplaceCompatContext';
+import type { useNotifications } from '../../hooks/useNotifications.ts';
+import type { useConversations } from '../../hooks/useConversations.ts';
+import type { useDisputes } from '../../hooks/useDisputes.ts';
+import { MarketplaceContext } from './MarketplaceCompatContext.ts';
 
 export interface InboxNotificationsContextValue {
   notifications: ReturnType<typeof useNotifications>['notifications'];

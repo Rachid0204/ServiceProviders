@@ -1,4 +1,4 @@
-import { interpolateCopy, uiText } from '../../i18n/uiCopy';
+import { interpolateCopy, uiText } from '../../i18n/uiCopy.ts';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -30,7 +30,7 @@ import {
   onSnapshot,
   type Timestamp,
 } from 'firebase/firestore';
-import { db, reportFirestoreError, OperationType } from '../../firebase';
+import { db, reportFirestoreError, OperationType } from '../../firebase.ts';
 import {
   DEFAULT_CATEGORY_IMAGE,
   WEEKDAY_KEYS,
@@ -41,28 +41,28 @@ import {
   type ProviderReview,
   type VettedProvider,
   type WeekdayKey,
-} from '../../utils/marketplace';
-import { OptimizedPicture } from '../../components/OptimizedPicture';
+} from '../../utils/marketplace.ts';
+import { OptimizedPicture } from '../../components/OptimizedPicture.tsx';
 import {
   getLocalizedNeighborhoodName,
   getProviderCoveredNeighborhoods,
   hasConfiguredServiceZones,
   sanitizeServiceRadiusKm,
-} from '../../utils/serviceZones';
-import { formatOperatingHoursSummary } from '../../utils/operatingHours';
-import { resolveProviderServiceCtaMode } from '../../utils/bookingModeRules';
-import { useLocale } from '../../app/providers/LocaleContext';
-import { useAuthSession } from '../../app/providers/AuthSessionContext';
-import { useProvidersDomain } from '../../app/providers/ProvidersContext';
-import { useModalsState } from '../../app/providers/ModalsStateContext';
-import { buildProviderProfileMeta, usePageMeta } from '../../hooks/usePageMeta';
-import { ROUTE_PATHS, buildServiceCategoryPath } from '../../app/routePaths';
-import { mapFirestoreProviderDoc } from '../../hooks/useProviders';
-import { useProviderServices } from '../../hooks/useProviderServices';
-import { useProviderAvailability } from '../../hooks/useProviderAvailability';
-import { submitReviewModerationReport } from '../../hooks/useDisputes';
-import { getPricingModelLabel } from '../../components/dashboards/ProviderServicesManager';
-import { PortfolioGalleryShowcase } from '../../components/PortfolioGalleryShowcase';
+} from '../../utils/serviceZones.ts';
+import { formatOperatingHoursSummary } from '../../utils/operatingHours.ts';
+import { resolveProviderServiceCtaMode } from '../../utils/bookingModeRules.ts';
+import { useLocale } from '../../app/providers/LocaleContext.tsx';
+import { useAuthSession } from '../../app/providers/AuthSessionContext.tsx';
+import { useProvidersDomain } from '../../app/providers/ProvidersContext.tsx';
+import { useModalsState } from '../../app/providers/ModalsStateContext.tsx';
+import { buildProviderProfileMeta, usePageMeta } from '../../hooks/usePageMeta.ts';
+import { ROUTE_PATHS, buildServiceCategoryPath } from '../../app/routePaths.ts';
+import { mapFirestoreProviderDoc } from '../../hooks/useProviders.ts';
+import { useProviderServices } from '../../hooks/useProviderServices.ts';
+import { useProviderAvailability } from '../../hooks/useProviderAvailability.ts';
+import { submitReviewModerationReport } from '../../hooks/useDisputes.ts';
+import { getPricingModelLabel } from '../../components/dashboards/ProviderServicesManager.tsx';
+import { PortfolioGalleryShowcase } from '../../components/PortfolioGalleryShowcase.tsx';
 
 const DAY_SHORT: Record<WeekdayKey, { fr: string; ar: string }> = {
   mon: { fr: 'Lun', ar: 'إثنين' },

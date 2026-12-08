@@ -1,4 +1,4 @@
-import type { VettedProvider } from '../utils/marketplace';
+import type { VettedProvider } from '../utils/marketplace.ts';
 
 /**
  * 8 Realistic Sample Moroccan Providers across Casablanca, Rabat, and Tangier

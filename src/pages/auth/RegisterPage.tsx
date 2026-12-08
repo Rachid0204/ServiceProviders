@@ -1,21 +1,21 @@
-import { uiText } from '../../i18n/uiCopy';
+import { uiText } from '../../i18n/uiCopy.ts';
 import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Wrench } from 'lucide-react';
-import { SharedAuthFields } from '../../components/SharedAuthFields';
-import type { UserRole } from '../../utils/marketplace';
+import { SharedAuthFields } from '../../components/SharedAuthFields.tsx';
+import type { UserRole } from '../../utils/marketplace.ts';
 import {
   useAuthSession,
   useLocale,
   useWorkspaceNav,
-} from '../../app/providers/MarketplaceContext';
-import { ROUTE_PATHS } from '../../app/routePaths';
+} from '../../app/providers/MarketplaceContext.tsx';
+import { ROUTE_PATHS } from '../../app/routePaths.ts';
 import {
   mapFirebaseAuthError,
   persistTermsAcceptedIntent,
   validateEmailPasswordInput,
-} from '../../utils/authHelpers';
-import { signUpWithEmail } from '../../firebase';
+} from '../../utils/authHelpers.ts';
+import { signUpWithEmail } from '../../firebase.ts';
 
 export const RegisterPage: React.FC = () => {
   const { lang, t, isAr } = useLocale();

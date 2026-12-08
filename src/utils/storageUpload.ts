@@ -1,4 +1,4 @@
-import { app } from '../firebase';
+import { app } from '../firebase.ts';
 
 async function loadStorageModule() {
   const mod = await import('firebase/storage');

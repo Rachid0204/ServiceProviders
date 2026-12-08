@@ -1,10 +1,9 @@
-import { uiText, interpolateCopy } from '../../i18n/uiCopy';
+import { uiText, interpolateCopy } from '../../i18n/uiCopy.ts';
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   Briefcase,
   Calendar,
-  CheckCircle2,
   Clock,
   IdCard,
   ShieldCheck,
@@ -25,35 +24,35 @@ import {
   type UserProfileRecord,
   type UserRole,
   type VettedProvider,
-} from '../../utils/marketplace';
-import type { Translations } from '../../i18n/translations';
-import type { SystemSettingsRecord } from '../../utils/adminMetrics';
-import type { SaveFullProviderCardInput } from '../../hooks/useMarketplaceAuth';
-import type { SubmitProposalPayload } from '../../hooks/useJobPosts';
-import type { TestWhatsAppAlertResult } from '../../hooks/useLeadAlerts';
-import type { LeadAlertRecord } from '../../utils/whatsappLeadAlerts';
-import { useProviderCardStudio } from '../../hooks/useProviderCardStudio';
-import { useProviderServices } from '../../hooks/useProviderServices';
-import { useProviderAvailability } from '../../hooks/useProviderAvailability';
-import { useProviderVerification } from '../../hooks/useProviderVerification';
-import { useProviderWallet } from '../../hooks/useProviderWallet';
+} from '../../utils/marketplace.ts';
+import type { Translations } from '../../i18n/translations.ts';
+import type { SystemSettingsRecord } from '../../utils/adminMetrics.ts';
+import type { SaveFullProviderCardInput } from '../../hooks/useMarketplaceAuth.ts';
+import type { SubmitProposalPayload } from '../../hooks/useJobPosts.ts';
+import type { TestWhatsAppAlertResult } from '../../hooks/useLeadAlerts.ts';
+import type { LeadAlertRecord } from '../../utils/whatsappLeadAlerts.ts';
+import { useProviderCardStudio } from '../../hooks/useProviderCardStudio.ts';
+import { useProviderServices } from '../../hooks/useProviderServices.ts';
+import { useProviderAvailability } from '../../hooks/useProviderAvailability.ts';
+import { useProviderVerification } from '../../hooks/useProviderVerification.ts';
+import { useProviderWallet } from '../../hooks/useProviderWallet.ts';
 import {
   computeUnifiedProviderOnboarding,
   resolveProviderCoreTab,
-} from '../../utils/uxHelpers';
-import { ProviderActivationChecklist } from './ProviderActivationChecklist';
-import { ProviderLeadsTab } from './ProviderLeadsTab';
-import { ProviderMissionsTab } from './ProviderMissionsTab';
-import { ProviderCardStudioTab } from './ProviderCardStudioTab';
-import { ProviderWalletTab } from '../wallet/ProviderWalletTab';
-import { ProviderEarningsTab } from './ProviderEarningsTab';
-import { ProviderServicesManager } from './ProviderServicesManager';
-import { ProviderVerificationPanel } from './ProviderVerificationPanel';
-import { ProviderAvailabilityCalendar } from './ProviderAvailabilityCalendar';
+} from '../../utils/uxHelpers.ts';
+import { ProviderActivationChecklist } from './ProviderActivationChecklist.tsx';
+import { ProviderLeadsTab } from './ProviderLeadsTab.tsx';
+import { ProviderMissionsTab } from './ProviderMissionsTab.tsx';
+import { ProviderCardStudioTab } from './ProviderCardStudioTab.tsx';
+import { ProviderWalletTab } from '../wallet/ProviderWalletTab.tsx';
+import { ProviderEarningsTab } from './ProviderEarningsTab.tsx';
+import { ProviderServicesManager } from './ProviderServicesManager.tsx';
+import { ProviderVerificationPanel } from './ProviderVerificationPanel.tsx';
+import { ProviderAvailabilityCalendar } from './ProviderAvailabilityCalendar.tsx';
 import {
   ProviderUnauthenticatedGate,
   ProviderUpgradeClientGate,
-} from './ProviderAccessGates';
+} from './ProviderAccessGates.tsx';
 
 export type ProviderTab =
   | 'jobs'

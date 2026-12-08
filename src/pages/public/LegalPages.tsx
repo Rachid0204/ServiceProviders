@@ -1,10 +1,10 @@
-import { uiText } from '../../i18n/uiCopy';
+import { uiText } from '../../i18n/uiCopy.ts';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, FileText, ArrowLeft, ArrowRight } from 'lucide-react';
-import { useLocale } from '../../app/providers/LocaleContext';
-import { buildLegalPageMeta, usePageMeta } from '../../hooks/usePageMeta';
-import { ROUTE_PATHS } from '../../app/routePaths';
+import { useLocale } from '../../app/providers/LocaleContext.tsx';
+import { buildLegalPageMeta, usePageMeta } from '../../hooks/usePageMeta.ts';
+import { ROUTE_PATHS } from '../../app/routePaths.ts';
 
 export const TermsPage: React.FC = () => {
   const { lang, t, isAr } = useLocale();

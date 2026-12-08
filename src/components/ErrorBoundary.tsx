@@ -1,6 +1,6 @@
 import React, { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, Home, RefreshCw } from 'lucide-react';
-import { uiText } from '../i18n/uiCopy';
+import { uiText } from '../i18n/uiCopy.ts';
 
 interface Props {
   children: ReactNode;

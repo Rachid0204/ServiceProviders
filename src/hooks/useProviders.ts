@@ -17,18 +17,18 @@ import {
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, reportFirestoreError, OperationType } from '../firebase';
+import { db, reportFirestoreError, OperationType } from '../firebase.ts';
 import {
   getLocalizedNeighborhoodName,
   sanitizeServiceNeighborhoods,
   sanitizeServiceRadiusKm,
-} from '../utils/serviceZones';
+} from '../utils/serviceZones.ts';
 import {
   sanitizePortfolioGallery,
   type PortfolioGalleryItem,
-} from '../utils/portfolioGallery';
-import { VETTED_PROVIDERS } from '../data/providers';
-import { isDemoFixturesEnabled } from '../utils/featureFlags';
+} from '../utils/portfolioGallery.ts';
+import { VETTED_PROVIDERS } from '../data/providers.ts';
+import { isDemoFixturesEnabled } from '../utils/featureFlags.ts';
 import {
   DEFAULT_CATEGORY_IMAGE,
   isSafeImageUrl,
@@ -37,8 +37,8 @@ import {
   type ServiceCategory,
   type UserProfileRecord,
   type VettedProvider,
-} from '../utils/marketplace';
-import type { Translations } from '../i18n/translations';
+} from '../utils/marketplace.ts';
+import type { Translations } from '../i18n/translations.ts';
 
 export const PROVIDERS_PAGE_SIZE = 24;
 
@@ -207,7 +207,7 @@ export function mapFirestoreProviderDoc(id: string, data: DocumentData): VettedP
 export function useProviders(
   firebaseUser: User | null,
   userProfile: UserProfileRecord | null,
-  t: Translations
+  _t: Translations
 ) {
   const [firestoreProviders, setFirestoreProviders] = useState<VettedProvider[]>([]);
   const [ownFirestoreProvider, setOwnFirestoreProvider] = useState<VettedProvider | null>(null);
@@ -252,13 +252,14 @@ export function useProviders(
   }, []);
 
   // Targeted single-doc hydration & live sync for the signed-in provider (public card + private profile)
+  const currentUid = firebaseUser?.uid ?? null;
   useEffect(() => {
     let active = true;
-    if (!firebaseUser) {
+    if (!currentUid) {
       setOwnFirestoreProvider(null);
       return;
     }
-    const uid = firebaseUser.uid;
+    const uid = currentUid;
     const providerRef = doc(db, 'providers', uid);
     const privateRef = doc(db, 'providers', uid, 'private', 'profile');
 
@@ -336,7 +337,7 @@ export function useProviders(
       active = false;
       unsubscribe();
     };
-  }, [firebaseUser?.uid, userProfile?.role]);
+  }, [currentUid, userProfile?.role]);
 
   const loadMoreProviders = useCallback(async () => {
     if (!hasMoreProviders || !lastVisibleDoc || isLoadingMoreProviders) return;

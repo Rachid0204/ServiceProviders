@@ -4,11 +4,11 @@
  */
 
 import React from 'react';
-import { ErrorBoundary } from './components/ErrorBoundary';
-import { ToastProvider } from './components/ToastProvider';
-import { MarketplaceProvider } from './app/providers/MarketplaceContext';
-import { AppRouter } from './app/router';
-import { GlobalModals } from './app/providers/GlobalModals';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { ToastProvider } from './components/ToastProvider.tsx';
+import { MarketplaceProvider } from './app/providers/MarketplaceContext.tsx';
+import { AppRouter } from './app/router.tsx';
+import { GlobalModals } from './app/providers/GlobalModals.tsx';
 
 export function MarketplaceApp() {
   return (

@@ -14,14 +14,14 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, OperationType, reportFirestoreError } from '../firebase';
-import { MAX_LEAD_UNLOCKS, generateArtisanRefCode } from '../config/pricing';
+import { db, OperationType, reportFirestoreError } from '../firebase.ts';
+import { MAX_LEAD_UNLOCKS, generateArtisanRefCode } from '../config/pricing.ts';
 import {
   getDefaultSystemConfigBundle,
   normalizeAdminRole,
   parseIsoMs,
-} from '../utils/adminDashboardHelpers';
-import type { AdminSubscriptionPlan } from '../utils/adminSubscriptionScope';
+} from '../utils/adminDashboardHelpers.ts';
+import type { AdminSubscriptionPlan } from '../utils/adminSubscriptionScope.ts';
 import {
   adjustProviderWalletApi,
   approveCinVerificationApi,
@@ -32,7 +32,7 @@ import {
   rejectCinVerificationApi,
   rejectTopupApi,
   updateSystemConfigSectionApi,
-} from '../services/adminApi';
+} from '../services/adminApi.ts';
 import type {
   AdminAuditLogRecord,
   AdminRole,
@@ -40,19 +40,16 @@ import type {
   AdminUserStatusPatchPayload,
   SystemConfigBundle,
   SystemConfigSectionId,
-} from '../types/admin';
+} from '../types/admin.ts';
 import type {
   LeadPrivateContact,
   LeadRecord,
   LeadStatus,
   ProviderWallet,
-  TopupMethod,
-  TopupPackId,
   TopupRequest,
-  TopupStatus,
   WalletLedgerEntry,
   WalletLedgerType,
-} from '../types/wallet';
+} from '../types/wallet.ts';
 import type {
   DisputeRecord,
   JobUrgency,
@@ -62,7 +59,7 @@ import type {
   TimeSlot,
   UserProfileRecord,
   VettedProvider,
-} from '../utils/marketplace';
+} from '../utils/marketplace.ts';
 
 function toIsoString(ts: unknown): string {
   if (ts && typeof ts === 'object' && 'toDate' in ts) {

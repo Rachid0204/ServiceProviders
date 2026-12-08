@@ -21,8 +21,8 @@ import {
   resolveDynamicCreditPacks,
   type DynamicPricingConfigInput,
   type TopupInstructionsConfig,
-} from '../../config/pricing';
-import { interpolateCopy, uiText } from '../../i18n/uiCopy';
+} from '../../config/pricing.ts';
+import { interpolateCopy, uiText } from '../../i18n/uiCopy.ts';
 import type {
   CreditPackDefinition,
   ProviderWallet,
@@ -31,9 +31,9 @@ import type {
   TopupRequest,
   WalletLedgerEntry,
   WalletLedgerType,
-} from '../../types/wallet';
-import type { LanguageCode } from '../../utils/marketplace';
-import { TopupModal } from './TopupModal';
+} from '../../types/wallet.ts';
+import type { LanguageCode } from '../../utils/marketplace.ts';
+import { TopupModal } from './TopupModal.tsx';
 
 interface ProviderWalletTabProps {
   lang: LanguageCode;

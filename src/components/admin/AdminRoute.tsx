@@ -2,43 +2,43 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { User } from 'firebase/auth';
 import { Loader2, Lock } from 'lucide-react';
-import type { Translations } from '../../i18n/translations';
-import { adminText } from '../../i18n/adminCopy';
-import { interpolateCopy } from '../../i18n/uiCopy';
+import type { Translations } from '../../i18n/translations.ts';
+import { adminText } from '../../i18n/adminCopy.ts';
+import { interpolateCopy } from '../../i18n/uiCopy.ts';
 import type {
   BookingRecord,
   LanguageCode,
   VettedProvider,
-} from '../../utils/marketplace';
-import type { SystemSettingsRecord } from '../../utils/systemSettings';
-import type { ProviderOverride } from '../../hooks/useProviders';
-import type { AdminBookingPatch } from '../../hooks/useBookings';
-import { useAdminData } from '../../hooks/useAdminData';
-import { useAdminModeration } from '../../hooks/useAdminModeration';
-import { useAdminWallet } from '../../hooks/useAdminWallet';
-import { useAdminConsoleData } from '../../hooks/useAdminConsoleData';
-import { AdminLayout, useAdminLayoutBridge } from '../../layouts/AdminLayout';
+} from '../../utils/marketplace.ts';
+import type { SystemSettingsRecord } from '../../utils/systemSettings.ts';
+import type { ProviderOverride } from '../../hooks/useProviders.ts';
+import type { AdminBookingPatch } from '../../hooks/useBookings.ts';
+import { useAdminData } from '../../hooks/useAdminData.ts';
+import { useAdminModeration } from '../../hooks/useAdminModeration.ts';
+import { useAdminWallet } from '../../hooks/useAdminWallet.ts';
+import { useAdminConsoleData } from '../../hooks/useAdminConsoleData.ts';
+import { AdminLayout, useAdminLayoutBridge } from '../../layouts/AdminLayout.tsx';
 import {
   getAdminModuleFromPathname,
   getPathForAdminModule,
-} from '../../app/routePaths';
+} from '../../app/routePaths.ts';
 import {
   canAccessAdminModule,
   runAdminGlobalQuickSearch,
-} from '../../utils/adminDashboardHelpers';
-import { getAdminModuleSubscriptionPlan } from '../../utils/adminSubscriptionScope';
+} from '../../utils/adminDashboardHelpers.ts';
+import { getAdminModuleSubscriptionPlan } from '../../utils/adminSubscriptionScope.ts';
 import type {
   AdminModuleId,
   AdminQuickSearchResult,
-} from '../../types/admin';
-import { AdminOverviewModule } from './AdminOverviewModule';
-import { CinVerificationModule } from './CinVerificationModule';
-import { FinanceCreditsModule } from './FinanceCreditsModule';
-import { LeadsDispatchModule } from './LeadsDispatchModule';
-import { UsersCrmModule } from './UsersCrmModule';
-import { SupportTriageModule } from './SupportTriageModule';
-import { PlatformSettingsModule } from './PlatformSettingsModule';
-import { AuditLogsModule } from './AuditLogsModule';
+} from '../../types/admin.ts';
+import { AdminOverviewModule } from './AdminOverviewModule.tsx';
+import { CinVerificationModule } from './CinVerificationModule.tsx';
+import { FinanceCreditsModule } from './FinanceCreditsModule.tsx';
+import { LeadsDispatchModule } from './LeadsDispatchModule.tsx';
+import { UsersCrmModule } from './UsersCrmModule.tsx';
+import { SupportTriageModule } from './SupportTriageModule.tsx';
+import { PlatformSettingsModule } from './PlatformSettingsModule.tsx';
+import { AuditLogsModule } from './AuditLogsModule.tsx';
 
 interface AdminRouteProps {
   lang: LanguageCode;
@@ -229,10 +229,12 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
 
   const activeToast = consoleData.consoleToast || walletToast || moderationToast || adminToast;
 
+  const { isInsideAdminLayout, syncBridgeState } = layoutBridge;
+
   // Hydrate AdminLayout shell with live RBAC role, pending badges, quick-search results, and toast
   useEffect(() => {
-    if (!layoutBridge.isInsideAdminLayout) return;
-    layoutBridge.syncBridgeState({
+    if (!isInsideAdminLayout) return;
+    syncBridgeState({
       adminRole: consoleData.adminRole,
       badges,
       toast: activeToast,
@@ -240,8 +242,8 @@ export const AdminRoute: React.FC<AdminRouteProps> = ({
       onSelectSearchResult: handleSelectSearchResult,
     });
   }, [
-    layoutBridge.isInsideAdminLayout,
-    layoutBridge.syncBridgeState,
+    isInsideAdminLayout,
+    syncBridgeState,
     consoleData.adminRole,
     badges,
     activeToast,

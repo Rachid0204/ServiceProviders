@@ -12,16 +12,16 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import type { LeadPrivateContact, LeadRecord } from '../../types/wallet';
+import type { LeadPrivateContact, LeadRecord } from '../../types/wallet.ts';
 import {
   MOROCCAN_CITIES,
   SERVICE_CATEGORIES,
   type LanguageCode,
   type VettedProvider,
-} from '../../utils/marketplace';
-import { buildAdminSosNudgeWhatsAppUrl } from '../../utils/adminDashboardHelpers';
-import { adminText } from '../../i18n/adminCopy';
-import { interpolateCopy } from '../../i18n/uiCopy';
+} from '../../utils/marketplace.ts';
+import { buildAdminSosNudgeWhatsAppUrl } from '../../utils/adminDashboardHelpers.ts';
+import { adminText } from '../../i18n/adminCopy.ts';
+import { interpolateCopy } from '../../i18n/uiCopy.ts';
 
 interface LeadsDispatchModuleProps {
   lang: LanguageCode;

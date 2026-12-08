@@ -1,9 +1,9 @@
-import { normalizeWhatsAppDigits } from '../config/pricing';
+import { normalizeWhatsAppDigits } from '../config/pricing.ts';
 import type {
   BookingRecord,
   DisputeStatus,
   LanguageCode,
-} from './marketplace';
+} from './marketplace.ts';
 
 export type LightweightSupportStatus = 'open' | 'resolved';
 

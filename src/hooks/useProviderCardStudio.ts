@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import type React from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   CITY_COORDINATES,
@@ -10,17 +11,17 @@ import {
   type UserProfileRecord,
   type UserRole,
   type VettedProvider,
-} from '../utils/marketplace';
-import type { Translations } from '../i18n/translations';
-import type { SaveFullProviderCardInput } from './useMarketplaceAuth';
-import { uploadMarketplacePhoto } from '../utils/storageUpload';
-import { mapProfileSaveError } from '../utils/authHelpers';
+} from '../utils/marketplace.ts';
+import type { Translations } from '../i18n/translations.ts';
+import type { SaveFullProviderCardInput } from './useMarketplaceAuth.ts';
+import { uploadMarketplacePhoto } from '../utils/storageUpload.ts';
+import { mapProfileSaveError } from '../utils/authHelpers.ts';
 import {
   DEFAULT_SERVICE_RADIUS_KM,
   sanitizeServiceNeighborhoods,
   sanitizeServiceRadiusKm,
-} from '../utils/serviceZones';
-import { resolveMaalemActivationRole } from '../utils/profileLogic';
+} from '../utils/serviceZones.ts';
+import { resolveMaalemActivationRole } from '../utils/profileLogic.ts';
 import {
   MAX_PORTFOLIO_CAPTION_LENGTH,
   canAddPortfolioPhotos,
@@ -33,8 +34,8 @@ import {
   resolveProviderPortfolioGallery,
   sanitizePortfolioGallery,
   type PortfolioGalleryItem,
-} from '../utils/portfolioGallery';
-import { interpolateCopy, uiText } from '../i18n/uiCopy';
+} from '../utils/portfolioGallery.ts';
+import { interpolateCopy, uiText } from '../i18n/uiCopy.ts';
 
 function extractInitialCustomGallery(provider: VettedProvider | null): PortfolioGalleryItem[] {
   if (!provider) return [];
@@ -60,7 +61,6 @@ export function useProviderCardStudio(params: {
     t,
     firebaseUser,
     userProfile,
-    signupRoleIntent,
     ownProvider,
     onSaveFullProviderCard,
     onPublished,
@@ -131,32 +131,39 @@ export function useProviderCardStudio(params: {
     text: string;
   } | null>(null);
 
+  const ownProviderRef = useRef(ownProvider);
+  ownProviderRef.current = ownProvider;
+  const userProfileRef = useRef(userProfile);
+  userProfileRef.current = userProfile;
+
   useEffect(() => {
-    if (ownProvider) {
-      setCardFullName(isAr ? ownProvider.fullNameAr : ownProvider.fullNameFr);
-      setCardPhone(ownProvider.phone);
-      setCardCategory(ownProvider.category);
-      setCardCity(ownProvider.location.city);
-      setCardQuartier(ownProvider.location.quartier);
-      setCardCoords({ lat: ownProvider.location.lat, lng: ownProvider.location.lng });
-      setCardServiceZones(sanitizeServiceNeighborhoods(ownProvider.serviceNeighborhoods));
+    const provider = ownProviderRef.current;
+    const profile = userProfileRef.current;
+    if (provider) {
+      setCardFullName(isAr ? provider.fullNameAr : provider.fullNameFr);
+      setCardPhone(provider.phone);
+      setCardCategory(provider.category);
+      setCardCity(provider.location.city);
+      setCardQuartier(provider.location.quartier);
+      setCardCoords({ lat: provider.location.lat, lng: provider.location.lng });
+      setCardServiceZones(sanitizeServiceNeighborhoods(provider.serviceNeighborhoods));
       setCardServiceRadiusKm(
-        sanitizeServiceRadiusKm(ownProvider.serviceRadiusKm) ?? DEFAULT_SERVICE_RADIUS_KM
+        sanitizeServiceRadiusKm(provider.serviceRadiusKm) ?? DEFAULT_SERVICE_RADIUS_KM
       );
-      setCardExpYears(ownProvider.experienceYears);
-      setCardDiploma(isAr ? ownProvider.diplomaAr : ownProvider.diplomaFr);
-      setCardHourlyRate(ownProvider.hourlyRateMAD);
-      setCardVisitFee(ownProvider.fixedVisitFeeMAD);
-      setCardAvailableNow(ownProvider.isAvailableNow);
-      setCardWhatsappAlertsOptIn(ownProvider.whatsappAlertsOptIn ?? true);
-      setCardBio(isAr ? ownProvider.bioAr : ownProvider.bioFr);
-      setCardSkills(ownProvider.skills);
-      setCardPortfolioGallery(extractInitialCustomGallery(ownProvider));
-    } else if (userProfile) {
-      setCardFullName((prev) => prev || userProfile.fullName);
-      setCardPhone((prev) => (prev === '+2126' || !prev ? userProfile.phone : prev));
-      setCardCity(userProfile.city);
-      setCardQuartier((prev) => prev || userProfile.neighborhood);
+      setCardExpYears(provider.experienceYears);
+      setCardDiploma(isAr ? provider.diplomaAr : provider.diplomaFr);
+      setCardHourlyRate(provider.hourlyRateMAD);
+      setCardVisitFee(provider.fixedVisitFeeMAD);
+      setCardAvailableNow(provider.isAvailableNow);
+      setCardWhatsappAlertsOptIn(provider.whatsappAlertsOptIn ?? true);
+      setCardBio(isAr ? provider.bioAr : provider.bioFr);
+      setCardSkills(provider.skills);
+      setCardPortfolioGallery(extractInitialCustomGallery(provider));
+    } else if (profile) {
+      setCardFullName((prev) => prev || profile.fullName);
+      setCardPhone((prev) => (prev === '+2126' || !prev ? profile.phone : prev));
+      setCardCity(profile.city);
+      setCardQuartier((prev) => prev || profile.neighborhood);
     }
   }, [ownProvider?.uid, userProfile?.uid, isAr]);
 

@@ -1,14 +1,14 @@
-import { interpolateCopy, uiText } from '../i18n/uiCopy';
+import { interpolateCopy, uiText } from '../i18n/uiCopy.ts';
 import React, { useState } from 'react';
 import { X, Star, CheckCircle2, ChevronDown, ChevronUp, Camera, AlertCircle } from 'lucide-react';
 import type {
   BookingRecord,
   LanguageCode,
   ReviewCategoryBreakdown,
-} from '../utils/marketplace';
-import type { Translations } from '../i18n/translations';
-import { uploadMarketplacePhoto } from '../utils/storageUpload';
-import { useToast } from './ToastProvider';
+} from '../utils/marketplace.ts';
+import type { Translations } from '../i18n/translations.ts';
+import { uploadMarketplacePhoto } from '../utils/storageUpload.ts';
+import { useToast } from './ToastProvider.tsx';
 
 interface ReviewModalProps {
   booking: BookingRecord;

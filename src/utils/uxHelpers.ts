@@ -14,9 +14,9 @@ import {
   type TimeSlot,
   type UserProfileRecord,
   type VettedProvider,
-} from './marketplace';
-import { hasConfiguredServiceZones } from './serviceZones';
-import { interpolateCopy, uiText } from '../i18n/uiCopy';
+} from './marketplace.ts';
+import { hasConfiguredServiceZones } from './serviceZones.ts';
+import { interpolateCopy, uiText } from '../i18n/uiCopy.ts';
 
 export type BookingWizardStep = 1 | 2 | 3;
 

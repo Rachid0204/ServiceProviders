@@ -1,14 +1,14 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { TRANSLATIONS } from '../i18n/translations';
-import { createDefaultWeeklySchedule, type ProviderWeeklySchedule } from '../utils/marketplace';
-import { ProviderAvailabilityCalendar } from '../components/dashboards/ProviderAvailabilityCalendar';
+import { TRANSLATIONS } from '../i18n/translations.ts';
+import { createDefaultWeeklySchedule, type ProviderWeeklySchedule } from '../utils/marketplace.ts';
+import { ProviderAvailabilityCalendar } from '../components/dashboards/ProviderAvailabilityCalendar.tsx';
 
 const mockSaveAvailability = vi.fn<(_: ProviderWeeklySchedule) => Promise<boolean>>();
 let mockCurrentSchedule: ProviderWeeklySchedule = createDefaultWeeklySchedule('prov-hours-1');
 
-vi.mock('../hooks/useProviderAvailability', () => ({
+vi.mock('../hooks/useProviderAvailability.ts', () => ({
   useProviderAvailability: () => ({
     schedule: mockCurrentSchedule,
     loading: false,

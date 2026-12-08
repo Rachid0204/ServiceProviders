@@ -1,4 +1,4 @@
-import { uiText } from '../../i18n/uiCopy';
+import { uiText } from '../../i18n/uiCopy.ts';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -25,14 +25,14 @@ import {
   getDoc,
   type Timestamp,
 } from 'firebase/firestore';
-import { db, reportFirestoreError, OperationType } from '../../firebase';
+import { db, reportFirestoreError, OperationType } from '../../firebase.ts';
 import {
   useAuthSession,
   useBookingsDomain,
   useInboxNotifications,
   useLocale,
-} from '../../app/providers/MarketplaceContext';
-import { buildMessageThreadPath, ROUTE_PATHS } from '../../app/routePaths';
+} from '../../app/providers/MarketplaceContext.tsx';
+import { buildMessageThreadPath, ROUTE_PATHS } from '../../app/routePaths.ts';
 import {
   buildWhatsAppUrl,
   compareCreatedDesc,
@@ -44,9 +44,9 @@ import {
   type ServiceCategory,
   type TimeSlot,
   type UserRole,
-} from '../../utils/marketplace';
-import { uploadMarketplacePhoto, revokePreviewObjectUrl } from '../../utils/storageUpload';
-import { dispatchUserNotification } from '../../hooks/useNotifications';
+} from '../../utils/marketplace.ts';
+import { uploadMarketplacePhoto, revokePreviewObjectUrl } from '../../utils/storageUpload.ts';
+import { dispatchUserNotification } from '../../hooks/useNotifications.ts';
 
 function formatTimestampShort(ts: unknown): string {
   if (ts && typeof ts === 'object' && 'toDate' in ts) {
@@ -249,13 +249,16 @@ export const MessagesInboxPage: React.FC = () => {
   }, [photoUrl]);
 
   // Real-time Firestore listener on `chats/{bookingId}/messages` (descending + reversed so latest always loads)
+  const selectedBookingId = selectedBooking?.id ?? null;
+  const selectedClientId = selectedBooking?.clientId ?? '';
+  const selectedProviderId = selectedBooking?.providerId ?? '';
   useEffect(() => {
     setFirestoreMessages([]);
     setHasMoreMessages(false);
-    if (!isLiveThread || !selectedBooking) return;
+    if (!isLiveThread || !selectedBookingId) return;
 
     const q = query(
-      collection(db, 'chats', selectedBooking.id, 'messages'),
+      collection(db, 'chats', selectedBookingId, 'messages'),
       orderBy('createdAt', 'desc'),
       limit(messageLimit)
     );
@@ -269,9 +272,9 @@ export const MessagesInboxPage: React.FC = () => {
             const data = d.data();
             return {
               id: d.id,
-              bookingId: String(data.bookingId || selectedBooking.id),
-              clientId: String(data.clientId || selectedBooking.clientId),
-              providerId: String(data.providerId || selectedBooking.providerId),
+              bookingId: String(data.bookingId || selectedBookingId),
+              clientId: String(data.clientId || selectedClientId),
+              providerId: String(data.providerId || selectedProviderId),
               senderId: String(data.senderId || ''),
               senderName: String(data.senderName || ''),
               senderRole: (data.senderRole as UserRole) || 'client',
@@ -287,7 +290,7 @@ export const MessagesInboxPage: React.FC = () => {
         setFirestoreMessages(loaded);
       },
       (err) => {
-        reportFirestoreError(err, OperationType.LIST, `chats/${selectedBooking.id}/messages`);
+        reportFirestoreError(err, OperationType.LIST, `chats/${selectedBookingId}/messages`);
         setThreadError(
           uiText(isAr).messages.impossibleDeChargerLesMessagesEn
         );
@@ -295,7 +298,7 @@ export const MessagesInboxPage: React.FC = () => {
     );
 
     return () => unsubscribe();
-  }, [isLiveThread, selectedBooking?.id, messageLimit, isAr]);
+  }, [isLiveThread, selectedBookingId, selectedClientId, selectedProviderId, messageLimit, isAr]);
 
   // Mark conversation as read when opened or when new incoming message arrives
   useEffect(() => {

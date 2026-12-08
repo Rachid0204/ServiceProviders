@@ -1,16 +1,13 @@
-import { uiText } from '../i18n/uiCopy';
+import { uiText } from '../i18n/uiCopy.ts';
 import React, { useState } from 'react';
 import {
   X,
-  ShieldCheck,
   Calendar,
   Clock,
   MapPin,
-  CreditCard,
   Banknote,
   CheckCircle2,
   XCircle,
-  AlertTriangle,
   MessageSquare,
   Star,
   RefreshCw,
@@ -30,16 +27,16 @@ import {
   type LanguageCode,
   type TimeSlot,
   type UserRole,
-} from '../utils/marketplace';
+} from '../utils/marketplace.ts';
 import {
   validateRevisedQuoteInput,
   type RevisedQuoteInput,
-} from '../utils/bookingLogic';
-import { downloadBookingReceipt } from '../utils/paymentsAdapter';
-import type { Translations } from '../i18n/translations';
-import { BookingTimeline } from './BookingTimeline';
-import { QuoteAgreementCard } from './QuoteAgreementCard';
-import { useToast } from './ToastProvider';
+} from '../utils/bookingLogic.ts';
+import { downloadBookingReceipt } from '../utils/paymentsAdapter.ts';
+import type { Translations } from '../i18n/translations.ts';
+import { BookingTimeline } from './BookingTimeline.tsx';
+import { QuoteAgreementCard } from './QuoteAgreementCard.tsx';
+import { useToast } from './ToastProvider.tsx';
 
 interface BookingDetailModalProps {
   booking: BookingRecord;

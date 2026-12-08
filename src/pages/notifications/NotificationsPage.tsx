@@ -1,4 +1,4 @@
-import { uiText } from '../../i18n/uiCopy';
+import { uiText } from '../../i18n/uiCopy.ts';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -13,9 +13,9 @@ import {
   ShieldCheck,
   Sliders,
 } from 'lucide-react';
-import { useLocale } from '../../app/providers/LocaleContext';
-import { useInboxNotifications } from '../../app/providers/InboxNotificationsContext';
-import type { NotificationRecord, NotificationPreferencesRecord } from '../../utils/marketplace';
+import { useLocale } from '../../app/providers/LocaleContext.tsx';
+import { useInboxNotifications } from '../../app/providers/InboxNotificationsContext.tsx';
+import type { NotificationRecord, NotificationPreferencesRecord } from '../../utils/marketplace.ts';
 
 function getNotificationIcon(type: NotificationRecord['type']) {
   switch (type) {

@@ -1,7 +1,7 @@
 import { createContext, use, useContext } from 'react';
-import type { useJobPosts } from '../../hooks/useJobPosts';
-import type { useLeadAlerts } from '../../hooks/useLeadAlerts';
-import { MarketplaceContext } from './MarketplaceCompatContext';
+import type { useJobPosts } from '../../hooks/useJobPosts.ts';
+import type { useLeadAlerts } from '../../hooks/useLeadAlerts.ts';
+import { MarketplaceContext } from './MarketplaceCompatContext.ts';
 
 export interface JobsContextValue {
   openJobPosts: ReturnType<typeof useJobPosts>['openJobPosts'];

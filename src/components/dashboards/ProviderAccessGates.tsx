@@ -1,6 +1,6 @@
 import React from 'react';
 import { LogIn, Sparkles, Wrench } from 'lucide-react';
-import { uiText } from '../../i18n/uiCopy';
+import { uiText } from '../../i18n/uiCopy.ts';
 
 export const ProviderUnauthenticatedGate: React.FC<{
   isAr: boolean;

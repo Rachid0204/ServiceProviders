@@ -21,7 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import { interpolateCopy, uiText } from '../i18n/uiCopy';
+import { interpolateCopy, uiText } from '../i18n/uiCopy.ts';
 import {
   MOROCCAN_CITIES,
   SERVICE_CATEGORIES,
@@ -36,26 +36,26 @@ import {
   type TimeSlot,
   type UserProfileRecord,
   type VettedProvider,
-} from '../utils/marketplace';
-import { findSosAvailableProviders } from '../utils/sosExpressLane';
+} from '../utils/marketplace.ts';
+import { findSosAvailableProviders } from '../utils/sosExpressLane.ts';
 import {
   TRADE_META,
   getTradeShortLabel,
   shouldShowRawProviderCount,
-} from '../utils/tradeMeta';
+} from '../utils/tradeMeta.ts';
 import {
   validatePostJobStep,
   type PostJobWizardStep,
-} from '../utils/uxHelpers';
-import type { Translations } from '../i18n/translations';
-import type { CreateJobPostPayload } from '../hooks/useJobPosts';
-import type { LeadAlertDispatchSummary } from '../utils/whatsappLeadAlerts';
+} from '../utils/uxHelpers.ts';
+import type { Translations } from '../i18n/translations.ts';
+import type { CreateJobPostPayload } from '../hooks/useJobPosts.ts';
+import type { LeadAlertDispatchSummary } from '../utils/whatsappLeadAlerts.ts';
 import {
   revokePreviewObjectUrl,
   uploadMarketplacePhoto,
   validateImageFile,
-} from '../utils/storageUpload';
-import { mapProfileSaveError } from '../utils/authHelpers';
+} from '../utils/storageUpload.ts';
+import { mapProfileSaveError } from '../utils/authHelpers.ts';
 
 const MAX_PROBLEM_PHOTOS = 3;
 
@@ -140,8 +140,11 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
   const stagedPhotosRef = useRef<StagedProblemPhoto[]>([]);
   stagedPhotosRef.current = stagedPhotos;
 
+  const onClearLastLeadAlertDispatchRef = useRef(onClearLastLeadAlertDispatch);
+  onClearLastLeadAlertDispatchRef.current = onClearLastLeadAlertDispatch;
+
   useEffect(() => {
-    onClearLastLeadAlertDispatch?.();
+    onClearLastLeadAlertDispatchRef.current?.();
     return () => {
       stagedPhotosRef.current.forEach((item) => revokePreviewObjectUrl(item.previewUrl));
     };

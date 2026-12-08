@@ -14,7 +14,7 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, handleFirestoreError, reportFirestoreError, OperationType } from '../firebase';
+import { db, handleFirestoreError, reportFirestoreError, OperationType } from '../firebase.ts';
 import {
   buildScheduleLockId,
   canTransitionBookingStatus,
@@ -40,15 +40,15 @@ import {
   type UserProfileRecord,
   type UserRole,
   type VettedProvider,
-} from '../utils/marketplace';
+} from '../utils/marketplace.ts';
 import {
   buildRevisedQuoteRecord,
   computeUpdatedResponseMinutes,
   type RevisedQuoteInput,
-} from '../utils/bookingLogic';
-import { buildBootstrapClientProfile, isVerifiedAuthUser } from '../utils/authHelpers';
-import { parseQuoteAgreementSnapshot } from '../utils/devisExpress';
-import { dispatchUserNotification } from './useNotifications';
+} from '../utils/bookingLogic.ts';
+import { buildBootstrapClientProfile, isVerifiedAuthUser } from '../utils/authHelpers.ts';
+import { parseQuoteAgreementSnapshot } from '../utils/devisExpress.ts';
+import { dispatchUserNotification } from './useNotifications.ts';
 
 function mapFirestoreBooking(id: string, data: DocumentData): BookingRecord {
   let createdAtIso = new Date().toISOString().slice(0, 10);
@@ -224,7 +224,6 @@ export function useBookings(params: {
     onBootstrapUserProfile,
     lang,
     allProviders,
-    platformFeePct,
     autoRefundOnProviderCancel,
     onApplyReviewOverride,
   } = params;

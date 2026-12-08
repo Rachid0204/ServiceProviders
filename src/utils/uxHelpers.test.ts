@@ -19,9 +19,9 @@ import {
   validatePostJobStep,
   type BookingWizardValidationInput,
   type PostJobWizardValidationInput,
-} from './uxHelpers';
-import type { VettedProvider } from './marketplace';
-import { loadUiCopy } from '../i18n/uiCopy';
+} from './uxHelpers.ts';
+import type { VettedProvider } from './marketplace.ts';
+import { loadUiCopy } from '../i18n/uiCopy.ts';
 
 await Promise.all([loadUiCopy('fr'), loadUiCopy('ar')]);
 

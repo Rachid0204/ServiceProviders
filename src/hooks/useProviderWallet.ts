@@ -14,11 +14,11 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, reportFirestoreError, OperationType } from '../firebase';
+import { db, reportFirestoreError, OperationType } from '../firebase.ts';
 import {
   MAX_LEAD_UNLOCKS,
   generateArtisanRefCode,
-} from '../config/pricing';
+} from '../config/pricing.ts';
 import type {
   LeadPrivateContact,
   LeadRecord,
@@ -31,13 +31,13 @@ import type {
   TopupStatus,
   WalletLedgerEntry,
   WalletLedgerType,
-} from '../types/wallet';
+} from '../types/wallet.ts';
 import type {
   JobUrgency,
   MoroccanCity,
   ServiceCategory,
   TimeSlot,
-} from '../utils/marketplace';
+} from '../utils/marketplace.ts';
 
 function formatIsoTimestamp(ts: unknown): string {
   if (ts && typeof ts === 'object' && 'toDate' in ts) {
@@ -177,14 +177,16 @@ export function useProviderWallet(params: {
   const hydratedContactLeadIdsRef = useRef<Set<string>>(new Set());
   const inFlightContactLeadIdsRef = useRef<Set<string>>(new Set());
 
+  const currentUid = firebaseUser?.uid ?? null;
+
   // One-time wallet bootstrap on auth load (never writes inside an onSnapshot listener)
   useEffect(() => {
-    if (!authReady || !firebaseUser || !isVerified || !enabled) {
+    if (!authReady || !currentUid || !isVerified || !enabled) {
       walletInitUidRef.current = null;
       return;
     }
 
-    const uid = firebaseUser.uid;
+    const uid = currentUid;
     if (walletInitUidRef.current === uid) return;
     walletInitUidRef.current = uid;
 
@@ -210,14 +212,14 @@ export function useProviderWallet(params: {
     return () => {
       cancelled = true;
     };
-  }, [authReady, firebaseUser?.uid, isVerified, enabled]);
+  }, [authReady, currentUid, isVerified, enabled]);
 
   // Subscribe to wallet, ledger, top-up requests, and verified leads
   useEffect(() => {
     hydratedContactLeadIdsRef.current.clear();
     inFlightContactLeadIdsRef.current.clear();
 
-    if (!authReady || !firebaseUser || !isVerified || !enabled) {
+    if (!authReady || !currentUid || !isVerified || !enabled) {
       setWallet(null);
       setLedger([]);
       setTopupRequests([]);
@@ -228,7 +230,7 @@ export function useProviderWallet(params: {
     }
 
     let active = true;
-    const uid = firebaseUser.uid;
+    const uid = currentUid;
     setIsLoadingWallet(true);
 
     const walletRef = doc(db, 'provider_wallets', uid);
@@ -366,7 +368,7 @@ export function useProviderWallet(params: {
       unsubTopups();
       unsubLeads();
     };
-  }, [authReady, firebaseUser?.uid, isVerified, enabled, requireClientPhoneOtp]);
+  }, [authReady, currentUid, isVerified, enabled, requireClientPhoneOtp]);
 
   const unlockLead = useCallback(
     async (leadId: string): Promise<LeadUnlockResult> => {

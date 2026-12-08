@@ -1,4 +1,4 @@
-import { uiText } from '../../i18n/uiCopy';
+import { uiText } from '../../i18n/uiCopy.ts';
 import React, { useState } from 'react';
 import {
   ShieldCheck,
@@ -10,12 +10,12 @@ import {
   CheckCircle2,
   Clock,
 } from 'lucide-react';
-import type { LanguageCode } from '../../utils/marketplace';
+import type { LanguageCode } from '../../utils/marketplace.ts';
 import {
   uploadPrivateKycDocument,
   type KycDocumentKind,
-} from '../../utils/storageUpload';
-import { useProviderVerification } from '../../hooks/useProviderVerification';
+} from '../../utils/storageUpload.ts';
+import { useProviderVerification } from '../../hooks/useProviderVerification.ts';
 
 interface ProviderVerificationPanelProps {
   uid: string;

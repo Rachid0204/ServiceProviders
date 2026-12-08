@@ -9,8 +9,8 @@ import {
   resolveBookingActorRole,
   shouldShowNotificationForPreferences,
   validateRevisedQuoteInput,
-} from './bookingLogic';
-import { createDefaultAvailabilitySchedule, type ProviderServiceItem } from './marketplace';
+} from './bookingLogic.ts';
+import { createDefaultAvailabilitySchedule, type ProviderServiceItem } from './marketplace.ts';
 
 test('resolveBookingActorRole identifies provider or client from booking UIDs regardless of route', () => {
   const booking = { clientId: 'client-1', providerId: 'provider-9' };

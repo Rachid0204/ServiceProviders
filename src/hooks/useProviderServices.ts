@@ -12,14 +12,14 @@ import {
   serverTimestamp,
   type Timestamp,
 } from 'firebase/firestore';
-import { db, reportFirestoreError, OperationType } from '../firebase';
+import { db, reportFirestoreError, OperationType } from '../firebase.ts';
 import {
   validateProviderServiceInput,
   type LanguageCode,
   type ProviderServiceRecord,
   type ServiceCategory,
   type ServicePricingModel,
-} from '../utils/marketplace';
+} from '../utils/marketplace.ts';
 
 export interface CreateProviderServiceInput {
   category: ServiceCategory;

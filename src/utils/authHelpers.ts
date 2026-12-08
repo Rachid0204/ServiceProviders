@@ -3,7 +3,7 @@ import {
   type LanguageCode,
   type MoroccanCity,
   type UserProfileRecord,
-} from './marketplace';
+} from './marketplace.ts';
 
 const REDIRECT_FALLBACK_CODES = new Set([
   'auth/popup-blocked',

@@ -1,8 +1,8 @@
 import { createContext, use, useContext } from 'react';
 import type { User } from 'firebase/auth';
-import type { UserProfileRecord, UserRole } from '../../utils/marketplace';
-import type { useMarketplaceAuth } from '../../hooks/useMarketplaceAuth';
-import { MarketplaceContext } from './MarketplaceCompatContext';
+import type { UserProfileRecord, UserRole } from '../../utils/marketplace.ts';
+import type { useMarketplaceAuth } from '../../hooks/useMarketplaceAuth.ts';
+import { MarketplaceContext } from './MarketplaceCompatContext.ts';
 
 export interface AuthSessionContextValue {
   firebaseUser: User | null;

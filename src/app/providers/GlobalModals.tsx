@@ -8,36 +8,36 @@ import {
   useModalsState,
   useProvidersDomain,
   useWorkspaceNav,
-} from './MarketplaceContext';
-import { buildMessageThreadPath, ROUTE_PATHS } from '../routePaths';
+} from './MarketplaceContext.tsx';
+import { buildMessageThreadPath, ROUTE_PATHS } from '../routePaths.ts';
 
 const PostJobModal = lazy(() =>
-  import('../../components/PostJobModal').then((m) => ({ default: m.PostJobModal }))
+  import('../../components/PostJobModal.tsx').then((m) => ({ default: m.PostJobModal }))
 );
 const AuthModal = lazy(() =>
-  import('../../components/AuthModal').then((m) => ({ default: m.AuthModal }))
+  import('../../components/AuthModal.tsx').then((m) => ({ default: m.AuthModal }))
 );
 const BookingModal = lazy(() =>
-  import('../../components/BookingModal').then((m) => ({ default: m.BookingModal }))
+  import('../../components/BookingModal.tsx').then((m) => ({ default: m.BookingModal }))
 );
 const ReviewModal = lazy(() =>
-  import('../../components/ReviewModal').then((m) => ({ default: m.ReviewModal }))
+  import('../../components/ReviewModal.tsx').then((m) => ({ default: m.ReviewModal }))
 );
 const BookingDetailModal = lazy(() =>
-  import('../../components/BookingLifecycleModals').then((m) => ({
+  import('../../components/BookingLifecycleModals.tsx').then((m) => ({
     default: m.BookingDetailModal,
   }))
 );
 const CancellationModal = lazy(() =>
-  import('../../components/BookingLifecycleModals').then((m) => ({
+  import('../../components/BookingLifecycleModals.tsx').then((m) => ({
     default: m.CancellationModal,
   }))
 );
 const RescheduleModal = lazy(() =>
-  import('../../components/BookingLifecycleModals').then((m) => ({ default: m.RescheduleModal }))
+  import('../../components/BookingLifecycleModals.tsx').then((m) => ({ default: m.RescheduleModal }))
 );
 
-import { resolveBookingActorRole } from '../../utils/bookingLogic';
+import { resolveBookingActorRole } from '../../utils/bookingLogic.ts';
 
 export const GlobalModals: React.FC = () => {
   const location = useLocation();

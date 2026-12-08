@@ -9,15 +9,15 @@ import {
   Trash2,
   Zap,
 } from 'lucide-react';
-import { interpolateCopy, uiText } from '../../i18n/uiCopy';
-import type { Translations } from '../../i18n/translations';
+import { interpolateCopy, uiText } from '../../i18n/uiCopy.ts';
+import type { Translations } from '../../i18n/translations.ts';
 import {
   WEEKDAY_KEYS,
   getTodayIsoDate,
   type LanguageCode,
   type ProviderWeeklySchedule,
   type WeekdayKey,
-} from '../../utils/marketplace';
+} from '../../utils/marketplace.ts';
 import {
   OPERATING_END_HOURS,
   OPERATING_START_HOURS,
@@ -32,8 +32,8 @@ import {
   inferOperatingHoursFromSchedule,
   isPresetActive,
   type WorkingHoursPreset,
-} from '../../utils/operatingHours';
-import { useProviderAvailability } from '../../hooks/useProviderAvailability';
+} from '../../utils/operatingHours.ts';
+import { useProviderAvailability } from '../../hooks/useProviderAvailability.ts';
 
 interface ProviderAvailabilityCalendarProps {
   uid: string;
@@ -45,7 +45,7 @@ interface ProviderAvailabilityCalendarProps {
 export const ProviderAvailabilityCalendar: React.FC<ProviderAvailabilityCalendarProps> = ({
   uid,
   lang,
-  t,
+  t: _t,
   availabilityState,
 }) => {
   const isAr = lang === 'ar';

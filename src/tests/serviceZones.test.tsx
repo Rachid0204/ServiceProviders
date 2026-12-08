@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { TRANSLATIONS } from '../i18n/translations';
-import { ToastProvider } from '../components/ToastProvider';
-import { ProviderCard } from '../components/ProviderCard';
-import { ProviderServiceZonesPicker } from '../components/dashboards/ProviderServiceZonesPicker';
-import { ProviderLeadsTab } from '../components/dashboards/ProviderLeadsTab';
-import type { JobPostRecord, VettedProvider } from '../utils/marketplace';
+import { TRANSLATIONS } from '../i18n/translations.ts';
+import { ToastProvider } from '../components/ToastProvider.tsx';
+import { ProviderCard } from '../components/ProviderCard.tsx';
+import { ProviderServiceZonesPicker } from '../components/dashboards/ProviderServiceZonesPicker.tsx';
+import { ProviderLeadsTab } from '../components/dashboards/ProviderLeadsTab.tsx';
+import type { JobPostRecord, VettedProvider } from '../utils/marketplace.ts';
 
 const BERNOUSSI_PLUMBER: VettedProvider = {
   uid: 'maalem-bernoussi',

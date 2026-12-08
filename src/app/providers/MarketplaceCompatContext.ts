@@ -1,6 +1,6 @@
 import { createContext } from 'react';
 import type { User } from 'firebase/auth';
-import type { Translations } from '../../i18n/translations';
+import type { Translations } from '../../i18n/translations.ts';
 import type {
   BookingRecord,
   LanguageCode,
@@ -8,18 +8,18 @@ import type {
   UserProfileRecord,
   UserRole,
   VettedProvider,
-} from '../../utils/marketplace';
-import type { ActiveWorkspaceMode } from '../../utils/uxHelpers';
-import type { SystemSettingsRecord } from '../../utils/systemSettings';
-import type { useProviders } from '../../hooks/useProviders';
-import type { useBookings } from '../../hooks/useBookings';
-import type { useJobPosts } from '../../hooks/useJobPosts';
-import type { useLeadAlerts } from '../../hooks/useLeadAlerts';
-import type { useNotifications } from '../../hooks/useNotifications';
-import type { useConversations } from '../../hooks/useConversations';
-import type { useDisputes } from '../../hooks/useDisputes';
-import type { useMarketplaceAuth } from '../../hooks/useMarketplaceAuth';
-import type { PostJobModalDefaults } from './ModalsStateContext';
+} from '../../utils/marketplace.ts';
+import type { ActiveWorkspaceMode } from '../../utils/uxHelpers.ts';
+import type { SystemSettingsRecord } from '../../utils/systemSettings.ts';
+import type { useProviders } from '../../hooks/useProviders.ts';
+import type { useBookings } from '../../hooks/useBookings.ts';
+import type { useJobPosts } from '../../hooks/useJobPosts.ts';
+import type { useLeadAlerts } from '../../hooks/useLeadAlerts.ts';
+import type { useNotifications } from '../../hooks/useNotifications.ts';
+import type { useConversations } from '../../hooks/useConversations.ts';
+import type { useDisputes } from '../../hooks/useDisputes.ts';
+import type { useMarketplaceAuth } from '../../hooks/useMarketplaceAuth.ts';
+import type { PostJobModalDefaults } from './ModalsStateContext.tsx';
 
 export interface MarketplaceContextValue {
   // Localization

@@ -1,26 +1,26 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import type { User } from 'firebase/auth';
-import { TRANSLATIONS } from '../i18n/translations';
-import { VETTED_PROVIDERS } from '../data/providers';
+import { TRANSLATIONS } from '../i18n/translations.ts';
+import { VETTED_PROVIDERS } from '../data/providers.ts';
 import {
   createDefaultNotificationPreferences,
   type BookingRecord,
   type UserProfileRecord,
   type VettedProvider,
-} from '../utils/marketplace';
-import { UserProfile, type UserProfileProps } from '../components/profile/UserProfile';
-import { DEFAULT_SYSTEM_SETTINGS } from '../utils/systemSettings';
+} from '../utils/marketplace.ts';
+import { UserProfile, type UserProfileProps } from '../components/profile/UserProfile.tsx';
+import { DEFAULT_SYSTEM_SETTINGS } from '../utils/systemSettings.ts';
 import {
   MarketplaceContext,
   type MarketplaceContextValue,
-} from '../app/providers/MarketplaceContext';
-import { ProfileSettingsPage } from '../pages/customer/ProfileSettingsPage';
+} from '../app/providers/MarketplaceContext.tsx';
+import { ProfileSettingsPage } from '../pages/customer/ProfileSettingsPage.tsx';
 
-vi.mock('../firebase', () => ({
+vi.mock('../firebase.ts', () => ({
   db: {},
   auth: {},
   storage: {},

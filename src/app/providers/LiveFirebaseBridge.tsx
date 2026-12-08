@@ -1,21 +1,21 @@
 import React, { lazy, memo, Suspense, useEffect, useMemo, useRef } from 'react';
-import { uiText } from '../../i18n/uiCopy';
-import { buildWhatsAppUrl, type UserRole } from '../../utils/marketplace';
-import { canExploreMarketplace } from '../../utils/authHelpers';
-import { useMarketplaceAuth } from '../../hooks/useMarketplaceAuth';
-import { useAdminAccess } from '../../hooks/useAdminAccess';
-import { useSystemSettings } from '../../hooks/useSystemSettings';
-import { useProviders } from '../../hooks/useProviders';
-import { useFavorites } from '../../hooks/useFavorites';
-import { useLocale } from './LocaleContext';
-import type { AuthSessionContextValue } from './AuthSessionContext';
-import type { ProvidersContextValue } from './ProvidersContext';
-import type { BookingsContextValue } from './BookingsContext';
-import type { JobsContextValue } from './JobsContext';
-import type { InboxNotificationsContextValue } from './InboxNotificationsContext';
+import { uiText } from '../../i18n/uiCopy.ts';
+import { buildWhatsAppUrl, type UserRole } from '../../utils/marketplace.ts';
+import { canExploreMarketplace } from '../../utils/authHelpers.ts';
+import { useMarketplaceAuth } from '../../hooks/useMarketplaceAuth.ts';
+import { useAdminAccess } from '../../hooks/useAdminAccess.ts';
+import { useSystemSettings } from '../../hooks/useSystemSettings.ts';
+import { useProviders } from '../../hooks/useProviders.ts';
+import { useFavorites } from '../../hooks/useFavorites.ts';
+import { useLocale } from './LocaleContext.tsx';
+import type { AuthSessionContextValue } from './AuthSessionContext.tsx';
+import type { ProvidersContextValue } from './ProvidersContext.tsx';
+import type { BookingsContextValue } from './BookingsContext.tsx';
+import type { JobsContextValue } from './JobsContext.tsx';
+import type { InboxNotificationsContextValue } from './InboxNotificationsContext.tsx';
 
 const AuthenticatedDomainsBridge = lazy(() =>
-  import('./AuthenticatedDomainsProvider').then((m) => ({
+  import('./AuthenticatedDomainsProvider.tsx').then((m) => ({
     default: m.AuthenticatedDomainsBridge,
   }))
 );

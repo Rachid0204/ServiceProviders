@@ -13,7 +13,7 @@ import {
   Truck,
   BrickWall,
 } from 'lucide-react';
-import type { LanguageCode, ServiceCategory } from './marketplace';
+import type { LanguageCode, ServiceCategory } from './marketplace.ts';
 
 export interface TradeMeta {
   icon: LucideIcon;

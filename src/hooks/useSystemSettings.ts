@@ -1,17 +1,17 @@
 import { useState, useEffect, useCallback } from 'react';
 import { doc, onSnapshot, type Timestamp } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, reportFirestoreError, OperationType } from '../firebase';
+import { db, reportFirestoreError, OperationType } from '../firebase.ts';
 import {
   DEFAULT_SYSTEM_SETTINGS,
   type SystemSettingsRecord,
-} from '../utils/systemSettings';
+} from '../utils/systemSettings.ts';
 import {
   resolveDynamicCreditPacks,
   resolveMaxLeadUnlocks,
   resolveWelcomeBonusCredits,
   type DynamicLeadCostConfig,
-} from '../config/pricing';
+} from '../config/pricing.ts';
 
 const SETTINGS_STORAGE_KEY = 'moul_lkhedma_system_settings';
 

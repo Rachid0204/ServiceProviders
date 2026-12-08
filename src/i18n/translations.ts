@@ -1,10 +1,10 @@
-import type { LanguageCode, MoroccanCity, ServiceCategory } from '../utils/marketplace';
+import type { LanguageCode, MoroccanCity, ServiceCategory } from '../utils/marketplace.ts';
 import {
   uiText,
   interpolateCopy,
   loadUiCopy,
   type UiCopyDictionary,
-} from './uiCopy';
+} from './uiCopy.ts';
 
 export { uiText, interpolateCopy, loadUiCopy, type UiCopyDictionary };
 

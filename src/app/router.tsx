@@ -1,78 +1,78 @@
 import React, { lazy, Suspense } from 'react';
 import { Outlet, Route, Routes, useLocation } from 'react-router-dom';
-import { ROUTE_PATHS } from './routePaths';
+import { ROUTE_PATHS } from './routePaths.ts';
 import {
   PublicDirectoryGuard,
   RequireAdmin,
   RequireAuth,
   RequireRole,
-} from './guards/RouteGuards';
-import { useLocale } from './providers/LocaleContext';
-import { PublicLayout } from '../layouts/PublicLayout';
-import { HomePage } from '../pages/public/HomePage';
-import { NotFoundPage } from '../pages/public/NotFoundPage';
-import { UnauthorizedPage } from '../pages/public/UnauthorizedPage';
-import { ErrorBoundary } from '../components/ErrorBoundary';
+} from './guards/RouteGuards.tsx';
+import { useLocale } from './providers/LocaleContext.tsx';
+import { PublicLayout } from '../layouts/PublicLayout.tsx';
+import { HomePage } from '../pages/public/HomePage.tsx';
+import { NotFoundPage } from '../pages/public/NotFoundPage.tsx';
+import { UnauthorizedPage } from '../pages/public/UnauthorizedPage.tsx';
+import { ErrorBoundary } from '../components/ErrorBoundary.tsx';
 
 // Lazy-loaded layouts & pages keep the initial landing bundle lean on mobile connections
 const AdminLayout = lazy(() =>
-  import('../layouts/AdminLayout').then((m) => ({ default: m.AdminLayout }))
+  import('../layouts/AdminLayout.tsx').then((m) => ({ default: m.AdminLayout }))
 );
 const ServicesPage = lazy(() =>
-  import('../pages/public/ServicesPage').then((m) => ({ default: m.ServicesPage }))
+  import('../pages/public/ServicesPage.tsx').then((m) => ({ default: m.ServicesPage }))
 );
 const ProviderPublicProfilePage = lazy(() =>
-  import('../pages/public/ProviderPublicProfilePage').then((m) => ({
+  import('../pages/public/ProviderPublicProfilePage.tsx').then((m) => ({
     default: m.ProviderPublicProfilePage,
   }))
 );
 const LoginPage = lazy(() =>
-  import('../pages/auth/LoginPage').then((m) => ({ default: m.LoginPage }))
+  import('../pages/auth/LoginPage.tsx').then((m) => ({ default: m.LoginPage }))
 );
 const RegisterPage = lazy(() =>
-  import('../pages/auth/RegisterPage').then((m) => ({ default: m.RegisterPage }))
+  import('../pages/auth/RegisterPage.tsx').then((m) => ({ default: m.RegisterPage }))
 );
 const VerifyEmailPage = lazy(() =>
-  import('../pages/auth/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage }))
+  import('../pages/auth/VerifyEmailPage.tsx').then((m) => ({ default: m.VerifyEmailPage }))
 );
 const CustomerDashboardPage = lazy(() =>
-  import('../pages/customer/CustomerDashboardPage').then((m) => ({
+  import('../pages/customer/CustomerDashboardPage.tsx').then((m) => ({
     default: m.CustomerDashboardPage,
   }))
 );
 const ProfileSettingsPage = lazy(() =>
-  import('../pages/customer/ProfileSettingsPage').then((m) => ({
+  import('../pages/customer/ProfileSettingsPage.tsx').then((m) => ({
     default: m.ProfileSettingsPage,
   }))
 );
 const ProviderDashboardPage = lazy(() =>
-  import('../pages/provider/ProviderDashboardPage').then((m) => ({
+  import('../pages/provider/ProviderDashboardPage.tsx').then((m) => ({
     default: m.ProviderDashboardPage,
   }))
 );
 const AdminDashboardPage = lazy(() =>
-  import('../pages/admin/AdminDashboardPage').then((m) => ({
+  import('../pages/admin/AdminDashboardPage.tsx').then((m) => ({
     default: m.AdminDashboardPage,
   }))
 );
 const TermsPage = lazy(() =>
-  import('../pages/public/LegalPages').then((m) => ({ default: m.TermsPage }))
+  import('../pages/public/LegalPages.tsx').then((m) => ({ default: m.TermsPage }))
 );
 const PrivacyPage = lazy(() =>
-  import('../pages/public/LegalPages').then((m) => ({ default: m.PrivacyPage }))
+  import('../pages/public/LegalPages.tsx').then((m) => ({ default: m.PrivacyPage }))
 );
 const MessagesInboxPage = lazy(() =>
-  import('../pages/messages/MessagesInboxPage').then((m) => ({
+  import('../pages/messages/MessagesInboxPage.tsx').then((m) => ({
     default: m.MessagesInboxPage,
   }))
 );
 const NotificationsPage = lazy(() =>
-  import('../pages/notifications/NotificationsPage').then((m) => ({
+  import('../pages/notifications/NotificationsPage.tsx').then((m) => ({
     default: m.NotificationsPage,
   }))
 );
 const DisputesPage = lazy(() =>
-  import('../pages/disputes/DisputesPage').then((m) => ({
+  import('../pages/disputes/DisputesPage.tsx').then((m) => ({
     default: m.DisputesPage,
   }))
 );

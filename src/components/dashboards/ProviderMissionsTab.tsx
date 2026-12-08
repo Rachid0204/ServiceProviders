@@ -1,4 +1,4 @@
-import { uiText } from '../../i18n/uiCopy';
+import { uiText } from '../../i18n/uiCopy.ts';
 import React, { useMemo, useState } from 'react';
 import {
   Banknote,
@@ -23,10 +23,10 @@ import {
   type PaymentStatus,
   type UserRole,
   type VettedProvider,
-} from '../../utils/marketplace';
-import type { Translations } from '../../i18n/translations';
-import { QuoteAgreementCard } from '../QuoteAgreementCard';
-import { useToast } from '../ToastProvider';
+} from '../../utils/marketplace.ts';
+import type { Translations } from '../../i18n/translations.ts';
+import { QuoteAgreementCard } from '../QuoteAgreementCard.tsx';
+import { useToast } from '../ToastProvider.tsx';
 
 type MissionFilter = 'all' | 'pending' | 'active' | 'completed' | 'cancelled';
 

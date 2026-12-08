@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { app } from '../server';
+import { app } from '../server.ts';
 
 export const config = {
   api: {

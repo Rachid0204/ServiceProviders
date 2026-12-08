@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff, Lock, Mail } from 'lucide-react';
-import { uiText } from '../i18n/uiCopy';
-import type { LanguageCode } from '../utils/marketplace';
+import { uiText } from '../i18n/uiCopy.ts';
+import type { LanguageCode } from '../utils/marketplace.ts';
 
 interface SharedAuthFieldsProps {
   lang: LanguageCode;

@@ -1,8 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Compass, Home, SearchX } from 'lucide-react';
-import { useAuthSession, useLocale } from '../../app/providers/MarketplaceContext';
-import { ROUTE_PATHS } from '../../app/routePaths';
+import { useAuthSession, useLocale } from '../../app/providers/MarketplaceContext.tsx';
+import { ROUTE_PATHS } from '../../app/routePaths.ts';
 
 export const NotFoundPage: React.FC = () => {
   const { t } = useLocale();

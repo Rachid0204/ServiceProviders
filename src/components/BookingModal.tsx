@@ -1,4 +1,4 @@
-import { uiText } from '../i18n/uiCopy';
+import { uiText } from '../i18n/uiCopy.ts';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   X,
@@ -19,7 +19,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../firebase';
+import { db } from '../firebase.ts';
 import {
   TIME_SLOTS,
   buildScheduleLockId,
@@ -35,25 +35,25 @@ import {
   type VettedProvider,
   type TimeSlot,
   type PaymentMethod,
-} from '../utils/marketplace';
+} from '../utils/marketplace.ts';
 import {
   computeCatalogBookingEstimate,
   getAvailableSlotsForDate,
-} from '../utils/bookingLogic';
-import { useProviderServices } from '../hooks/useProviderServices';
-import { useProviderAvailability } from '../hooks/useProviderAvailability';
+} from '../utils/bookingLogic.ts';
+import { useProviderServices } from '../hooks/useProviderServices.ts';
+import { useProviderAvailability } from '../hooks/useProviderAvailability.ts';
 import type { User } from 'firebase/auth';
-import type { Translations } from '../i18n/translations';
-import { uploadMarketplacePhoto, revokePreviewObjectUrl } from '../utils/storageUpload';
+import type { Translations } from '../i18n/translations.ts';
+import { uploadMarketplacePhoto, revokePreviewObjectUrl } from '../utils/storageUpload.ts';
 import {
   getBookingSubmissionMode,
   isVerifiedAuthUser,
   mapFirebaseAuthError,
   mapProfileSaveError,
-} from '../utils/authHelpers';
-import { validateBookingStep, type BookingWizardStep } from '../utils/uxHelpers';
-import { isServiceDirectBookable } from '../utils/bookingModeRules';
-import { useToast } from './ToastProvider';
+} from '../utils/authHelpers.ts';
+import { validateBookingStep, type BookingWizardStep } from '../utils/uxHelpers.ts';
+import { isServiceDirectBookable } from '../utils/bookingModeRules.ts';
+import { useToast } from './ToastProvider.tsx';
 
 interface BookingModalProps {
   provider: VettedProvider;
@@ -114,7 +114,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const { schedule: providerSchedule } = useProviderAvailability(provider.id, lang);
 
   const todayIso = useMemo(() => getTodayIsoDate(), []);
-  const preGeneratedIds = useMemo(() => generateBookingIds(), [provider.id]);
+  const preGeneratedIds = useMemo(() => {
+    void provider.id;
+    return generateBookingIds();
+  }, [provider.id]);
   const submissionMode = getBookingSubmissionMode(firebaseUser);
 
   const [clientName, setClientName] = useState(

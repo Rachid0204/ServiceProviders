@@ -1,4 +1,4 @@
-import { uiText, interpolateCopy } from '../../i18n/uiCopy';
+import { uiText, interpolateCopy } from '../../i18n/uiCopy.ts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
@@ -34,13 +34,13 @@ import {
   type PaymentStatus,
   type UserProfileRecord,
   type UserRole,
-} from '../../utils/marketplace';
-import type { Translations } from '../../i18n/translations';
-import type { SaveProfileInput } from '../../hooks/useMarketplaceAuth';
-import { useToast } from '../ToastProvider';
-import { QuoteAgreementCard } from '../QuoteAgreementCard';
-import { ClientQuickProfileBar } from './ClientQuickProfileBar';
-import { ClientJobsTab } from './ClientJobsTab';
+} from '../../utils/marketplace.ts';
+import type { Translations } from '../../i18n/translations.ts';
+import type { SaveProfileInput } from '../../hooks/useMarketplaceAuth.ts';
+import { useToast } from '../ToastProvider.tsx';
+import { QuoteAgreementCard } from '../QuoteAgreementCard.tsx';
+import { ClientQuickProfileBar } from './ClientQuickProfileBar.tsx';
+import { ClientJobsTab } from './ClientJobsTab.tsx';
 
 interface ClientDashboardProps {
   lang: LanguageCode;

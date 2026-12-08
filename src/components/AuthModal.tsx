@@ -1,4 +1,4 @@
-import { uiText } from '../i18n/uiCopy';
+import { uiText } from '../i18n/uiCopy.ts';
 import React, { useState, useEffect } from 'react';
 import {
   X,
@@ -8,19 +8,19 @@ import {
   CheckCircle2,
   Wrench,
 } from 'lucide-react';
-import { SharedAuthFields } from './SharedAuthFields';
-import type { LanguageCode, UserRole } from '../utils/marketplace';
-import type { Translations } from '../i18n/translations';
+import { SharedAuthFields } from './SharedAuthFields.tsx';
+import type { LanguageCode, UserRole } from '../utils/marketplace.ts';
+import type { Translations } from '../i18n/translations.ts';
 import {
   mapFirebaseAuthError,
   persistTermsAcceptedIntent,
   validateEmailPasswordInput,
-} from '../utils/authHelpers';
+} from '../utils/authHelpers.ts';
 import {
   signInWithEmail,
   signUpWithEmail,
   requestPasswordReset,
-} from '../firebase';
+} from '../firebase.ts';
 
 interface AuthModalProps {
   lang: LanguageCode;

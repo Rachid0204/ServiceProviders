@@ -1,12 +1,12 @@
 import React from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
-import { useLocale } from '../../app/providers/LocaleContext';
-import { uiText } from '../../i18n/uiCopy';
-import { buildServicesPageMeta, usePageMeta } from '../../hooks/usePageMeta';
-import { ROUTE_PATHS, resolveCategoryFromSlug } from '../../app/routePaths';
-import { ProviderDiscoverySection } from '../../components/ProviderDiscoverySection';
-import { NotFoundPage } from './NotFoundPage';
+import { useLocale } from '../../app/providers/LocaleContext.tsx';
+import { uiText } from '../../i18n/uiCopy.ts';
+import { buildServicesPageMeta, usePageMeta } from '../../hooks/usePageMeta.ts';
+import { ROUTE_PATHS, resolveCategoryFromSlug } from '../../app/routePaths.ts';
+import { ProviderDiscoverySection } from '../../components/ProviderDiscoverySection.tsx';
+import { NotFoundPage } from './NotFoundPage.tsx';
 
 export const ServicesPage: React.FC = () => {
   const { lang, t, isAr } = useLocale();

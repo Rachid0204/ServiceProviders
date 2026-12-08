@@ -13,7 +13,7 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, reportFirestoreError, OperationType } from '../firebase';
+import { db, reportFirestoreError, OperationType } from '../firebase.ts';
 import {
   isSafeImageUrl,
   validateDisputeInput,
@@ -22,9 +22,9 @@ import {
   type DisputeRecord,
   type DisputeStatus,
   type LanguageCode,
-} from '../utils/marketplace';
-import { isVerifiedAuthUser } from '../utils/authHelpers';
-import { dispatchUserNotification } from './useNotifications';
+} from '../utils/marketplace.ts';
+import { isVerifiedAuthUser } from '../utils/authHelpers.ts';
+import { dispatchUserNotification } from './useNotifications.ts';
 
 function formatTs(ts: unknown): string {
   if (ts && typeof ts === 'object' && 'toDate' in ts) {

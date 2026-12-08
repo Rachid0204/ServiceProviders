@@ -10,24 +10,24 @@ import {
   ShieldCheck,
   ExternalLink,
 } from 'lucide-react';
-import { uiText } from '../../i18n/uiCopy';
-import { useLocale } from '../../app/providers/LocaleContext';
-import { useAuthSession } from '../../app/providers/AuthSessionContext';
-import { useBookingsDomain } from '../../app/providers/BookingsContext';
-import { useInboxNotifications } from '../../app/providers/InboxNotificationsContext';
-import { useProvidersDomain } from '../../app/providers/ProvidersContext';
-import { useDisputes } from '../../hooks/useDisputes';
+import { uiText } from '../../i18n/uiCopy.ts';
+import { useLocale } from '../../app/providers/LocaleContext.tsx';
+import { useAuthSession } from '../../app/providers/AuthSessionContext.tsx';
+import { useBookingsDomain } from '../../app/providers/BookingsContext.tsx';
+import { useInboxNotifications } from '../../app/providers/InboxNotificationsContext.tsx';
+import { useProvidersDomain } from '../../app/providers/ProvidersContext.tsx';
+import { useDisputes } from '../../hooks/useDisputes.ts';
 import {
   DISPUTE_REASONS,
   type DisputeReason,
-} from '../../utils/marketplace';
-import { uploadMarketplacePhoto } from '../../utils/storageUpload';
-import { QuoteAgreementCard } from '../../components/QuoteAgreementCard';
+} from '../../utils/marketplace.ts';
+import { uploadMarketplacePhoto } from '../../utils/storageUpload.ts';
+import { QuoteAgreementCard } from '../../components/QuoteAgreementCard.tsx';
 import {
   buildSupportWhatsAppUrl,
   getSupportStatusLabel,
   simplifySupportStatus,
-} from '../../utils/supportHelpers';
+} from '../../utils/supportHelpers.ts';
 
 function getReasonLabel(reason: DisputeReason, isAr: boolean): string {
   switch (reason) {

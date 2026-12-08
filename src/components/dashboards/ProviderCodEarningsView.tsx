@@ -1,11 +1,11 @@
 import React, { useMemo } from 'react';
 import { Banknote, Download } from 'lucide-react';
-import { uiText } from '../../i18n/uiCopy';
+import { uiText } from '../../i18n/uiCopy.ts';
 import {
   formatMadCurrency,
   type BookingRecord,
   type LanguageCode,
-} from '../../utils/marketplace';
+} from '../../utils/marketplace.ts';
 
 interface ProviderCodEarningsViewProps {
   lang: LanguageCode;

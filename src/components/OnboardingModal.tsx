@@ -1,5 +1,5 @@
-import { uiText, interpolateCopy } from '../i18n/uiCopy';
-import React, { useState, useEffect } from 'react';
+import { uiText, interpolateCopy } from '../i18n/uiCopy.ts';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ShieldCheck,
   Wrench,
@@ -25,23 +25,23 @@ import {
   type ServiceCategory,
   type UserProfileRecord,
   type UserRole,
-} from '../utils/marketplace';
-import type { Translations } from '../i18n/translations';
+} from '../utils/marketplace.ts';
+import type { Translations } from '../i18n/translations.ts';
 import {
   mapFirebaseAuthError,
   mapProfileSaveError,
   isVerifiedAuthUser,
   getInitialOnboardingFormState,
   validateEmailPasswordInput,
-} from '../utils/authHelpers';
+} from '../utils/authHelpers.ts';
 import {
   resendVerificationEmail,
   reloadCurrentUser,
   signInWithEmail,
   signUpWithEmail,
   requestPasswordReset,
-} from '../firebase';
-import { resolveProfileSaveRole } from '../utils/profileLogic';
+} from '../firebase.ts';
+import { resolveProfileSaveRole } from '../utils/profileLogic.ts';
 
 interface OnboardingFormProps {
   lang: LanguageCode;
@@ -120,8 +120,17 @@ export const OnboardingForm: React.FC<OnboardingFormProps> = ({
     setLanguagePref(lang);
   }, [lang]);
 
+  const firebaseUserRef = useRef(firebaseUser);
+  firebaseUserRef.current = firebaseUser;
+  const langRef = useRef(lang);
+  langRef.current = lang;
+
   useEffect(() => {
-    const next = getInitialOnboardingFormState(currentProfile, firebaseUser, lang);
+    const next = getInitialOnboardingFormState(
+      currentProfile,
+      firebaseUserRef.current,
+      langRef.current
+    );
     setFullName(next.fullName);
     setPhone(next.phone);
     setCity(next.city);

@@ -18,10 +18,10 @@ import {
   useLocale,
   useModalsState,
   useWorkspaceNav,
-} from '../app/providers/MarketplaceContext';
-import { ROUTE_PATHS } from '../app/routePaths';
-import { uiText } from '../i18n/uiCopy';
-import { resolveActiveWorkspaceMode } from '../utils/uxHelpers';
+} from '../app/providers/MarketplaceContext.tsx';
+import { ROUTE_PATHS } from '../app/routePaths.ts';
+import { uiText } from '../i18n/uiCopy.ts';
+import { resolveActiveWorkspaceMode } from '../utils/uxHelpers.ts';
 
 /**
  * Sticky mobile bottom navigation bar (< 768px) replacing top-bar links:

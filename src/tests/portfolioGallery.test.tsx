@@ -1,14 +1,14 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { BeforeAfterSlider } from '../components/BeforeAfterSlider';
-import { PortfolioGalleryShowcase } from '../components/PortfolioGalleryShowcase';
-import { ProviderCardPhotosSection } from '../components/dashboards/ProviderCardMediaSkills';
-import { ProviderCard } from '../components/ProviderCard';
-import { ToastProvider } from '../components/ToastProvider';
-import { TRANSLATIONS } from '../i18n/translations';
-import type { VettedProvider } from '../utils/marketplace';
-import type { PortfolioGalleryItem } from '../utils/portfolioGallery';
+import { BeforeAfterSlider } from '../components/BeforeAfterSlider.tsx';
+import { PortfolioGalleryShowcase } from '../components/PortfolioGalleryShowcase.tsx';
+import { ProviderCardPhotosSection } from '../components/dashboards/ProviderCardMediaSkills.tsx';
+import { ProviderCard } from '../components/ProviderCard.tsx';
+import { ToastProvider } from '../components/ToastProvider.tsx';
+import { TRANSLATIONS } from '../i18n/translations.ts';
+import type { VettedProvider } from '../utils/marketplace.ts';
+import type { PortfolioGalleryItem } from '../utils/portfolioGallery.ts';
 
 const SAMPLE_PROVIDER: VettedProvider = {
   uid: 'maalem-karim-casa',

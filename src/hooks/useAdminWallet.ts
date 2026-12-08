@@ -9,8 +9,8 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, reportFirestoreError, OperationType } from '../firebase';
-import { MAX_LEAD_UNLOCKS } from '../config/pricing';
+import { db, reportFirestoreError, OperationType } from '../firebase.ts';
+import { MAX_LEAD_UNLOCKS } from '../config/pricing.ts';
 import type {
   LeadRecord,
   LeadRefundResult,
@@ -21,13 +21,13 @@ import type {
   TopupRequest,
   TopupStatus,
   WelcomeBonusResult,
-} from '../types/wallet';
+} from '../types/wallet.ts';
 import type {
   JobUrgency,
   MoroccanCity,
   ServiceCategory,
   TimeSlot,
-} from '../utils/marketplace';
+} from '../utils/marketplace.ts';
 
 function formatIso(ts: unknown): string {
   if (ts && typeof ts === 'object' && 'toDate' in ts) {

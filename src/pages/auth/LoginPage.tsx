@@ -1,4 +1,4 @@
-import { uiText } from '../../i18n/uiCopy';
+import { uiText } from '../../i18n/uiCopy.ts';
 import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -8,18 +8,18 @@ import {
   LogIn,
   ShieldCheck,
 } from 'lucide-react';
-import { SharedAuthFields } from '../../components/SharedAuthFields';
+import { SharedAuthFields } from '../../components/SharedAuthFields.tsx';
 import {
   useAuthSession,
   useLocale,
   useWorkspaceNav,
-} from '../../app/providers/MarketplaceContext';
-import { ROUTE_PATHS, sanitizeRedirectPath } from '../../app/routePaths';
+} from '../../app/providers/MarketplaceContext.tsx';
+import { ROUTE_PATHS, sanitizeRedirectPath } from '../../app/routePaths.ts';
 import {
   mapFirebaseAuthError,
   validateEmailPasswordInput,
-} from '../../utils/authHelpers';
-import { requestPasswordReset, signInWithEmail } from '../../firebase';
+} from '../../utils/authHelpers.ts';
+import { requestPasswordReset, signInWithEmail } from '../../firebase.ts';
 
 function getRedirectBannerCopy(redirectTarget: string, isAr: boolean): string | null {
   if (!redirectTarget) return null;

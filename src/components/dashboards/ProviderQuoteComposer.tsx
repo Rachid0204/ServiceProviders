@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Calendar, ChevronDown, ChevronUp, Clock, ShieldCheck, Wrench } from 'lucide-react';
-import { uiText } from '../../i18n/uiCopy';
+import { uiText } from '../../i18n/uiCopy.ts';
 import {
   TIME_SLOTS,
   computeQuotationTotals,
@@ -8,8 +8,8 @@ import {
   getTodayIsoDate,
   type LanguageCode,
   type TimeSlot,
-} from '../../utils/marketplace';
-import type { Translations } from '../../i18n/translations';
+} from '../../utils/marketplace.ts';
+import type { Translations } from '../../i18n/translations.ts';
 
 interface ProviderQuoteComposerProps {
   lang: LanguageCode;

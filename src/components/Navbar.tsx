@@ -1,4 +1,4 @@
-import { interpolateCopy, uiText } from '../i18n/uiCopy';
+import { interpolateCopy, uiText } from '../i18n/uiCopy.ts';
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -26,12 +26,12 @@ import {
   useLocale,
   useModalsState,
   useWorkspaceNav,
-} from '../app/providers/MarketplaceContext';
-import { ROUTE_PATHS, getProviderTabFromPathname } from '../app/routePaths';
+} from '../app/providers/MarketplaceContext.tsx';
+import { ROUTE_PATHS, getProviderTabFromPathname } from '../app/routePaths.ts';
 import {
   resolveActiveWorkspaceMode,
   type ActiveWorkspaceMode,
-} from '../utils/uxHelpers';
+} from '../utils/uxHelpers.ts';
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);

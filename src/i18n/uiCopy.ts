@@ -1,5 +1,5 @@
-import type { LanguageCode } from '../utils/marketplace';
-import type { UiCopyDictionary } from './uiCopy.fr';
+import type { LanguageCode } from '../utils/marketplace.ts';
+import type { UiCopyDictionary } from './uiCopy.fr.ts';
 
 export type { UiCopyDictionary };
 
@@ -65,8 +65,8 @@ export async function loadUiCopy(lang: LanguageCode): Promise<UiCopyDictionary> 
 
   const promise = (
     lang === 'ar'
-      ? import('./uiCopy.ar').then((mod) => mod.UI_COPY_AR)
-      : import('./uiCopy.fr').then((mod) => mod.UI_COPY_FR)
+      ? import('./uiCopy.ar.ts').then((mod) => mod.UI_COPY_AR)
+      : import('./uiCopy.fr.ts').then((mod) => mod.UI_COPY_FR)
   ).then((dict) => {
     loadedDictionaries[lang] = dict;
     delete inflightLoads[lang];

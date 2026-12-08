@@ -1,6 +1,6 @@
 import React from 'react';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
-import { uiText } from '../../i18n/uiCopy';
+import { uiText } from '../../i18n/uiCopy.ts';
 import {
   MOROCCAN_CITIES,
   SERVICE_CATEGORIES,
@@ -8,8 +8,8 @@ import {
   type LanguageCode,
   type MoroccanCity,
   type ServiceCategory,
-} from '../../utils/marketplace';
-import type { Translations } from '../../i18n/translations';
+} from '../../utils/marketplace.ts';
+import type { Translations } from '../../i18n/translations.ts';
 
 interface ProviderLeadsFilterDrawerProps {
   lang: LanguageCode;

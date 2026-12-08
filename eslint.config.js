@@ -9,7 +9,14 @@ export default [
   },
   firebaseRulesPlugin.configs['flat/recommended'],
   {
-    files: ['src/**/*.{ts,tsx}', 'server.ts'],
+    files: [
+      'src/**/*.{ts,tsx}',
+      'server.ts',
+      'api/**/*.ts',
+      'scripts/**/*.ts',
+      'vite.config.ts',
+      'vitest.config.ts',
+    ],
     languageOptions: {
       parser: tsParser,
       parserOptions: {

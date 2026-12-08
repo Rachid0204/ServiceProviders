@@ -4,17 +4,17 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import type { User } from 'firebase/auth';
-import { TRANSLATIONS } from '../i18n/translations';
-import { VETTED_PROVIDERS } from '../data/providers';
-import type { UserProfileRecord } from '../utils/marketplace';
-import { DEFAULT_SYSTEM_SETTINGS } from '../utils/systemSettings';
+import { TRANSLATIONS } from '../i18n/translations.ts';
+import { VETTED_PROVIDERS } from '../data/providers.ts';
+import type { UserProfileRecord } from '../utils/marketplace.ts';
+import { DEFAULT_SYSTEM_SETTINGS } from '../utils/systemSettings.ts';
 import {
   MarketplaceContext,
   type MarketplaceContextValue,
-} from '../app/providers/MarketplaceContext';
-import { AppRouter } from '../app/router';
+} from '../app/providers/MarketplaceContext.tsx';
+import { AppRouter } from '../app/router.tsx';
 
-vi.mock('../firebase', () => ({
+vi.mock('../firebase.ts', () => ({
   db: {},
   auth: {},
   storage: {},
@@ -296,7 +296,7 @@ describe('Phase 7 Production Readiness: Arabic RTL, Landmarks & Critical Journey
   });
 
   it('AUD-015: BookingModal does not render the demo sample photo button while preserving real photo upload', async () => {
-    const { BookingModal } = await import('../components/BookingModal');
+    const { BookingModal } = await import('../components/BookingModal.tsx');
     const mockUser = { uid: 'c-1', email: 'salma@test.ma', emailVerified: true } as unknown as User;
     const mockProfile: UserProfileRecord = {
       uid: 'c-1',
@@ -320,14 +320,16 @@ describe('Phase 7 Production Readiness: Arabic RTL, Landmarks & Critical Journey
       />
     );
 
-    expect(
-      screen.queryByRole('button', { name: TRANSLATIONS.fr.attachSamplePhotoBtn })
-    ).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', { name: TRANSLATIONS.fr.attachSamplePhotoBtn })
+      ).not.toBeInTheDocument();
+    });
   });
 
   it('saveSystemSettings accepts empty supportWhatsAppPhone, normalizes valid Moroccan phones, and rejects malformed non-empty phones', async () => {
     const { setDoc } = await import('firebase/firestore');
-    const { useAdminData } = await import('../hooks/useAdminData');
+    const { useAdminData } = await import('../hooks/useAdminData.ts');
     const setDocMock = vi.mocked(setDoc);
     setDocMock.mockClear();
 
@@ -408,7 +410,7 @@ describe('Phase 7 Production Readiness: Arabic RTL, Landmarks & Critical Journey
   });
 
   it('Footer hides WhatsApp support CTAs when supportWhatsAppUrl is empty and shows them when configured', async () => {
-    const { Footer } = await import('../components/Footer');
+    const { Footer } = await import('../components/Footer.tsx');
     const { unmount } = render(
       <MemoryRouter>
         <MarketplaceContext.Provider
@@ -443,10 +445,10 @@ describe('Phase 7 Production Readiness: Arabic RTL, Landmarks & Critical Journey
 
   it('AUD-011: AuthModal requires Law 09-08 terms checkbox in signup mode before creating an account', async () => {
     const user = userEvent.setup();
-    const { AuthModal } = await import('../components/AuthModal');
-    const { signUpWithEmail } = await import('../firebase');
+    const { AuthModal } = await import('../components/AuthModal.tsx');
+    const { signUpWithEmail } = await import('../firebase.ts');
     const { hasPendingTermsAcceptedIntent, clearTermsAcceptedIntent } = await import(
-      '../utils/authHelpers'
+      '../utils/authHelpers.ts'
     );
     clearTermsAcceptedIntent();
     const signUpMock = vi.mocked(signUpWithEmail);
@@ -491,7 +493,7 @@ describe('Phase 7 Production Readiness: Arabic RTL, Landmarks & Critical Journey
 
   it('AUD-013: acceptProposalAndCreateBooking auto-rejects competing pending proposals and notifies competing providers', async () => {
     const { getDocs, runTransaction, writeBatch, setDoc } = await import('firebase/firestore');
-    const { useJobPosts } = await import('../hooks/useJobPosts');
+    const { useJobPosts } = await import('../hooks/useJobPosts.ts');
 
     const runTxMock = vi.mocked(runTransaction);
     const getDocsMock = vi.mocked(getDocs);
@@ -643,12 +645,12 @@ describe('Phase 7 Production Readiness: Arabic RTL, Landmarks & Critical Journey
 
   it('AUD-016: ProviderCard masks phone numbers until explicit click-to-reveal and PlatformSettingsModule enforces super_admin gate', async () => {
     const user = userEvent.setup();
-    const { ProviderCard } = await import('../components/ProviderCard');
+    const { ProviderCard } = await import('../components/ProviderCard.tsx');
     const { PlatformSettingsModule } = await import(
-      '../components/admin/PlatformSettingsModule'
+      '../components/admin/PlatformSettingsModule.tsx'
     );
     const { getDefaultSystemConfigBundle } = await import(
-      '../utils/adminDashboardHelpers'
+      '../utils/adminDashboardHelpers.ts'
     );
 
     const providerWithPhone = {
@@ -740,10 +742,10 @@ describe('Phase 7 Production Readiness: Arabic RTL, Landmarks & Critical Journey
       'firebase/firestore'
     );
     const { PROVIDERS_PAGE_SIZE, mapFirestoreProviderDoc, useProviders } = await import(
-      '../hooks/useProviders'
+      '../hooks/useProviders.ts'
     );
-    const { useJobPosts } = await import('../hooks/useJobPosts');
-    const { ProviderCard } = await import('../components/ProviderCard');
+    const { useJobPosts } = await import('../hooks/useJobPosts.ts');
+    const { ProviderCard } = await import('../components/ProviderCard.tsx');
 
     expect(PROVIDERS_PAGE_SIZE).toBe(24);
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SERVICE_CATEGORIES } from './marketplace';
+import { SERVICE_CATEGORIES } from './marketplace.ts';
 import {
   CREDIBLE_PROVIDER_COUNT_THRESHOLD,
   TRADE_META,
@@ -8,7 +8,7 @@ import {
   formatMaalemCount,
   formatProviderResultsLabel,
   shouldShowRawProviderCount,
-} from './tradeMeta';
+} from './tradeMeta.ts';
 
 test('TRADE_META covers all 12 service categories with unique icons and non-empty FR/AR labels', () => {
   const icons = new Set();

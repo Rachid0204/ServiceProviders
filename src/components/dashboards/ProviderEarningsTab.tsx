@@ -1,4 +1,4 @@
-import { uiText, interpolateCopy } from '../../i18n/uiCopy';
+import { uiText, interpolateCopy } from '../../i18n/uiCopy.ts';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Building2, CheckCircle2 } from 'lucide-react';
 import {
@@ -13,7 +13,7 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, OperationType, reportFirestoreError } from '../../firebase';
+import { db, OperationType, reportFirestoreError } from '../../firebase.ts';
 import {
   buildWithdrawalRequestId,
   computeProviderEarningsBreakdown,
@@ -21,10 +21,10 @@ import {
   type BookingRecord,
   type LanguageCode,
   type VettedProvider,
-} from '../../utils/marketplace';
-import type { SystemSettingsRecord } from '../../utils/adminMetrics';
-import { isVerifiedAuthUser, mapProfileSaveError } from '../../utils/authHelpers';
-import { ProviderCodEarningsView } from './ProviderCodEarningsView';
+} from '../../utils/marketplace.ts';
+import type { SystemSettingsRecord } from '../../utils/adminMetrics.ts';
+import { isVerifiedAuthUser, mapProfileSaveError } from '../../utils/authHelpers.ts';
+import { ProviderCodEarningsView } from './ProviderCodEarningsView.tsx';
 
 interface ProviderWithdrawalItem {
   id: string;

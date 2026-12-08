@@ -1,4 +1,4 @@
-import type { UiCopyDictionary } from './uiCopy.fr';
+import type { UiCopyDictionary } from './uiCopy.fr.ts';
 
 /**
  * Arabic (ar) UI copy dictionary — dynamically imported on demand (AUD-P2-03).

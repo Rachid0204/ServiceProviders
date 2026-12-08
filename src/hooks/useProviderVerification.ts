@@ -7,13 +7,13 @@ import {
   serverTimestamp,
   type Timestamp,
 } from 'firebase/firestore';
-import { db, reportFirestoreError, OperationType } from '../firebase';
+import { db, reportFirestoreError, OperationType } from '../firebase.ts';
 import {
   maskMoroccanCin,
   type KycVerificationStatus,
   type LanguageCode,
   type ProviderKycDocumentRecord,
-} from '../utils/marketplace';
+} from '../utils/marketplace.ts';
 
 export interface SubmitKycDossierInput {
   cinNumberRaw: string;

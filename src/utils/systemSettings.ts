@@ -6,8 +6,8 @@ import {
   WELCOME_BONUS_CREDITS,
   type DynamicPricingConfigInput,
   type TopupInstructionsConfig,
-} from '../config/pricing';
-import { isValidMoroccanPhone, normalizeMoroccanPhone } from './marketplace';
+} from '../config/pricing.ts';
+import { isValidMoroccanPhone, normalizeMoroccanPhone } from './marketplace.ts';
 
 export const DEFAULT_ADMIN_EMAIL_PLACEHOLDER = 'admin@moul-lkhedma.ma';
 

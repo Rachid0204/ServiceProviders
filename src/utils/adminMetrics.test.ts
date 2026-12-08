@@ -6,9 +6,9 @@ import {
   flattenProviderReviews,
   generateBookingsCsv,
   recalculateRatingAfterReviewRemoval,
-} from './adminMetrics';
-import { VETTED_PROVIDERS } from '../data/providers';
-import type { BookingRecord, UserProfileRecord } from './marketplace';
+} from './adminMetrics.ts';
+import { VETTED_PROVIDERS } from '../data/providers.ts';
+import type { BookingRecord, UserProfileRecord } from './marketplace.ts';
 
 const SAMPLE_BOOKINGS: BookingRecord[] = [
   {
@@ -233,7 +233,7 @@ test('recalculateRatingAfterReviewRemoval accurately recalculates average and ha
 
 test('SystemSettings optional supportWhatsAppPhone accepts empty string, normalizes valid Moroccan phones, and rejects malformed non-empty phones', async () => {
   const { DEFAULT_SYSTEM_SETTINGS, validateOptionalSupportWhatsAppPhone } = await import(
-    './systemSettings'
+    './systemSettings.ts'
   );
 
   // Default supportWhatsAppPhone must remain empty (no hardcoded fallback number)

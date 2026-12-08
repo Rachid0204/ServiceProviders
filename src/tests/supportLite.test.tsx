@@ -2,10 +2,10 @@ import React from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { DisputesPage } from '../pages/disputes/DisputesPage';
-import { SupportTriageModule } from '../components/admin/SupportTriageModule';
-import { TRANSLATIONS } from '../i18n/translations';
-import type { BookingRecord, DisputeRecord } from '../utils/marketplace';
+import { DisputesPage } from '../pages/disputes/DisputesPage.tsx';
+import { SupportTriageModule } from '../components/admin/SupportTriageModule.tsx';
+import { TRANSLATIONS } from '../i18n/translations.ts';
+import type { BookingRecord, DisputeRecord } from '../utils/marketplace.ts';
 
 const mockOpenDispute = vi.fn<
   (params: {
@@ -28,19 +28,19 @@ const mockMarketplaceState = {
   openDispute: mockOpenDispute,
 };
 
-vi.mock('../app/providers/LocaleContext', () => ({
+vi.mock('../app/providers/LocaleContext.tsx', () => ({
   useLocale: () => mockMarketplaceState,
 }));
-vi.mock('../app/providers/AuthSessionContext', () => ({
+vi.mock('../app/providers/AuthSessionContext.tsx', () => ({
   useAuthSession: () => mockMarketplaceState,
 }));
-vi.mock('../app/providers/BookingsContext', () => ({
+vi.mock('../app/providers/BookingsContext.tsx', () => ({
   useBookingsDomain: () => mockMarketplaceState,
 }));
-vi.mock('../app/providers/InboxNotificationsContext', () => ({
+vi.mock('../app/providers/InboxNotificationsContext.tsx', () => ({
   useInboxNotifications: () => mockMarketplaceState,
 }));
-vi.mock('../app/providers/ProvidersContext', () => ({
+vi.mock('../app/providers/ProvidersContext.tsx', () => ({
   useProvidersDomain: () => mockMarketplaceState,
 }));
 

@@ -1,7 +1,7 @@
 import { createContext, use, useContext } from 'react';
-import type { BookingRecord } from '../../utils/marketplace';
-import type { useBookings } from '../../hooks/useBookings';
-import { MarketplaceContext } from './MarketplaceCompatContext';
+import type { BookingRecord } from '../../utils/marketplace.ts';
+import type { useBookings } from '../../hooks/useBookings.ts';
+import { MarketplaceContext } from './MarketplaceCompatContext.ts';
 
 export interface BookingsContextValue {
   bookings: BookingRecord[];

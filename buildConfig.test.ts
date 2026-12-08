@@ -338,5 +338,84 @@ test('AUD-019 & AUD-021: proposals COLLECTION_GROUP composite index (Enterprise 
   assert.ok(ciContent.includes('npm run test:e2e'), 'CI workflow must execute npm run test:e2e');
 });
 
+test('All local TypeScript imports, exports, dynamic imports, and Vitest mocks explicitly include .ts or .tsx extensions (lint:check)', async () => {
+  const os = await import('node:os');
+  const { auditTsImportExtensions } = await import('./scripts/check-ts-extensions.mjs');
 
+  const srcResult = auditTsImportExtensions(ROOT, ['src']);
+  assert.ok(srcResult.filesScanned >= 195, `Expected src scan to cover all src files including src/pages/public (got ${srcResult.filesScanned})`);
+  assert.ok(srcResult.checkedImports >= 950, `Expected src scan to audit explicit .ts/.tsx imports (got ${srcResult.checkedImports})`);
+  assert.deepEqual(srcResult.violations, []);
+
+  const liveResult = auditTsImportExtensions(ROOT);
+  assert.ok(liveResult.filesScanned >= 200, 'Expected check-ts-extensions to scan all workspace TS files');
+  assert.deepEqual(
+    liveResult.violations,
+    [],
+    `Found extensionless local TypeScript imports:\n${liveResult.violations
+      .map((v: { file: string; line: number; specifier: string; expected: string }) => `${v.file}:${v.line} ${v.specifier} -> ${v.expected}`)
+      .join('\n')}`
+  );
+
+  // Verify negative-case detection on a temporary fixture including a nested pages/public directory
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-ext-check-'));
+  try {
+    fs.mkdirSync(path.join(tmpDir, 'src/pages/public'), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, 'src/helper.ts'), 'export const x = 1;\n', 'utf8');
+    fs.writeFileSync(path.join(tmpDir, 'src/Widget.tsx'), 'export const Widget = () => null;\n', 'utf8');
+    fs.writeFileSync(
+      path.join(tmpDir, 'src/pages/public/Landing.tsx'),
+      "import { x } from '../../helper';\nimport { Widget } from '../../Widget';\nexport { x, Widget };\n",
+      'utf8'
+    );
+    const badResult = auditTsImportExtensions(tmpDir, ['src']);
+    assert.equal(badResult.violations.length, 2);
+    assert.equal(badResult.violations[0].expected, '../../helper.ts');
+    assert.equal(badResult.violations[1].expected, '../../Widget.tsx');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('package.json build/lint scripts align with tsconfig.json allowImportingTsExtensions, lint:check, and Vite alias config', () => {
+  const pkgJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
+    scripts?: Record<string, string>;
+  };
+  const tsConfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'tsconfig.json'), 'utf8')) as {
+    compilerOptions?: {
+      moduleResolution?: string;
+      allowImportingTsExtensions?: boolean;
+      noEmit?: boolean;
+      types?: string[];
+      paths?: Record<string, string[]>;
+    };
+  };
+  const viteConfigSource = fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf8');
+
+  assert.equal(tsConfig.compilerOptions?.moduleResolution, 'bundler');
+  assert.equal(tsConfig.compilerOptions?.allowImportingTsExtensions, true);
+  assert.equal(tsConfig.compilerOptions?.noEmit, true);
+  assert.ok(tsConfig.compilerOptions?.types?.includes('vite/client'));
+  assert.ok(tsConfig.compilerOptions?.types?.includes('node'));
+  assert.deepEqual(tsConfig.compilerOptions?.paths?.['@/*'], ['./*']);
+  assert.ok(viteConfigSource.includes("'@': path.resolve(rootDir, '.')"));
+
+  assert.equal(pkgJson.scripts?.['lint:check'], 'node scripts/check-ts-extensions.mjs src');
+  assert.ok(pkgJson.scripts?.lint?.includes('npm run lint:check'));
+
+  for (const scriptName of ['typecheck', 'build', 'build:client', 'lint'] as const) {
+    const cmd = pkgJson.scripts?.[scriptName] || '';
+    assert.ok(
+      cmd.includes('tsc --noEmit --allowImportingTsExtensions -p tsconfig.json'),
+      `package.json script "${scriptName}" must run "tsc --noEmit --allowImportingTsExtensions -p tsconfig.json" (got "${cmd}")`
+    );
+  }
+  for (const buildScript of ['build', 'build:client'] as const) {
+    const cmd = pkgJson.scripts?.[buildScript] || '';
+    assert.ok(
+      cmd.indexOf('tsc --noEmit') !== -1 && cmd.indexOf('tsc --noEmit') < cmd.indexOf('vite build'),
+      `package.json script "${buildScript}" must run "tsc --noEmit" before "vite build" (got "${cmd}")`
+    );
+  }
+});
 

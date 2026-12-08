@@ -11,8 +11,8 @@ import {
   getBookingHistoryBucket,
   filterAndSortBookingHistory,
   computeClientBookingHistorySummary,
-} from './profileLogic';
-import type { BookingRecord, UserProfileRecord } from './marketplace';
+} from './profileLogic.ts';
+import type { BookingRecord, UserProfileRecord } from './marketplace.ts';
 
 function makeBooking(overrides: Partial<BookingRecord>): BookingRecord {
   return {

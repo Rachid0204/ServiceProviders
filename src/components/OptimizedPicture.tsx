@@ -1,5 +1,5 @@
 import React from 'react';
-import { getLocalWebpUrl } from '../utils/imageSources';
+import { getLocalWebpUrl } from '../utils/imageSources.ts';
 
 export interface OptimizedPictureProps
   extends React.ImgHTMLAttributes<HTMLImageElement> {

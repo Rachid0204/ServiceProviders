@@ -13,7 +13,7 @@ import {
   isProPassActive,
   isUnreachableFlagWindowOpen,
   isValidArtisanRefCodeFormat,
-} from '../config/pricing';
+} from '../config/pricing.ts';
 import {
   InMemoryWalletStore,
   WalletEngineError,
@@ -24,7 +24,7 @@ import {
   refundLeadTransaction,
   rejectTopupTransaction,
   unlockLeadTransaction,
-} from '../server/walletEngine';
+} from '../server/walletEngine.ts';
 
 test('Dynamic creditCost tiers cover small repair, standard, urgent SOS 24h, and large projects', () => {
   assert.equal(computeLeadCreditCost({ budgetMad: 200, urgency: 'this_week' }), 1);

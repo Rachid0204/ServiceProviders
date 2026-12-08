@@ -2,16 +2,16 @@ import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { User } from 'firebase/auth';
-import { TRANSLATIONS } from '../i18n/translations';
-import { uiText } from '../i18n/uiCopy';
-import { VETTED_PROVIDERS } from '../data/providers';
-import { ToastProvider } from '../components/ToastProvider';
-import { BookingDetailModal } from '../components/BookingLifecycleModals';
-import { ProviderMissionsTab } from '../components/dashboards/ProviderMissionsTab';
-import { ClientDashboard } from '../components/dashboards/ClientDashboard';
-import { ClientBookingHistorySection } from '../components/profile/ClientBookingHistorySection';
-import { ReviewModal } from '../components/ReviewModal';
-import type { BookingRecord, BookingStatus, VettedProvider } from '../utils/marketplace';
+import { TRANSLATIONS } from '../i18n/translations.ts';
+import { uiText } from '../i18n/uiCopy.ts';
+import { VETTED_PROVIDERS } from '../data/providers.ts';
+import { ToastProvider } from '../components/ToastProvider.tsx';
+import { BookingDetailModal } from '../components/BookingLifecycleModals.tsx';
+import { ProviderMissionsTab } from '../components/dashboards/ProviderMissionsTab.tsx';
+import { ClientDashboard } from '../components/dashboards/ClientDashboard.tsx';
+import { ClientBookingHistorySection } from '../components/profile/ClientBookingHistorySection.tsx';
+import { ReviewModal } from '../components/ReviewModal.tsx';
+import type { BookingRecord, BookingStatus, VettedProvider } from '../utils/marketplace.ts';
 
 const MOCK_PROVIDER: VettedProvider = {
   ...VETTED_PROVIDERS[0],

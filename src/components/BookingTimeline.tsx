@@ -1,4 +1,4 @@
-import { uiText } from '../i18n/uiCopy';
+import { uiText } from '../i18n/uiCopy.ts';
 import React from 'react';
 import { CheckCircle2, Clock, Play, Star, XCircle, Circle } from 'lucide-react';
 import type {
@@ -6,9 +6,9 @@ import type {
   BookingStatus,
   JobPostRecord,
   LanguageCode,
-} from '../utils/marketplace';
-import type { Translations } from '../i18n/translations';
-import { getCompactBookingStepState } from '../utils/uxHelpers';
+} from '../utils/marketplace.ts';
+import type { Translations } from '../i18n/translations.ts';
+import { getCompactBookingStepState } from '../utils/uxHelpers.ts';
 
 const ORDERED_STEPS: BookingStatus[] = [
   'pending',

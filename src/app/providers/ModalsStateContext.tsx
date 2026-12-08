@@ -15,8 +15,8 @@ import type {
   ServiceCategory,
   UserRole,
   VettedProvider,
-} from '../../utils/marketplace';
-import { MarketplaceContext } from './MarketplaceCompatContext';
+} from '../../utils/marketplace.ts';
+import { MarketplaceContext } from './MarketplaceCompatContext.ts';
 
 export interface PostJobModalDefaults {
   category?: ServiceCategory;

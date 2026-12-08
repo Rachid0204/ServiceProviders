@@ -14,7 +14,7 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, reportFirestoreError, OperationType } from '../firebase';
+import { db, reportFirestoreError, OperationType } from '../firebase.ts';
 import {
   isSafeImageUrl,
   type DisputeReason,
@@ -23,15 +23,15 @@ import {
   type KycVerificationStatus,
   type ProviderKycDocumentRecord,
   type UserProfileRecord,
-} from '../utils/marketplace';
+} from '../utils/marketplace.ts';
 import {
   DEFAULT_ADMIN_EMAIL_PLACEHOLDER,
   type AdminActionType,
   type AdminModerationReportItem,
   type AdminTargetCollection,
-} from '../utils/adminMetrics';
-import { dispatchUserNotification } from './useNotifications';
-import { triggerAdminWelcomeBonusApi } from './useAdminWallet';
+} from '../utils/adminMetrics.ts';
+import { dispatchUserNotification } from './useNotifications.ts';
+import { triggerAdminWelcomeBonusApi } from './useAdminWallet.ts';
 
 function formatTs(ts: unknown): string {
   if (ts && typeof ts === 'object' && 'toDate' in ts) {

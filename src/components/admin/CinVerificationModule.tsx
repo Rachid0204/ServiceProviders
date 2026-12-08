@@ -6,7 +6,6 @@ import {
   Maximize2,
   MessageCircle,
   RotateCw,
-  ShieldCheck,
   X,
   XCircle,
   ZoomIn,
@@ -15,17 +14,17 @@ import {
 import {
   CIN_REJECTION_REASONS,
   type CinRejectionReasonCode,
-} from '../../types/admin';
-import type { ProviderWallet } from '../../types/wallet';
+} from '../../types/admin.ts';
+import type { ProviderWallet } from '../../types/wallet.ts';
 import type {
   LanguageCode,
   ProviderKycDocumentRecord,
-} from '../../utils/marketplace';
-import type { AdminProviderExtended } from '../../hooks/useAdminConsoleData';
-import { generateArtisanRefCode } from '../../config/pricing';
-import { buildAdminCinWhatsAppUrl } from '../../utils/adminDashboardHelpers';
-import { adminText } from '../../i18n/adminCopy';
-import { interpolateCopy } from '../../i18n/uiCopy';
+} from '../../utils/marketplace.ts';
+import type { AdminProviderExtended } from '../../hooks/useAdminConsoleData.ts';
+import { generateArtisanRefCode } from '../../config/pricing.ts';
+import { buildAdminCinWhatsAppUrl } from '../../utils/adminDashboardHelpers.ts';
+import { adminText } from '../../i18n/adminCopy.ts';
+import { interpolateCopy } from '../../i18n/uiCopy.ts';
 
 interface CinVerificationModuleProps {
   lang: LanguageCode;

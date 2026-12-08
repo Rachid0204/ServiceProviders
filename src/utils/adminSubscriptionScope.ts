@@ -1,4 +1,4 @@
-import type { AdminModuleId } from '../types/admin';
+import type { AdminModuleId } from '../types/admin.ts';
 
 export interface ScopedCollectionConfig {
   enabled: boolean;

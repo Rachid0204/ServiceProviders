@@ -1,4 +1,4 @@
-import { uiText } from '../../i18n/uiCopy';
+import { uiText } from '../../i18n/uiCopy.ts';
 import React, { useState } from 'react';
 import {
   Plus,
@@ -18,9 +18,9 @@ import {
   type LanguageCode,
   type ServiceCategory,
   type ServicePricingModel,
-} from '../../utils/marketplace';
-import type { Translations } from '../../i18n/translations';
-import { useProviderServices } from '../../hooks/useProviderServices';
+} from '../../utils/marketplace.ts';
+import type { Translations } from '../../i18n/translations.ts';
+import { useProviderServices } from '../../hooks/useProviderServices.ts';
 
 interface ProviderServicesManagerProps {
   providerId: string;

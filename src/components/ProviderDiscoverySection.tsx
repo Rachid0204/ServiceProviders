@@ -1,5 +1,5 @@
-import { uiText } from '../i18n/uiCopy';
-import React, { useState, useEffect, useMemo } from 'react';
+import { uiText } from '../i18n/uiCopy.ts';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search,
@@ -13,8 +13,8 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import { countAdvancedDiscoveryFilters } from '../utils/uxHelpers';
-import { useToast } from './ToastProvider';
+import { countAdvancedDiscoveryFilters } from '../utils/uxHelpers.ts';
+import { useToast } from './ToastProvider.tsx';
 import {
   MOROCCAN_CITIES,
   SERVICE_CATEGORIES,
@@ -25,25 +25,25 @@ import {
   type ProviderSortOption,
   type ServiceCategory,
   type VettedProvider,
-} from '../utils/marketplace';
+} from '../utils/marketplace.ts';
 import {
   TRADE_META,
   getTradeShortLabel,
   formatProviderResultsLabel,
   shouldShowRawProviderCount,
-} from '../utils/tradeMeta';
+} from '../utils/tradeMeta.ts';
 import {
   useAuthSession,
   useLocale,
   useModalsState,
   useProvidersDomain,
-} from '../app/providers/MarketplaceContext';
+} from '../app/providers/MarketplaceContext.tsx';
 import {
   ROUTE_PATHS,
   buildProviderDetailPath,
   buildServiceCategoryPath,
-} from '../app/routePaths';
-import { ProviderCard } from './ProviderCard';
+} from '../app/routePaths.ts';
+import { ProviderCard } from './ProviderCard.tsx';
 
 const PAGE_SIZE = 9;
 const VALID_SORT_OPTIONS: ProviderSortOption[] = [
@@ -391,6 +391,11 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
     ]
   );
 
+  const updateQueryParamRef = useRef(updateQueryParam);
+  updateQueryParamRef.current = updateQueryParam;
+  const handleToggleNearMeRef = useRef(handleToggleNearMe);
+  handleToggleNearMeRef.current = handleToggleNearMe;
+
   const activeFilterChips = useMemo(() => {
     const chips: Array<{ key: string; label: string; onClear: () => void }> = [];
     if (selectedCategory !== 'ALL') {
@@ -414,7 +419,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
         onClear: () => {
           setSelectedCity('ALL');
           setCurrentPage(1);
-          updateQueryParam('city', null);
+          updateQueryParamRef.current('city', null);
         },
       });
     }
@@ -425,7 +430,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
         onClear: () => {
           setSearchQuery('');
           setCurrentPage(1);
-          updateQueryParam('q', null);
+          updateQueryParamRef.current('q', null);
         },
       });
     }
@@ -436,7 +441,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
         onClear: () => {
           setQuartierQuery('');
           setCurrentPage(1);
-          updateQueryParam('quartier', null);
+          updateQueryParamRef.current('quartier', null);
         },
       });
     }
@@ -457,7 +462,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
         onClear: () => {
           setVerifiedOnly(false);
           setCurrentPage(1);
-          updateQueryParam('verified', null);
+          updateQueryParamRef.current('verified', null);
         },
       });
     }
@@ -468,7 +473,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
         onClear: () => {
           setAvailableNowOnly(false);
           setCurrentPage(1);
-          updateQueryParam('available', null);
+          updateQueryParamRef.current('available', null);
         },
       });
     }
@@ -479,7 +484,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
         onClear: () => {
           setFavoritesOnly(false);
           setCurrentPage(1);
-          updateQueryParam('favorites', null);
+          updateQueryParamRef.current('favorites', null);
         },
       });
     }
@@ -488,7 +493,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
         key: 'nearMe',
         label: userCoords ? `${t.nearMeActiveBadge} · ${userCoords.label}` : t.nearMeToggle,
         onClear: () => {
-          handleToggleNearMe();
+          handleToggleNearMeRef.current();
         },
       });
     }
@@ -506,6 +511,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
     nearMeActive,
     userCoords,
     lang,
+    isAr,
     t,
     syncUrl,
     searchParams,

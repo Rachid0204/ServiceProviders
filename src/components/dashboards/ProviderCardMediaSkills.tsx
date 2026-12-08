@@ -1,11 +1,11 @@
-import { interpolateCopy, uiText } from '../../i18n/uiCopy';
+import { interpolateCopy, uiText } from '../../i18n/uiCopy.ts';
 import React from 'react';
 import { Camera, CheckCircle2, Columns2, Plus, Trash2, X } from 'lucide-react';
 import {
   CATEGORY_SUGGESTED_SKILLS,
   type LanguageCode,
   type ServiceCategory,
-} from '../../utils/marketplace';
+} from '../../utils/marketplace.ts';
 import {
   MAX_PORTFOLIO_CAPTION_LENGTH,
   MAX_PORTFOLIO_PHOTOS,
@@ -13,9 +13,9 @@ import {
   countPortfolioPhotos,
   getRemainingPortfolioPhotoSlots,
   type PortfolioGalleryItem,
-} from '../../utils/portfolioGallery';
-import type { Translations } from '../../i18n/translations';
-import { BeforeAfterSlider } from '../BeforeAfterSlider';
+} from '../../utils/portfolioGallery.ts';
+import type { Translations } from '../../i18n/translations.ts';
+import { BeforeAfterSlider } from '../BeforeAfterSlider.tsx';
 
 interface ProviderCardPhotosSectionProps {
   lang: LanguageCode;

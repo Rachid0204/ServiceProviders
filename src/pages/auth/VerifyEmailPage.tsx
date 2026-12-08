@@ -1,13 +1,13 @@
 import React from 'react';
 import { Navigate } from 'react-router-dom';
-import { VerifyEmailView } from '../../components/VerifyEmailView';
+import { VerifyEmailView } from '../../components/VerifyEmailView.tsx';
 import {
   useAuthSession,
   useLocale,
   useWorkspaceNav,
-} from '../../app/providers/MarketplaceContext';
-import { ROUTE_PATHS } from '../../app/routePaths';
-import { getDefaultDashboardForRole } from '../../utils/authHelpers';
+} from '../../app/providers/MarketplaceContext.tsx';
+import { ROUTE_PATHS } from '../../app/routePaths.ts';
+import { getDefaultDashboardForRole } from '../../utils/authHelpers.ts';
 
 export const VerifyEmailPage: React.FC = () => {
   const { lang } = useLocale();

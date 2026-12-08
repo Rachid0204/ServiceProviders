@@ -1,4 +1,4 @@
-import type { JobUrgency, LanguageCode } from '../utils/marketplace';
+import type { JobUrgency, LanguageCode } from '../utils/marketplace.ts';
 import type {
   CreditPackDefinition,
   LeadTierId,
@@ -7,7 +7,7 @@ import type {
   PaymentGatewayCheckoutSession,
   TopupMethod,
   TopupPackId,
-} from '../types/wallet';
+} from '../types/wallet.ts';
 
 export const WELCOME_BONUS_CREDITS = 3;
 export const MAX_LEAD_UNLOCKS = 3;

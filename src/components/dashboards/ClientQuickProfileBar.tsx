@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
 import { Sparkles } from 'lucide-react';
-import { uiText } from '../../i18n/uiCopy';
+import { uiText } from '../../i18n/uiCopy.ts';
 import {
   MOROCCAN_CITIES,
   validateUserProfileInput,
   type LanguageCode,
   type MoroccanCity,
-} from '../../utils/marketplace';
-import type { Translations } from '../../i18n/translations';
-import type { SaveProfileInput } from '../../hooks/useMarketplaceAuth';
-import { mapProfileSaveError } from '../../utils/authHelpers';
+} from '../../utils/marketplace.ts';
+import type { Translations } from '../../i18n/translations.ts';
+import type { SaveProfileInput } from '../../hooks/useMarketplaceAuth.ts';
+import { mapProfileSaveError } from '../../utils/authHelpers.ts';
 
 interface ClientQuickProfileBarProps {
   lang: LanguageCode;

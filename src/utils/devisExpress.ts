@@ -5,7 +5,7 @@ import {
   type LanguageCode,
   type QuoteAgreementRecord,
   type TimeSlot,
-} from './marketplace';
+} from './marketplace.ts';
 
 export type { QuoteAgreementRecord };
 

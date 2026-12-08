@@ -14,15 +14,15 @@ import {
   DEFAULT_TOPUP_INSTRUCTIONS,
   buildTopupReceiptWhatsAppUrl,
   type TopupInstructionsConfig,
-} from '../../config/pricing';
-import { interpolateCopy, uiText } from '../../i18n/uiCopy';
+} from '../../config/pricing.ts';
+import { interpolateCopy, uiText } from '../../i18n/uiCopy.ts';
 import type {
   CreditPackDefinition,
   TopupMethod,
   TopupPackId,
-} from '../../types/wallet';
-import type { LanguageCode } from '../../utils/marketplace';
-import { uploadMarketplacePhoto } from '../../utils/storageUpload';
+} from '../../types/wallet.ts';
+import type { LanguageCode } from '../../utils/marketplace.ts';
+import { uploadMarketplacePhoto } from '../../utils/storageUpload.ts';
 
 interface TopupModalProps {
   open: boolean;

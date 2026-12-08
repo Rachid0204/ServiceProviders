@@ -1,4 +1,4 @@
-import type { LanguageCode } from '../utils/marketplace';
+import type { LanguageCode } from '../utils/marketplace.ts';
 
 export const ADMIN_COPY = {
   fr: {

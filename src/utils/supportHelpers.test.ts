@@ -4,7 +4,7 @@ import {
   buildSupportWhatsAppUrl,
   getSupportStatusLabel,
   simplifySupportStatus,
-} from './supportHelpers';
+} from './supportHelpers.ts';
 
 test('simplifySupportStatus collapses multi-stage arbitration states into open or resolved', () => {
   assert.equal(simplifySupportStatus('open'), 'open');

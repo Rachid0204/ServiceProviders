@@ -1,19 +1,19 @@
 import React from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { UserProfile } from '../../components/profile/UserProfile';
+import { UserProfile } from '../../components/profile/UserProfile.tsx';
 import {
   useAuthSession,
   useBookingsDomain,
   useLocale,
   useModalsState,
   useProvidersDomain,
-} from '../../app/providers/MarketplaceContext';
-import { ROUTE_PATHS, buildMessageThreadPath } from '../../app/routePaths';
+} from '../../app/providers/MarketplaceContext.tsx';
+import { ROUTE_PATHS, buildMessageThreadPath } from '../../app/routePaths.ts';
 import {
   buildMaalemActivationSaveInput,
   canActivateMaalemSpace,
   type UserProfileTabId,
-} from '../../utils/profileLogic';
+} from '../../utils/profileLogic.ts';
 
 export const ProfileSettingsPage: React.FC = () => {
   const navigate = useNavigate();

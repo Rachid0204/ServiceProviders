@@ -20,17 +20,17 @@ import {
   type BookingStatus,
   type LanguageCode,
   type VettedProvider,
-} from '../../utils/marketplace';
-import type { Translations } from '../../i18n/translations';
+} from '../../utils/marketplace.ts';
+import type { Translations } from '../../i18n/translations.ts';
 import {
   computeClientBookingHistorySummary,
   filterAndSortBookingHistory,
   type BookingHistoryFilter,
   type BookingHistorySort,
-} from '../../utils/profileLogic';
-import { uiText } from '../../i18n/uiCopy';
-import { CompactBookingStepper } from '../BookingTimeline';
-import { useToast } from '../ToastProvider';
+} from '../../utils/profileLogic.ts';
+import { uiText } from '../../i18n/uiCopy.ts';
+import { CompactBookingStepper } from '../BookingTimeline.tsx';
+import { useToast } from '../ToastProvider.tsx';
 
 interface ClientBookingHistorySectionProps {
   clientUid: string;

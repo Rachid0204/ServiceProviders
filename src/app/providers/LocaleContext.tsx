@@ -1,13 +1,13 @@
 import React, { createContext, use, useContext, useState, useEffect, useCallback, useMemo } from 'react';
-import { TRANSLATIONS, type Translations } from '../../i18n/translations';
+import { TRANSLATIONS, type Translations } from '../../i18n/translations.ts';
 import {
   getInitialPreferredLanguage,
   isUiCopyLoaded,
   loadUiCopy,
   persistPreferredLanguage,
-} from '../../i18n/uiCopy';
-import type { LanguageCode } from '../../utils/marketplace';
-import { MarketplaceContext } from './MarketplaceCompatContext';
+} from '../../i18n/uiCopy.ts';
+import type { LanguageCode } from '../../utils/marketplace.ts';
+import { MarketplaceContext } from './MarketplaceCompatContext.ts';
 
 export interface LocaleContextValue {
   lang: LanguageCode;

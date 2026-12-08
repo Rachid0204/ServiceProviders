@@ -1,4 +1,4 @@
-import { interpolateCopy, uiText } from '../i18n/uiCopy';
+import { interpolateCopy, uiText } from '../i18n/uiCopy.ts';
 import React, { useEffect, useState } from 'react';
 import {
   MapPin,
@@ -23,18 +23,18 @@ import {
   maskMoroccanPhone,
   type LanguageCode,
   type VettedProvider,
-} from '../utils/marketplace';
-import { TRADE_META, getTradeShortLabel } from '../utils/tradeMeta';
-import { formatProviderCalloutSignal } from '../utils/uxHelpers';
+} from '../utils/marketplace.ts';
+import { TRADE_META, getTradeShortLabel } from '../utils/tradeMeta.ts';
+import { formatProviderCalloutSignal } from '../utils/uxHelpers.ts';
 import {
   formatProviderServiceZonesSummary,
   getLocalizedNeighborhoodName,
   hasConfiguredServiceZones,
-} from '../utils/serviceZones';
-import { getPortfolioGalleryStats } from '../utils/portfolioGallery';
-import type { Translations } from '../i18n/translations';
-import { useToast } from './ToastProvider';
-import { OptimizedPicture } from './OptimizedPicture';
+} from '../utils/serviceZones.ts';
+import { getPortfolioGalleryStats } from '../utils/portfolioGallery.ts';
+import type { Translations } from '../i18n/translations.ts';
+import { useToast } from './ToastProvider.tsx';
+import { OptimizedPicture } from './OptimizedPicture.tsx';
 
 interface ProviderCardProps {
   provider: VettedProvider;

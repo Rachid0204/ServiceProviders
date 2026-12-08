@@ -12,14 +12,14 @@ import {
   DEFAULT_CATEGORY_IMAGE,
   type LanguageCode,
   type VettedProvider,
-} from '../utils/marketplace';
+} from '../utils/marketplace.ts';
 import {
   getPortfolioGalleryStats,
   resolveProviderPortfolioGallery,
   type PortfolioGalleryItem,
-} from '../utils/portfolioGallery';
-import { interpolateCopy, uiText } from '../i18n/uiCopy';
-import { BeforeAfterSlider } from './BeforeAfterSlider';
+} from '../utils/portfolioGallery.ts';
+import { interpolateCopy, uiText } from '../i18n/uiCopy.ts';
+import { BeforeAfterSlider } from './BeforeAfterSlider.tsx';
 
 interface PortfolioGalleryShowcaseProps {
   provider: VettedProvider;

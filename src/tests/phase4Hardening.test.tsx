@@ -31,14 +31,14 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => 'SERVER_TS',
 }));
 
-vi.mock('../firebase', () => ({
+vi.mock('../firebase.ts', () => ({
   db: {},
 }));
 
 import type { User } from 'firebase/auth';
-import { useConversations } from '../hooks/useConversations';
-import { useDisputes } from '../hooks/useDisputes';
-import { ErrorBoundary } from '../components/ErrorBoundary';
+import { useConversations } from '../hooks/useConversations.ts';
+import { useDisputes } from '../hooks/useDisputes.ts';
+import { ErrorBoundary } from '../components/ErrorBoundary.tsx';
 
 function BoomComponent(): React.ReactElement {
   throw new Error('Synthetic modal crash');

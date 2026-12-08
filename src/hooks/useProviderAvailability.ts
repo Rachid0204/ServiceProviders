@@ -6,7 +6,7 @@ import {
   serverTimestamp,
   type Timestamp,
 } from 'firebase/firestore';
-import { db, reportFirestoreError, OperationType } from '../firebase';
+import { db, reportFirestoreError, OperationType } from '../firebase.ts';
 import {
   TIME_SLOTS,
   WEEKDAY_KEYS,
@@ -16,11 +16,11 @@ import {
   type ProviderWeeklySchedule,
   type TimeSlot,
   type WeekdayKey,
-} from '../utils/marketplace';
+} from '../utils/marketplace.ts';
 import {
   inferOperatingHoursFromSchedule,
   sanitizeOperatingHours,
-} from '../utils/operatingHours';
+} from '../utils/operatingHours.ts';
 
 function formatIso(ts: unknown): string | undefined {
   if (ts && typeof ts === 'object' && 'toDate' in ts) {

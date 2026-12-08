@@ -21,20 +21,20 @@ import type {
   UserProfileRecord,
   UserRole,
   VettedProvider,
-} from '../../utils/marketplace';
-import type { SaveFullProviderCardInput } from '../../hooks/useMarketplaceAuth';
-import type { Translations } from '../../i18n/translations';
-import { OnboardingForm } from '../OnboardingModal';
-import { ClientBookingHistorySection } from './ClientBookingHistorySection';
+} from '../../utils/marketplace.ts';
+import type { SaveFullProviderCardInput } from '../../hooks/useMarketplaceAuth.ts';
+import type { Translations } from '../../i18n/translations.ts';
+import { OnboardingForm } from '../OnboardingModal.tsx';
+import { ClientBookingHistorySection } from './ClientBookingHistorySection.tsx';
 import {
   computeClientBookingHistorySummary,
   getAvailableProfileTabs,
   resolveInitialProfileTab,
   type UserProfileTabId,
-} from '../../utils/profileLogic';
-import { uiText } from '../../i18n/uiCopy';
-import { useProviderVerification } from '../../hooks/useProviderVerification';
-import { resolveCinVerificationState } from '../../utils/uxHelpers';
+} from '../../utils/profileLogic.ts';
+import { uiText } from '../../i18n/uiCopy.ts';
+import { useProviderVerification } from '../../hooks/useProviderVerification.ts';
+import { resolveCinVerificationState } from '../../utils/uxHelpers.ts';
 
 export interface UserProfileProps {
   lang: LanguageCode;

@@ -6,7 +6,7 @@ import type {
   ServiceCategory,
   UserProfileRecord,
   UserRole,
-} from './marketplace';
+} from './marketplace.ts';
 
 export type UserProfileTabId = 'account' | 'bookings';
 

@@ -9,17 +9,17 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import type { AdminWalletLedgerRow } from '../../types/admin';
+import type { AdminWalletLedgerRow } from '../../types/admin.ts';
 import type {
   ProviderWallet,
   TopupRequest,
   WalletLedgerEntry,
-} from '../../types/wallet';
-import type { LanguageCode, VettedProvider } from '../../utils/marketplace';
-import { generateArtisanRefCode } from '../../config/pricing';
-import { formatWalletLedgerCsv, parseIsoMs } from '../../utils/adminDashboardHelpers';
-import { adminText } from '../../i18n/adminCopy';
-import { interpolateCopy } from '../../i18n/uiCopy';
+} from '../../types/wallet.ts';
+import type { LanguageCode, VettedProvider } from '../../utils/marketplace.ts';
+import { generateArtisanRefCode } from '../../config/pricing.ts';
+import { formatWalletLedgerCsv, parseIsoMs } from '../../utils/adminDashboardHelpers.ts';
+import { adminText } from '../../i18n/adminCopy.ts';
+import { interpolateCopy } from '../../i18n/uiCopy.ts';
 
 interface FinanceCreditsModuleProps {
   lang: LanguageCode;

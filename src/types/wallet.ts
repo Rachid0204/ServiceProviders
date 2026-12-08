@@ -3,7 +3,7 @@ import type {
   MoroccanCity,
   ServiceCategory,
   TimeSlot,
-} from '../utils/marketplace';
+} from '../utils/marketplace.ts';
 
 export type WalletLedgerType =
   | 'welcome_bonus'

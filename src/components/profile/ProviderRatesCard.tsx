@@ -8,12 +8,12 @@ import {
   type ServiceCategory,
   type UserProfileRecord,
   type VettedProvider,
-} from '../../utils/marketplace';
-import type { SaveFullProviderCardInput } from '../../hooks/useMarketplaceAuth';
-import type { Translations } from '../../i18n/translations';
-import { validateProviderRatesInput } from '../../utils/profileLogic';
-import { uiText } from '../../i18n/uiCopy';
-import { useToast } from '../ToastProvider';
+} from '../../utils/marketplace.ts';
+import type { SaveFullProviderCardInput } from '../../hooks/useMarketplaceAuth.ts';
+import type { Translations } from '../../i18n/translations.ts';
+import { validateProviderRatesInput } from '../../utils/profileLogic.ts';
+import { uiText } from '../../i18n/uiCopy.ts';
+import { useToast } from '../ToastProvider.tsx';
 
 interface ProviderRatesCardProps {
   lang: LanguageCode;
@@ -71,18 +71,7 @@ export const ProviderRatesCard: React.FC<ProviderRatesCardProps> = ({
       setIsAvailableNow(ownProvider.isAvailableNow);
       setBio((isAr ? ownProvider.bioAr : ownProvider.bioFr) || currentProfile?.bio || '');
     }
-  }, [
-    ownProvider?.id,
-    ownProvider?.category,
-    ownProvider?.hourlyRateMAD,
-    ownProvider?.fixedVisitFeeMAD,
-    ownProvider?.experienceYears,
-    ownProvider?.isAvailableNow,
-    ownProvider?.bioFr,
-    ownProvider?.bioAr,
-    currentProfile?.bio,
-    isAr,
-  ]);
+  }, [ownProvider, currentProfile?.bio, isAr]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

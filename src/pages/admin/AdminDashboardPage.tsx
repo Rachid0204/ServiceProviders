@@ -1,13 +1,13 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AdminRoute } from '../../components/admin/AdminRoute';
+import { AdminRoute } from '../../components/admin/AdminRoute.tsx';
 import {
   useAuthSession,
   useBookingsDomain,
   useLocale,
   useProvidersDomain,
-} from '../../app/providers/MarketplaceContext';
-import { ROUTE_PATHS } from '../../app/routePaths';
+} from '../../app/providers/MarketplaceContext.tsx';
+import { ROUTE_PATHS } from '../../app/routePaths.ts';
 
 export const AdminDashboardPage: React.FC = () => {
   const navigate = useNavigate();

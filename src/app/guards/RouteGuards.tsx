@@ -1,11 +1,11 @@
 import React from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { ShieldAlert, LogOut } from 'lucide-react';
-import { uiText } from '../../i18n/uiCopy';
-import type { UserRole } from '../../utils/marketplace';
-import { isSuspendedUserProfile } from '../../utils/authHelpers';
-import { useAuthSession, useLocale } from '../providers/MarketplaceContext';
-import { ROUTE_PATHS, buildLoginRedirectPath } from '../routePaths';
+import { uiText } from '../../i18n/uiCopy.ts';
+import type { UserRole } from '../../utils/marketplace.ts';
+import { isSuspendedUserProfile } from '../../utils/authHelpers.ts';
+import { useAuthSession, useLocale } from '../providers/MarketplaceContext.tsx';
+import { ROUTE_PATHS, buildLoginRedirectPath } from '../routePaths.ts';
 
 const RouteLoadingFallback: React.FC<{ label: string }> = ({ label }) => (
   <div

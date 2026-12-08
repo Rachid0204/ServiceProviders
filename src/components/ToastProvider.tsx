@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { CheckCircle2, Info, AlertCircle, X } from 'lucide-react';
-import { uiText } from '../i18n/uiCopy';
+import { uiText } from '../i18n/uiCopy.ts';
 
 export type ToastTone = 'success' | 'info' | 'error';
 

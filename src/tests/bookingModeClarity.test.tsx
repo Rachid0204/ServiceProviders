@@ -2,26 +2,26 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { User } from 'firebase/auth';
-import { TRANSLATIONS } from '../i18n/translations';
-import { ToastProvider } from '../components/ToastProvider';
-import { ClientDashboard } from '../components/dashboards/ClientDashboard';
-import { ClientJobsTab } from '../components/dashboards/ClientJobsTab';
-import { PostJobModal } from '../components/PostJobModal';
-import { BookingModal } from '../components/BookingModal';
+import { TRANSLATIONS } from '../i18n/translations.ts';
+import { ToastProvider } from '../components/ToastProvider.tsx';
+import { ClientDashboard } from '../components/dashboards/ClientDashboard.tsx';
+import { ClientJobsTab } from '../components/dashboards/ClientJobsTab.tsx';
+import { PostJobModal } from '../components/PostJobModal.tsx';
+import { BookingModal } from '../components/BookingModal.tsx';
 import type {
   JobPostRecord,
   ProviderServiceItem,
   VettedProvider,
-} from '../utils/marketplace';
+} from '../utils/marketplace.ts';
 
-vi.mock('../hooks/useJobPosts', () => ({
+vi.mock('../hooks/useJobPosts.ts', () => ({
   useJobProposalsForClient: () => ({
     proposals: [],
     loading: false,
   }),
 }));
 
-vi.mock('../hooks/useProviderServices', () => ({
+vi.mock('../hooks/useProviderServices.ts', () => ({
   useProviderServices: () => ({
     services: [
       {
@@ -60,7 +60,7 @@ vi.mock('../hooks/useProviderServices', () => ({
   }),
 }));
 
-vi.mock('../hooks/useProviderAvailability', () => ({
+vi.mock('../hooks/useProviderAvailability.ts', () => ({
   useProviderAvailability: () => ({
     schedule: null,
     loading: false,

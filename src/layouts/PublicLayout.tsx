@@ -1,8 +1,8 @@
 import React, { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { Navbar } from '../components/Navbar';
-import { Footer } from '../components/Footer';
-import { MobileBottomNav } from '../components/MobileBottomNav';
+import { Navbar } from '../components/Navbar.tsx';
+import { Footer } from '../components/Footer.tsx';
+import { MobileBottomNav } from '../components/MobileBottomNav.tsx';
 
 export interface PublicLayoutProps {
   layoutVariant?: 'public' | 'customer' | 'provider';

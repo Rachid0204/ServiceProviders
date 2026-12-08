@@ -13,8 +13,8 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, reportFirestoreError, OperationType } from '../firebase';
-import { isVerifiedAuthUser } from '../utils/authHelpers';
+import { db, reportFirestoreError, OperationType } from '../firebase.ts';
+import { isVerifiedAuthUser } from '../utils/authHelpers.ts';
 import {
   getTodayIsoDate,
   type JobUrgency,
@@ -23,7 +23,7 @@ import {
   type ServiceCategory,
   type TimeSlot,
   type VettedProvider,
-} from '../utils/marketplace';
+} from '../utils/marketplace.ts';
 import {
   buildLeadAlertDocId,
   buildProviderJobQuotePath,
@@ -34,7 +34,7 @@ import {
   type LeadAlertDeliveryStatus,
   type LeadAlertDispatchSummary,
   type LeadAlertRecord,
-} from '../utils/whatsappLeadAlerts';
+} from '../utils/whatsappLeadAlerts.ts';
 
 function parseTimestamp(ts: unknown): { ms: number; iso: string } {
   if (ts && typeof ts === 'object' && 'toDate' in ts) {

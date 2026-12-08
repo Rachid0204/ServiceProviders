@@ -1,5 +1,5 @@
-import type { ServiceCategory } from '../utils/marketplace';
-import type { ProviderTab } from '../components/dashboards/ProviderDashboard';
+import type { ServiceCategory } from '../utils/marketplace.ts';
+import type { ProviderTab } from '../components/dashboards/ProviderDashboard.tsx';
 
 /**
  * Single source of truth for all internal React Router paths in Moul L'Khedma.

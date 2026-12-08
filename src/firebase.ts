@@ -18,7 +18,7 @@ import {
 } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 import firebaseAppletConfig from '../firebase-applet-config.json';
-import { shouldFallbackToRedirect } from './utils/authHelpers';
+import { shouldFallbackToRedirect } from './utils/authHelpers.ts';
 
 export interface ResolvedFirebaseConfig {
   apiKey: string;

@@ -1,13 +1,13 @@
 import React from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { Clock, FileCheck2, Scale, ShieldCheck } from 'lucide-react';
-import { uiText } from '../i18n/uiCopy';
+import { uiText } from '../i18n/uiCopy.ts';
 import {
   formatMadCurrency,
   type LanguageCode,
   type QuoteAgreementRecord,
-} from '../utils/marketplace';
-import { formatAgreementTimestamp } from '../utils/devisExpress';
+} from '../utils/marketplace.ts';
+import { formatAgreementTimestamp } from '../utils/devisExpress.ts';
 
 interface QuoteAgreementCardProps {
   agreement: QuoteAgreementRecord;

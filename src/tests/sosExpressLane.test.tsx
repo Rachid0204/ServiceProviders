@@ -2,11 +2,11 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { User } from 'firebase/auth';
-import { PostJobModal } from '../components/PostJobModal';
-import { ProviderCard } from '../components/ProviderCard';
-import { ProviderLeadsTab } from '../components/dashboards/ProviderLeadsTab';
-import { TRANSLATIONS } from '../i18n/translations';
-import type { JobPostRecord, UserProfileRecord, VettedProvider } from '../utils/marketplace';
+import { PostJobModal } from '../components/PostJobModal.tsx';
+import { ProviderCard } from '../components/ProviderCard.tsx';
+import { ProviderLeadsTab } from '../components/dashboards/ProviderLeadsTab.tsx';
+import { TRANSLATIONS } from '../i18n/translations.ts';
+import type { JobPostRecord, UserProfileRecord, VettedProvider } from '../utils/marketplace.ts';
 
 const mockUser = {
   uid: 'client-sos-1',

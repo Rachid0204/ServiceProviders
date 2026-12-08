@@ -14,7 +14,7 @@ import {
   handleFirestoreError,
   reportFirestoreError,
   OperationType,
-} from '../firebase';
+} from '../firebase.ts';
 import {
   CITY_COORDINATES,
   DEFAULT_CATEGORY_IMAGE,
@@ -25,7 +25,7 @@ import {
   type ServiceCategory,
   type UserProfileRecord,
   type UserRole,
-} from '../utils/marketplace';
+} from '../utils/marketplace.ts';
 import {
   isVerifiedAuthUser,
   persistSignupRoleIntent,
@@ -36,17 +36,17 @@ import {
   preserveProtectedProviderFields,
   collectAccountStorageUrlsToDelete,
   getAccountStoragePrefixesToSweep,
-} from '../utils/authHelpers';
+} from '../utils/authHelpers.ts';
 export { collectAccountStorageUrlsToDelete, getAccountStoragePrefixesToSweep };
 import {
   sanitizeServiceNeighborhoods,
   sanitizeServiceRadiusKm,
-} from '../utils/serviceZones';
+} from '../utils/serviceZones.ts';
 import {
   MAX_PORTFOLIO_PHOTOS,
   sanitizePortfolioGallery,
   type PortfolioGalleryItem,
-} from '../utils/portfolioGallery';
+} from '../utils/portfolioGallery.ts';
 
 const PROFILE_STORAGE_KEY = 'moul_lkhedma_profile';
 

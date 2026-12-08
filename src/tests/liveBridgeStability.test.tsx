@@ -2,29 +2,29 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { LocaleProvider } from '../app/providers/LocaleContext';
+import { LocaleProvider } from '../app/providers/LocaleContext.tsx';
 import {
   AuthSessionContext,
   INITIAL_AUTH_SESSION_VALUE,
   type AuthSessionContextValue,
-} from '../app/providers/AuthSessionContext';
+} from '../app/providers/AuthSessionContext.tsx';
 import {
   ProvidersContext,
   INITIAL_PROVIDERS_VALUE,
   type ProvidersContextValue,
-} from '../app/providers/ProvidersContext';
+} from '../app/providers/ProvidersContext.tsx';
 import {
   EMPTY_BOOKINGS_CONTEXT_VALUE,
   type BookingsContextValue,
-} from '../app/providers/BookingsContext';
-import { EMPTY_JOBS_CONTEXT_VALUE, type JobsContextValue } from '../app/providers/JobsContext';
+} from '../app/providers/BookingsContext.tsx';
+import { EMPTY_JOBS_CONTEXT_VALUE, type JobsContextValue } from '../app/providers/JobsContext.tsx';
 import {
   EMPTY_INBOX_NOTIFICATIONS_CONTEXT_VALUE,
   type InboxNotificationsContextValue,
-} from '../app/providers/InboxNotificationsContext';
-import { DEFAULT_SYSTEM_SETTINGS } from '../utils/systemSettings';
-import { createDefaultNotificationPreferences } from '../utils/marketplace';
-import { AdminLayout, useAdminLayoutBridge } from '../layouts/AdminLayout';
+} from '../app/providers/InboxNotificationsContext.tsx';
+import { DEFAULT_SYSTEM_SETTINGS } from '../utils/systemSettings.ts';
+import { createDefaultNotificationPreferences } from '../utils/marketplace.ts';
+import { AdminLayout, useAdminLayoutBridge } from '../layouts/AdminLayout.tsx';
 
 const mockSignOut = vi.fn().mockResolvedValue(undefined);
 const mockToggleAvail = vi.fn().mockResolvedValue(undefined);
@@ -42,7 +42,7 @@ const mockAuthState: {
 
 // Deliberately return fresh, non-memoized callback functions on every render to verify
 // LiveFirebaseBridge + AuthenticatedDomainsBridge cannot enter a Maximum update depth exceeded loop.
-vi.mock('../hooks/useMarketplaceAuth', () => ({
+vi.mock('../hooks/useMarketplaceAuth.ts', () => ({
   useMarketplaceAuth: () => ({
     firebaseUser: mockAuthState.firebaseUser,
     authReady: true,
@@ -65,14 +65,14 @@ vi.mock('../hooks/useMarketplaceAuth', () => ({
   }),
 }));
 
-vi.mock('../hooks/useAdminAccess', () => ({
+vi.mock('../hooks/useAdminAccess.ts', () => ({
   useAdminAccess: () => ({
     hasAdminAccess: mockAuthState.hasAdminAccess,
     isCheckingAdmin: false,
   }),
 }));
 
-vi.mock('../hooks/useSystemSettings', () => ({
+vi.mock('../hooks/useSystemSettings.ts', () => ({
   useSystemSettings: () => ({
     systemSettings: DEFAULT_SYSTEM_SETTINGS,
     updateLocalSettings: () => {},
@@ -80,7 +80,7 @@ vi.mock('../hooks/useSystemSettings', () => ({
 }));
 
 const STABLE_EMPTY_PROVIDERS: never[] = [];
-vi.mock('../hooks/useProviders', () => ({
+vi.mock('../hooks/useProviders.ts', () => ({
   useProviders: () => ({
     allProviders: STABLE_EMPTY_PROVIDERS,
     firestoreProviders: STABLE_EMPTY_PROVIDERS,
@@ -97,7 +97,7 @@ vi.mock('../hooks/useProviders', () => ({
 }));
 
 const STABLE_EMPTY_FAVS: string[] = [];
-vi.mock('../hooks/useFavorites', () => ({
+vi.mock('../hooks/useFavorites.ts', () => ({
   useFavorites: () => ({
     favoriteProviderIds: STABLE_EMPTY_FAVS,
     toggleFavoriteProvider: async () => {},
@@ -105,7 +105,7 @@ vi.mock('../hooks/useFavorites', () => ({
 }));
 
 const STABLE_EMPTY_BOOKINGS: never[] = [];
-vi.mock('../hooks/useBookings', () => ({
+vi.mock('../hooks/useBookings.ts', () => ({
   useBookings: () => ({
     bookings: STABLE_EMPTY_BOOKINGS,
     bookingActionError: null,
@@ -124,7 +124,7 @@ vi.mock('../hooks/useBookings', () => ({
 
 const STABLE_EMPTY_JOBS: never[] = [];
 const STABLE_EMPTY_PROPOSALS: Record<string, never> = {};
-vi.mock('../hooks/useJobPosts', () => ({
+vi.mock('../hooks/useJobPosts.ts', () => ({
   useJobPosts: () => ({
     openJobPosts: STABLE_EMPTY_JOBS,
     myClientJobPosts: STABLE_EMPTY_JOBS,
@@ -141,7 +141,7 @@ vi.mock('../hooks/useJobPosts', () => ({
 }));
 
 const STABLE_EMPTY_ALERTS: never[] = [];
-vi.mock('../hooks/useLeadAlerts', () => ({
+vi.mock('../hooks/useLeadAlerts.ts', () => ({
   useLeadAlerts: () => ({
     providerLeadAlerts: STABLE_EMPTY_ALERTS,
     lastLeadAlertDispatch: null,
@@ -155,7 +155,7 @@ vi.mock('../hooks/useLeadAlerts', () => ({
 
 const STABLE_EMPTY_NOTIFS: never[] = [];
 const STABLE_PREFS = createDefaultNotificationPreferences('u-1');
-vi.mock('../hooks/useNotifications', () => ({
+vi.mock('../hooks/useNotifications.ts', () => ({
   useNotifications: () => ({
     notifications: STABLE_EMPTY_NOTIFS,
     unreadNotificationCount: 0,
@@ -168,7 +168,7 @@ vi.mock('../hooks/useNotifications', () => ({
 }));
 
 const STABLE_EMPTY_CONVOS: Record<string, never> = {};
-vi.mock('../hooks/useConversations', () => ({
+vi.mock('../hooks/useConversations.ts', () => ({
   useConversations: () => ({
     conversationsByBookingId: STABLE_EMPTY_CONVOS,
     unreadConversationsCount: 0,
@@ -180,7 +180,7 @@ vi.mock('../hooks/useConversations', () => ({
 }));
 
 const STABLE_EMPTY_DISPUTES: never[] = [];
-vi.mock('../hooks/useDisputes', () => ({
+vi.mock('../hooks/useDisputes.ts', () => ({
   useDisputes: () => ({
     disputes: STABLE_EMPTY_DISPUTES,
     openDisputesCount: 0,
@@ -188,7 +188,7 @@ vi.mock('../hooks/useDisputes', () => ({
   }),
 }));
 
-import { LiveFirebaseBridge } from '../app/providers/LiveFirebaseBridge';
+import { LiveFirebaseBridge } from '../app/providers/LiveFirebaseBridge.tsx';
 
 describe('LiveFirebaseBridge & AdminLayout render-loop stability', () => {
   beforeEach(() => {

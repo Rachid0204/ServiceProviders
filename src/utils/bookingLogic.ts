@@ -10,8 +10,8 @@ import {
   type RevisedQuoteRecord,
   type TimeSlot,
   type VettedProvider,
-} from './marketplace';
-import type { AdminAuditLog } from './adminMetrics';
+} from './marketplace.ts';
+import type { AdminAuditLog } from './adminMetrics.ts';
 
 /**
  * Resolves whether the signed-in user is acting as 'provider' or 'client'

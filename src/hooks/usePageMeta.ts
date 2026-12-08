@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import type { LanguageCode } from '../utils/marketplace';
+import type { LanguageCode } from '../utils/marketplace.ts';
 
 export const FALLBACK_SITE_ORIGIN = 'https://servicepro-one.vercel.app';
 

@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Search } from 'lucide-react';
-import type { AdminAuditLogRecord } from '../../types/admin';
-import type { LanguageCode } from '../../utils/marketplace';
-import { adminText } from '../../i18n/adminCopy';
-import { interpolateCopy } from '../../i18n/uiCopy';
+import type { AdminAuditLogRecord } from '../../types/admin.ts';
+import type { LanguageCode } from '../../utils/marketplace.ts';
+import { adminText } from '../../i18n/adminCopy.ts';
+import { interpolateCopy } from '../../i18n/uiCopy.ts';
 
 interface AuditLogsModuleProps {
   lang: LanguageCode;
