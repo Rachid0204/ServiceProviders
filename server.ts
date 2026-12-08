@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import express, { type Request, type Response } from 'express';
 import {
@@ -1575,11 +1576,16 @@ export default app;
 
 async function startServer() {
   const localApp = createApp();
+  const httpServer = http.createServer(localApp);
 
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+        ws: { server: httpServer },
+      },
       appType: 'spa',
     });
     localApp.use(vite.middlewares);
@@ -1618,7 +1624,7 @@ async function startServer() {
     });
   }
 
-  localApp.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`[Moul L'Khedma] Server listening on http://0.0.0.0:${PORT}`);
   });
 }
