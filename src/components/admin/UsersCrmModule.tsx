@@ -547,7 +547,7 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                   <button
                     type="button"
                     disabled={isBusy}
-                    onClick={() =>
+                    onClick={() => {
                       void onPatchUserStatus(selectedDetail.uid, {
                         proPassEnabled: true,
                         proPassDays: Number(proPassDays) || 30,
@@ -556,8 +556,8 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                           v0: proPassDays,
                           v1: proPassBonus,
                         }),
-                      })
-                    }
+                      }).catch(() => undefined);
+                    }}
                     className="flex-1 px-3 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg cursor-pointer disabled:opacity-50"
                   >
                     {copy.activateProPassBtn}
@@ -566,12 +566,12 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() =>
+                      onClick={() => {
                         void onPatchUserStatus(selectedDetail.uid, {
                           proPassEnabled: false,
                           reason: copy.proPassDeactivateReason,
-                        })
-                      }
+                        }).catch(() => undefined);
+                      }}
                       className="px-3 py-2 text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer"
                     >
                       {copy.deactivateBtn}
@@ -591,14 +591,14 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                 <button
                   type="button"
                   disabled={isBusy}
-                  onClick={() =>
+                  onClick={() => {
                     void onPatchUserStatus(selectedDetail.uid, {
                       ofpptVerified: !selectedDetail.provider?.ofpptVerified,
                       reason: selectedDetail.provider?.ofpptVerified
                         ? copy.ofpptRevokeReason
                         : copy.ofpptGrantReason,
-                    })
-                  }
+                    }).catch(() => undefined);
+                  }}
                   className={`px-3 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer ${
                     selectedDetail.provider.ofpptVerified
                       ? 'bg-emerald-600 text-white border-emerald-600'
@@ -627,12 +627,16 @@ export const UsersCrmModule: React.FC<UsersCrmModuleProps> = ({
                   type="button"
                   disabled={isBusy || suspendReason.trim().length < 3}
                   onClick={async () => {
-                    await onPatchUserStatus(selectedDetail.uid, {
-                      accountStatus: selectedDetail.isSuspended ? 'active' : 'suspended',
-                      suspensionReason: selectedDetail.isSuspended ? undefined : suspendReason.trim(),
-                      reason: suspendReason.trim(),
-                    });
-                    setSuspendReason('');
+                    try {
+                      await onPatchUserStatus(selectedDetail.uid, {
+                        accountStatus: selectedDetail.isSuspended ? 'active' : 'suspended',
+                        suspensionReason: selectedDetail.isSuspended ? undefined : suspendReason.trim(),
+                        reason: suspendReason.trim(),
+                      });
+                      setSuspendReason('');
+                    } catch {
+                      // Error toast is surfaced by useAdminConsoleData
+                    }
                   }}
                   className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg cursor-pointer disabled:opacity-50 ${
                     selectedDetail.isSuspended

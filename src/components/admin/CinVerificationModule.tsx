@@ -204,17 +204,25 @@ export const CinVerificationModule: React.FC<CinVerificationModuleProps> = ({
 
   const handleApprove = async () => {
     if (!selected) return;
-    await onApproveCin(selected.uid, {
-      ofpptVerified: grantOfpptOnApprove || selected.ofpptVerified,
-      reason: copy.approvalAuditReason,
-    });
+    try {
+      await onApproveCin(selected.uid, {
+        ofpptVerified: grantOfpptOnApprove || selected.ofpptVerified,
+        reason: copy.approvalAuditReason,
+      });
+    } catch {
+      // Error toast is surfaced by useAdminConsoleData
+    }
   };
 
   const handleConfirmReject = async () => {
     if (!selected) return;
-    await onRejectCin(selected.uid, rejectionReason, rejectionNote.trim() || undefined);
-    setShowRejectForm(false);
-    setRejectionNote('');
+    try {
+      await onRejectCin(selected.uid, rejectionReason, rejectionNote.trim() || undefined);
+      setShowRejectForm(false);
+      setRejectionNote('');
+    } catch {
+      // Error toast is surfaced by useAdminConsoleData
+    }
   };
 
   const whatsappUrl = selected?.phone

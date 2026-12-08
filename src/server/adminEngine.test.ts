@@ -16,9 +16,10 @@ import {
   buildStructuredAggregationQuery,
   buildStructuredQuery,
   resolveFirestoreRestConfig,
-  type FirestoreRestClient,
+  FirestoreRestClient,
 } from './firestoreRestClient.ts';
 import {
+  FirestoreRestWalletStore,
   WalletEngineError,
   type WalletStoreAdapter,
   type WalletTxContext,
@@ -541,4 +542,222 @@ test('resolveFirestoreRestConfig resolves server and Vite Firebase env vars and 
     'ai-studio-721fde67-a110-4e25-bcc2-2f011a526460'
   );
 });
+
+test('approveCinVerificationTransaction strips legacy/disallowed/null fields so Firestore rules accept the update', async () => {
+  const store = new InMemoryWalletStore();
+  store.seed('providerDocuments/prov-legacy', {
+    uid: 'prov-legacy',
+    cinNumberMasked: 'AB••••12',
+    cinFrontUrl: 'https://firebasestorage.googleapis.com/v0/b/x/o/front.jpg',
+    cinBackUrl: 'https://firebasestorage.googleapis.com/v0/b/x/o/back.jpg',
+    certificateUrl: '',
+    businessLicenseUrl: null,
+    legacyExtraField: 'should-be-dropped',
+    status: 'submitted',
+    submittedAt: '2026-06-01T10:00:00.000Z',
+  });
+  store.seed('providers/prov-legacy', {
+    uid: 'prov-legacy',
+    fullNameFr: 'Maâlem Rachid',
+    fullNameAr: 'المعلم رشيد',
+    category: 'Plomberie',
+    bioFr: 'Plombier expérimenté à Casablanca depuis plus de dix ans.',
+    bioAr: 'سباك ذو خبرة في الدار البيضاء منذ أكثر من عشر سنوات.',
+    hourlyRateMAD: 150.4,
+    fixedVisitFeeMAD: 100,
+    experienceYears: 10,
+    skills: ['Plomberie'],
+    portfolioImages: ['/src/assets/images/service_plumbing_repair_1794980477189.jpg'],
+    ratingAvg: 5,
+    reviewCount: 0,
+    isAvailableNow: true,
+    verifiedBadge: false,
+    cinStatus: 'pending',
+    phone: '+212661234567',
+    withdrawableBalanceMad: 500,
+    diplomaFr: null,
+    location: { lat: 33.5883, lng: -7.6325, city: 'Casablanca', quartier: 'Maarif', extra: 'x' },
+    createdAt: '2026-06-01T09:00:00.000Z',
+  });
+  store.seed('users/prov-legacy', {
+    uid: 'prov-legacy',
+    role: 'provider',
+    fullName: 'Maâlem Rachid',
+    phone: '+212661234567',
+    city: 'Casablanca',
+    neighborhood: 'Maarif',
+    languagePref: 'fr',
+    verifiedBadge: false,
+    email: 'legacy@example.com',
+    bio: null,
+    createdAt: '2026-06-01T08:00:00.000Z',
+  });
+
+  const res = await approveCinVerificationTransaction(store, {
+    providerUid: 'prov-legacy',
+    actor: SUPER_ADMIN,
+    ofpptVerified: true,
+  });
+  assert.equal(res.cinStatus, 'verified');
+  assert.equal(res.welcomeBonusGranted, true);
+
+  const kyc = (await store.getDocument('providerDocuments/prov-legacy')).data;
+  assert.equal('legacyExtraField' in (kyc || {}), false);
+  assert.equal('certificateUrl' in (kyc || {}), false);
+  assert.equal('businessLicenseUrl' in (kyc || {}), false);
+
+  const prov = (await store.getDocument('providers/prov-legacy')).data;
+  assert.equal('phone' in (prov || {}), false);
+  assert.equal('withdrawableBalanceMad' in (prov || {}), false);
+  assert.equal('diplomaFr' in (prov || {}), false);
+  assert.equal(prov?.hourlyRateMAD, 150);
+  assert.deepEqual(Object.keys((prov?.location as Record<string, unknown>) || {}).sort(), [
+    'city',
+    'lat',
+    'lng',
+    'quartier',
+  ]);
+
+  const user = (await store.getDocument('users/prov-legacy')).data;
+  assert.equal('email' in (user || {}), false);
+  assert.equal('bio' in (user || {}), false);
+  assert.equal(user?.verifiedBadge, true);
+});
+
+test('FirestoreRestClient.getDocument uses POST :batchGet when called with a transaction token', async () => {
+  const originalFetch = globalThis.fetch;
+  const captured: Array<{ url: string; method?: string; body?: string }> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    captured.push({
+      url,
+      method: init?.method,
+      body: typeof init?.body === 'string' ? init.body : undefined,
+    });
+    return new Response(
+      JSON.stringify([
+        {
+          found: {
+            name: 'projects/test-proj/databases/test-db/documents/providers/p1',
+            fields: {
+              uid: { stringValue: 'p1' },
+              verifiedBadge: { booleanValue: false },
+            },
+          },
+        },
+      ]),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  }) as typeof fetch;
+
+  try {
+    const client = new FirestoreRestClient('tok', {
+      projectId: 'test-proj',
+      databaseId: 'test-db',
+      baseOrigin: 'https://firestore.googleapis.com',
+    });
+    const snap = await client.getDocument('providers/p1', 'tx-token-123');
+    assert.equal(snap.exists, true);
+    assert.equal(snap.data?.uid, 'p1');
+    assert.equal(captured.length, 1);
+    assert.equal(captured[0].method, 'POST');
+    assert.ok(captured[0].url.endsWith('/documents:batchGet'));
+    const parsedBody = JSON.parse(captured[0].body || '{}') as {
+      documents?: string[];
+      transaction?: string;
+    };
+    assert.equal(parsedBody.transaction, 'tx-token-123');
+    assert.deepEqual(parsedBody.documents, [
+      'projects/test-proj/databases/test-db/documents/providers/p1',
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('FirestoreRestWalletStore.runTransaction avoids IAM-only :beginTransaction, uses updateTime preconditions, and retries on conflict', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; method?: string; body?: string }> = [];
+  let commitAttempts = 0;
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    calls.push({
+      url,
+      method: init?.method,
+      body: typeof init?.body === 'string' ? init.body : undefined,
+    });
+
+    if (url.includes(':beginTransaction')) {
+      return new Response(JSON.stringify({ error: { code: 403, message: 'PERMISSION_DENIED' } }), {
+        status: 403,
+      });
+    }
+    if (url.endsWith('/documents/providers/p-occ')) {
+      return new Response(
+        JSON.stringify({
+          name: 'projects/test-proj/databases/test-db/documents/providers/p-occ',
+          updateTime: `2026-12-08T08:00:0${commitAttempts}.000000Z`,
+          fields: {
+            uid: { stringValue: 'p-occ' },
+            verifiedBadge: { booleanValue: false },
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    if (url.endsWith('/documents:commit')) {
+      commitAttempts += 1;
+      if (commitAttempts === 1) {
+        return new Response(
+          JSON.stringify({ error: { code: 400, status: 'FAILED_PRECONDITION' } }),
+          { status: 400, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ writeResults: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return new Response(JSON.stringify({ error: { code: 404 } }), { status: 404 });
+  }) as typeof fetch;
+
+  try {
+    const client = new FirestoreRestClient('firebase-user-jwt', {
+      projectId: 'test-proj',
+      databaseId: 'test-db',
+      baseOrigin: 'https://firestore.googleapis.com',
+    });
+    const store = new FirestoreRestWalletStore(client);
+
+    const out = await store.runTransaction(async (tx) => {
+      const snap = await tx.get('providers/p-occ');
+      assert.equal(snap.exists, true);
+      tx.update('providers/p-occ', { uid: 'p-occ', verifiedBadge: true }, ['updatedAt']);
+      tx.create('admin_audit_logs/audit-1', { adminUid: 'a1' }, ['createdAt']);
+      return 'ok';
+    });
+
+    assert.equal(out, 'ok');
+    assert.equal(commitAttempts, 2, 'Should retry once after FAILED_PRECONDITION');
+    assert.equal(
+      calls.some((c) => c.url.includes(':beginTransaction')),
+      false,
+      'Must never call IAM-only :beginTransaction with Firebase Auth ID tokens'
+    );
+
+    const finalCommit = calls.filter((c) => c.url.endsWith('/documents:commit')).at(-1);
+    const parsed = JSON.parse(finalCommit?.body || '{}') as {
+      transaction?: string;
+      writes?: Array<{ currentDocument?: { updateTime?: string; exists?: boolean } }>;
+    };
+    assert.equal(parsed.transaction, undefined);
+    assert.equal(parsed.writes?.[0]?.currentDocument?.updateTime, '2026-12-08T08:00:01.000000Z');
+    assert.equal(parsed.writes?.[1]?.currentDocument?.exists, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
 

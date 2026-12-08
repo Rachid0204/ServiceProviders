@@ -319,7 +319,9 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
                               <button
                                 type="button"
                                 disabled={isBusy}
-                                onClick={() => void onApproveTopup(req)}
+                                onClick={() => {
+                                  void onApproveTopup(req).catch(() => undefined);
+                                }}
                                 data-testid={`approve-topup-${req.id}`}
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                               >
@@ -675,8 +677,12 @@ export const FinanceCreditsModule: React.FC<FinanceCreditsModuleProps> = ({
                 type="button"
                 disabled={isBusy}
                 onClick={async () => {
-                  await onRejectTopup(rejectingReq, rejectReason);
-                  setRejectingReq(null);
+                  try {
+                    await onRejectTopup(rejectingReq, rejectReason);
+                    setRejectingReq(null);
+                  } catch {
+                    // Error toast is surfaced by useAdminConsoleData
+                  }
                 }}
                 className="px-3 py-1.5 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-lg cursor-pointer"
               >

@@ -11,6 +11,7 @@ export interface FirestoreRestDoc {
   path: string;
   exists: boolean;
   data: Record<string, unknown> | null;
+  updateTime?: string;
 }
 
 export interface FirestoreRestWriteOp {
@@ -19,6 +20,8 @@ export interface FirestoreRestWriteOp {
   serverTimestampFields?: string[];
   /** true = must exist (update), false = must not exist (create), undefined = upsert */
   mustExist?: boolean;
+  /** Optimistic concurrency precondition: commit fails if document changed since this updateTime */
+  expectedUpdateTime?: string;
 }
 
 export type FirestoreRestFilterOp =
@@ -145,9 +148,9 @@ function sanitizeDatabaseId(raw: string | undefined): string {
 export function resolveFirestoreRestConfig(
   env: Record<string, string | undefined> = process.env
 ): FirestoreRestConfig {
-  let projectId =
+  const projectId =
     sanitizeEnvValue(env.FIREBASE_PROJECT_ID) || sanitizeEnvValue(env.VITE_FIREBASE_PROJECT_ID);
-  let databaseId =
+  const databaseId =
     sanitizeDatabaseId(env.FIREBASE_FIRESTORE_DATABASE_ID) ||
     sanitizeDatabaseId(env.VITE_FIREBASE_FIRESTORE_DATABASE_ID) ||
     sanitizeDatabaseId(env.VITE_FIREBASE_DATABASE_ID);
@@ -297,10 +300,60 @@ export class FirestoreRestClient {
     };
   }
 
+  private async timedFetch(url: string, init: RequestInit, timeoutMs = 20_000): Promise<Response> {
+    try {
+      return await fetch(url, {
+        ...init,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (err) {
+      if (err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+        throw new FirestoreRestError(504, `Firestore REST request timed out (${timeoutMs}ms)`);
+      }
+      throw err;
+    }
+  }
+
   async getDocument(docPath: string, transaction?: string): Promise<FirestoreRestDoc> {
     const cleanPath = docPath.replace(/^\/+/, '');
-    const qs = transaction ? `?transaction=${encodeURIComponent(transaction)}` : '';
-    const res = await fetch(`${this.documentsBaseUrl}/${cleanPath}${qs}`, {
+
+    // Canonical Firestore v1 REST transactional read uses POST :batchGet rather than
+    // GET ?transaction=..., which hangs on Firestore Emulator and can fail with base64 query encoding.
+    if (transaction) {
+      const fullName = `${this.documentsRootName}/${cleanPath}`;
+      const res = await this.timedFetch(`${this.documentsBaseUrl}:batchGet`, {
+        method: 'POST',
+        headers: this.buildHeaders(),
+        body: JSON.stringify({
+          documents: [fullName],
+          transaction,
+        }),
+      });
+      if (!res.ok) {
+        const body = await res.text();
+        throw new FirestoreRestError(
+          res.status,
+          `Firestore batchGet ${cleanPath} failed (${res.status})`,
+          body
+        );
+      }
+      const rows = (await res.json()) as Array<{
+        found?: { name?: string; fields?: Record<string, unknown>; updateTime?: string };
+        missing?: string;
+      }>;
+      const first = Array.isArray(rows) ? rows[0] : undefined;
+      if (!first || !first.found) {
+        return { path: cleanPath, exists: false, data: null };
+      }
+      return {
+        path: cleanPath,
+        exists: true,
+        data: decodeFirestoreDocumentFields(first.found.fields),
+        updateTime: typeof first.found.updateTime === 'string' ? first.found.updateTime : undefined,
+      };
+    }
+
+    const res = await this.timedFetch(`${this.documentsBaseUrl}/${cleanPath}`, {
       method: 'GET',
       headers: this.buildHeaders(),
     });
@@ -315,11 +368,12 @@ export class FirestoreRestClient {
         body
       );
     }
-    const json = (await res.json()) as { fields?: Record<string, unknown> };
+    const json = (await res.json()) as { fields?: Record<string, unknown>; updateTime?: string };
     return {
       path: cleanPath,
       exists: true,
       data: decodeFirestoreDocumentFields(json.fields),
+      updateTime: typeof json.updateTime === 'string' ? json.updateTime : undefined,
     };
   }
 
@@ -448,7 +502,7 @@ export class FirestoreRestClient {
   }
 
   async beginTransaction(): Promise<string> {
-    const res = await fetch(`${this.documentsBaseUrl}:beginTransaction`, {
+    const res = await this.timedFetch(`${this.documentsBaseUrl}:beginTransaction`, {
       method: 'POST',
       headers: this.buildHeaders(),
       body: JSON.stringify({ options: { readWrite: {} } }),
@@ -493,7 +547,9 @@ export class FirestoreRestClient {
           setToServerValue: 'REQUEST_TIME',
         }));
       }
-      if (op.mustExist !== undefined) {
+      if (op.expectedUpdateTime) {
+        writeObj.currentDocument = { updateTime: op.expectedUpdateTime };
+      } else if (op.mustExist !== undefined) {
         writeObj.currentDocument = { exists: op.mustExist };
       }
       return writeObj;
@@ -504,7 +560,7 @@ export class FirestoreRestClient {
       bodyPayload.transaction = transaction;
     }
 
-    const res = await fetch(`${this.documentsBaseUrl}:commit`, {
+    const res = await this.timedFetch(`${this.documentsBaseUrl}:commit`, {
       method: 'POST',
       headers: this.buildHeaders(),
       body: JSON.stringify(bodyPayload),

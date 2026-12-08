@@ -40,8 +40,8 @@ import type {
   VettedProvider,
 } from '../utils/marketplace.ts';
 import {
-  FirestoreRestClient,
   asFirestoreTimestamp,
+  type FirestoreRestClient,
 } from './firestoreRestClient.ts';
 import {
   WalletEngineError,
@@ -66,6 +66,186 @@ function preserveTimestampField(value: unknown): unknown {
     return asFirestoreTimestamp(value);
   }
   return value;
+}
+
+const ALLOWED_PROVIDER_KEYS = new Set([
+  'uid',
+  'fullNameFr',
+  'fullNameAr',
+  'category',
+  'bioFr',
+  'bioAr',
+  'hourlyRateMAD',
+  'fixedVisitFeeMAD',
+  'experienceYears',
+  'skills',
+  'portfolioImages',
+  'portfolioGallery',
+  'ratingAvg',
+  'reviewCount',
+  'isAvailableNow',
+  'verifiedBadge',
+  'cinStatus',
+  'ofpptVerified',
+  'phoneMasked',
+  'whatsappAlertsOptIn',
+  'serviceNeighborhoods',
+  'serviceRadiusKm',
+  'diplomaFr',
+  'diplomaAr',
+  'completedJobs',
+  'responseMinutes',
+  'lastCompletedBookingId',
+  'lastReviewBookingId',
+  'location',
+  'createdAt',
+]);
+
+const ALLOWED_USER_KEYS = new Set([
+  'uid',
+  'role',
+  'fullName',
+  'phone',
+  'city',
+  'neighborhood',
+  'languagePref',
+  'verifiedBadge',
+  'specialty',
+  'hourlyRateMad',
+  'bio',
+  'accountStatus',
+  'suspensionReason',
+  'termsAcceptedAt',
+  'createdAt',
+]);
+
+const ALLOWED_KYC_KEYS = new Set([
+  'uid',
+  'cinNumberMasked',
+  'cinFrontUrl',
+  'cinBackUrl',
+  'certificateUrl',
+  'businessLicenseUrl',
+  'status',
+  'rejectionReason',
+  'reviewedByUid',
+  'submittedAt',
+]);
+
+const ALLOWED_PRIVATE_PROFILE_KEYS = new Set([
+  'uid',
+  'phone',
+  'withdrawableBalanceMad',
+  'cinRejectionReason',
+  'cinRejectionNote',
+]);
+
+function pickAllowedFields(
+  source: Record<string, unknown>,
+  allowed: Set<string>,
+  omitNullOptional = true
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(source)) {
+    if (!allowed.has(k) || v === undefined) continue;
+    if (omitNullOptional && v === null) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
+function sanitizeKycForUpdate(
+  existing: Record<string, unknown>,
+  overrides: Record<string, unknown>
+): Record<string, unknown> {
+  const next = pickAllowedFields({ ...existing, ...overrides }, ALLOWED_KYC_KEYS);
+  if (typeof next.certificateUrl === 'string' && !next.certificateUrl.startsWith('https://')) {
+    delete next.certificateUrl;
+  }
+  if (
+    typeof next.businessLicenseUrl === 'string' &&
+    !next.businessLicenseUrl.startsWith('https://')
+  ) {
+    delete next.businessLicenseUrl;
+  }
+  if (next.submittedAt !== undefined) {
+    next.submittedAt = preserveTimestampField(next.submittedAt);
+  }
+  return next;
+}
+
+function sanitizeProviderForUpdate(
+  existing: Record<string, unknown>,
+  overrides: Record<string, unknown>
+): Record<string, unknown> {
+  const next = pickAllowedFields({ ...existing, ...overrides }, ALLOWED_PROVIDER_KEYS);
+  if (next.createdAt !== undefined) {
+    next.createdAt = preserveTimestampField(next.createdAt);
+  }
+  for (const intKey of [
+    'hourlyRateMAD',
+    'fixedVisitFeeMAD',
+    'experienceYears',
+    'reviewCount',
+    'completedJobs',
+    'responseMinutes',
+    'serviceRadiusKm',
+  ]) {
+    if (typeof next[intKey] === 'number' && Number.isFinite(next[intKey] as number)) {
+      next[intKey] = Math.round(next[intKey] as number);
+    }
+  }
+  if (next.location && typeof next.location === 'object' && !Array.isArray(next.location)) {
+    const loc = next.location as Record<string, unknown>;
+    next.location = {
+      lat: Number(loc.lat ?? 33.5731),
+      lng: Number(loc.lng ?? -7.5898),
+      city: String(loc.city ?? 'Casablanca'),
+      quartier: String(loc.quartier ?? 'Centre'),
+    };
+  }
+  return next;
+}
+
+function sanitizeUserForUpdate(
+  existing: Record<string, unknown>,
+  overrides: Record<string, unknown>
+): Record<string, unknown> {
+  const next = pickAllowedFields({ ...existing, ...overrides }, ALLOWED_USER_KEYS);
+  if (next.createdAt !== undefined) {
+    next.createdAt = preserveTimestampField(next.createdAt);
+  }
+  if (next.termsAcceptedAt !== undefined) {
+    next.termsAcceptedAt = preserveTimestampField(next.termsAcceptedAt);
+  }
+  if (typeof next.hourlyRateMad === 'number' && Number.isFinite(next.hourlyRateMad)) {
+    next.hourlyRateMad = Math.round(next.hourlyRateMad);
+  }
+  return next;
+}
+
+function sanitizePrivateProfileForUpdate(
+  uid: string,
+  existing: Record<string, unknown> | null,
+  overrides: Record<string, unknown>
+): Record<string, unknown> {
+  const next = pickAllowedFields(
+    { ...(existing || {}), ...overrides, uid },
+    ALLOWED_PRIVATE_PROFILE_KEYS
+  );
+  if (
+    typeof next.phone === 'string' &&
+    !/^\+212[5-7][0-9]{8}$/.test(next.phone)
+  ) {
+    delete next.phone;
+  }
+  if (
+    typeof next.withdrawableBalanceMad === 'number' &&
+    Number.isFinite(next.withdrawableBalanceMad)
+  ) {
+    next.withdrawableBalanceMad = Math.max(0, Math.round(next.withdrawableBalanceMad));
+  }
+  return next;
 }
 
 function sanitizeJsonSnapshot(
@@ -207,54 +387,38 @@ export async function approveCinVerificationTransaction(
         : Boolean(providerSnap.data?.ofpptVerified);
 
     if (docSnap.exists && docSnap.data) {
-      const nextKyc: Record<string, unknown> = {
-        ...docSnap.data,
-        submittedAt: preserveTimestampField(docSnap.data.submittedAt),
+      const nextKyc = sanitizeKycForUpdate(docSnap.data, {
         status: 'verified',
         reviewedByUid: params.actor.uid,
-      };
-      delete nextKyc.rejectionReason;
-      delete nextKyc.reviewedAt;
-      delete nextKyc.updatedAt;
+        rejectionReason: undefined,
+      });
       tx.update(`providerDocuments/${uid}`, nextKyc, ['reviewedAt', 'updatedAt']);
     }
 
     if (providerSnap.exists && providerSnap.data) {
-      const nextProv: Record<string, unknown> = {
-        ...providerSnap.data,
-        createdAt: preserveTimestampField(providerSnap.data.createdAt),
+      const nextProv = sanitizeProviderForUpdate(providerSnap.data, {
         verifiedBadge: true,
         cinStatus: 'verified',
         ofpptVerified: nextOfppt,
-      };
-      delete nextProv.cinRejectionReason;
-      delete nextProv.cinRejectionNote;
-      delete nextProv.updatedAt;
-      tx.update(`providers/${uid}`, nextProv, ['updatedAt']);
+      });
+      const tsFields = nextProv.createdAt ? ['updatedAt'] : ['createdAt', 'updatedAt'];
+      tx.update(`providers/${uid}`, nextProv, tsFields);
     }
 
     if (privateProfileSnap.exists && privateProfileSnap.data) {
-      const nextPrivate: Record<string, unknown> = {
-        ...privateProfileSnap.data,
-        uid,
-      };
-      delete nextPrivate.cinRejectionReason;
-      delete nextPrivate.cinRejectionNote;
-      delete nextPrivate.updatedAt;
+      const nextPrivate = sanitizePrivateProfileForUpdate(uid, privateProfileSnap.data, {
+        cinRejectionReason: undefined,
+        cinRejectionNote: undefined,
+      });
       tx.update(`providers/${uid}/private/profile`, nextPrivate, ['updatedAt']);
     }
 
     if (userSnap.exists && userSnap.data) {
-      const nextUser: Record<string, unknown> = {
-        ...userSnap.data,
-        createdAt: preserveTimestampField(userSnap.data.createdAt),
-        ...(userSnap.data.termsAcceptedAt
-          ? { termsAcceptedAt: preserveTimestampField(userSnap.data.termsAcceptedAt) }
-          : {}),
+      const nextUser = sanitizeUserForUpdate(userSnap.data, {
         verifiedBadge: true,
-      };
-      delete nextUser.updatedAt;
-      tx.update(`users/${uid}`, nextUser, ['updatedAt']);
+      });
+      const tsFields = nextUser.createdAt ? ['updatedAt'] : ['createdAt', 'updatedAt'];
+      tx.update(`users/${uid}`, nextUser, tsFields);
     }
 
     const currentBalance = Number(walletSnap.data?.balance ?? 0);
@@ -367,41 +531,31 @@ export async function rejectCinVerificationTransaction(
     };
 
     if (docSnap.exists && docSnap.data) {
-      const nextKyc: Record<string, unknown> = {
-        ...docSnap.data,
-        submittedAt: preserveTimestampField(docSnap.data.submittedAt),
+      const nextKyc = sanitizeKycForUpdate(docSnap.data, {
         status: 'rejected',
         rejectionReason: combinedReason.slice(0, 390),
         reviewedByUid: params.actor.uid,
-      };
-      delete nextKyc.reviewedAt;
-      delete nextKyc.updatedAt;
+      });
       tx.update(`providerDocuments/${uid}`, nextKyc, ['reviewedAt', 'updatedAt']);
     }
 
     if (providerSnap.exists && providerSnap.data) {
-      const nextProv: Record<string, unknown> = {
-        ...providerSnap.data,
-        createdAt: preserveTimestampField(providerSnap.data.createdAt),
+      const nextProv = sanitizeProviderForUpdate(providerSnap.data, {
         verifiedBadge: false,
         cinStatus: 'rejected',
-      };
-      delete nextProv.cinRejectionReason;
-      delete nextProv.cinRejectionNote;
-      delete nextProv.updatedAt;
-      tx.update(`providers/${uid}`, nextProv, ['updatedAt']);
+      });
+      const tsFields = nextProv.createdAt ? ['updatedAt'] : ['createdAt', 'updatedAt'];
+      tx.update(`providers/${uid}`, nextProv, tsFields);
     }
 
-    const nextPrivate: Record<string, unknown> = {
-      ...(privateProfileSnap.exists && privateProfileSnap.data ? privateProfileSnap.data : {}),
+    const nextPrivate = sanitizePrivateProfileForUpdate(
       uid,
-      cinRejectionReason: rejectionReason,
-      ...(rejectionNote ? { cinRejectionNote: rejectionNote } : {}),
-    };
-    if (!rejectionNote) {
-      delete nextPrivate.cinRejectionNote;
-    }
-    delete nextPrivate.updatedAt;
+      privateProfileSnap.exists ? privateProfileSnap.data : null,
+      {
+        cinRejectionReason: rejectionReason,
+        cinRejectionNote: rejectionNote || undefined,
+      }
+    );
     if (privateProfileSnap.exists) {
       tx.update(`providers/${uid}/private/profile`, nextPrivate, ['updatedAt']);
     } else {
@@ -409,16 +563,11 @@ export async function rejectCinVerificationTransaction(
     }
 
     if (userSnap.exists && userSnap.data) {
-      const nextUser: Record<string, unknown> = {
-        ...userSnap.data,
-        createdAt: preserveTimestampField(userSnap.data.createdAt),
-        ...(userSnap.data.termsAcceptedAt
-          ? { termsAcceptedAt: preserveTimestampField(userSnap.data.termsAcceptedAt) }
-          : {}),
+      const nextUser = sanitizeUserForUpdate(userSnap.data, {
         verifiedBadge: false,
-      };
-      delete nextUser.updatedAt;
-      tx.update(`users/${uid}`, nextUser, ['updatedAt']);
+      });
+      const tsFields = nextUser.createdAt ? ['updatedAt'] : ['createdAt', 'updatedAt'];
+      tx.update(`users/${uid}`, nextUser, tsFields);
     }
 
     const auditId = makeAuditLogId('cin_rejected', uid);
@@ -609,35 +758,26 @@ export async function updateUserAdminStatusTransaction(
 
     if (params.patch.accountStatus && userSnap.exists && userSnap.data) {
       const nextStatus = params.patch.accountStatus;
-      const nextUser: Record<string, unknown> = {
-        ...userSnap.data,
-        createdAt: preserveTimestampField(userSnap.data.createdAt),
-        ...(userSnap.data.termsAcceptedAt
-          ? { termsAcceptedAt: preserveTimestampField(userSnap.data.termsAcceptedAt) }
-          : {}),
+      const nextUser = sanitizeUserForUpdate(userSnap.data, {
         accountStatus: nextStatus,
-        ...(nextStatus === 'suspended' && params.patch.suspensionReason
-          ? { suspensionReason: params.patch.suspensionReason.trim().slice(0, 240) }
-          : {}),
-      };
-      if (nextStatus === 'active') {
-        delete nextUser.suspensionReason;
-      }
-      delete nextUser.updatedAt;
-      tx.update(`users/${uid}`, nextUser, ['updatedAt']);
+        suspensionReason:
+          nextStatus === 'suspended' && params.patch.suspensionReason
+            ? params.patch.suspensionReason.trim().slice(0, 240)
+            : undefined,
+      });
+      const tsFields = nextUser.createdAt ? ['updatedAt'] : ['createdAt', 'updatedAt'];
+      tx.update(`users/${uid}`, nextUser, tsFields);
       result.accountStatus = nextStatus;
       afterState.accountStatus = nextStatus;
     }
 
     if (params.patch.ofpptVerified !== undefined && providerSnap.exists && providerSnap.data) {
       const nextOfppt = Boolean(params.patch.ofpptVerified);
-      const nextProv: Record<string, unknown> = {
-        ...providerSnap.data,
-        createdAt: preserveTimestampField(providerSnap.data.createdAt),
+      const nextProv = sanitizeProviderForUpdate(providerSnap.data, {
         ofpptVerified: nextOfppt,
-      };
-      delete nextProv.updatedAt;
-      tx.update(`providers/${uid}`, nextProv, ['updatedAt']);
+      });
+      const tsFields = nextProv.createdAt ? ['updatedAt'] : ['createdAt', 'updatedAt'];
+      tx.update(`providers/${uid}`, nextProv, tsFields);
       result.ofpptVerified = nextOfppt;
       afterState.ofpptVerified = nextOfppt;
       actionType = 'ofppt_badge_updated';

@@ -292,14 +292,14 @@ export const SupportTriageModule: React.FC<SupportTriageModuleProps> = ({
                   <button
                     type="button"
                     disabled={isBusy}
-                    onClick={() =>
+                    onClick={() => {
                       void onRefundLead(
                         matchingLeadForTicket.id,
                         interpolateCopy(copy.refundFromTicketReason, {
                           v0: selected.bookingRef || selected.id,
                         })
-                      )
-                    }
+                      ).catch(() => undefined);
+                    }}
                     className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border border-amber-300 text-amber-800 hover:bg-amber-50 rounded-lg cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
@@ -320,13 +320,17 @@ export const SupportTriageModule: React.FC<SupportTriageModuleProps> = ({
                       type="button"
                       disabled={isBusy || !refundLeadIdInput.trim()}
                       onClick={async () => {
-                        await onRefundLead(
-                          refundLeadIdInput.trim(),
-                          interpolateCopy(copy.refundFromTicketReason, {
-                            v0: selected.bookingRef || selected.id,
-                          })
-                        );
-                        setRefundLeadIdInput('');
+                        try {
+                          await onRefundLead(
+                            refundLeadIdInput.trim(),
+                            interpolateCopy(copy.refundFromTicketReason, {
+                              v0: selected.bookingRef || selected.id,
+                            })
+                          );
+                          setRefundLeadIdInput('');
+                        } catch {
+                          // Error toast is surfaced by useAdminConsoleData
+                        }
                       }}
                       className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold border border-amber-300 text-amber-800 hover:bg-amber-50 rounded-lg cursor-pointer disabled:opacity-50"
                     >

@@ -249,34 +249,43 @@ async function requireAdminRequest(
   client: FirestoreRestClient;
   store: FirestoreRestWalletStore;
 } | null> {
-  const verifiedUser = await verifyFirebaseBearerToken(req);
-  if (!verifiedUser) {
-    res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
-    return null;
-  }
-  const client = new FirestoreRestClient(verifiedUser.idToken);
-  const resolvedRole = await resolveVerifiedAdminRole(verifiedUser, client);
-  if (!resolvedRole) {
-    res.status(403).json({ error: 'Admin privileges required.', code: 'FORBIDDEN' });
-    return null;
-  }
-  if (!allowedRoles.includes(resolvedRole)) {
-    res.status(403).json({
-      error: `Role '${resolvedRole}' is not authorized for this action.`,
-      code: 'INSUFFICIENT_ADMIN_ROLE',
+  try {
+    const verifiedUser = await verifyFirebaseBearerToken(req);
+    if (!verifiedUser) {
+      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+      return null;
+    }
+    const client = new FirestoreRestClient(verifiedUser.idToken);
+    const resolvedRole = await resolveVerifiedAdminRole(verifiedUser, client);
+    if (!resolvedRole) {
+      res.status(403).json({ error: 'Admin privileges required.', code: 'FORBIDDEN' });
+      return null;
+    }
+    if (!allowedRoles.includes(resolvedRole)) {
+      res.status(403).json({
+        error: `Role '${resolvedRole}' is not authorized for this action.`,
+        code: 'INSUFFICIENT_ADMIN_ROLE',
+      });
+      return null;
+    }
+    return {
+      verifiedUser,
+      actor: {
+        uid: verifiedUser.uid,
+        email: verifiedUser.email || 'admin@moul-lkhedma.ma',
+        role: resolvedRole,
+      },
+      client,
+      store: new FirestoreRestWalletStore(client),
+    };
+  } catch (err) {
+    console.error('[admin-auth] Admin request verification failed:', err);
+    res.status(503).json({
+      error: 'Unable to verify admin session right now. Please try again.',
+      code: 'ADMIN_AUTH_UNAVAILABLE',
     });
     return null;
   }
-  return {
-    verifiedUser,
-    actor: {
-      uid: verifiedUser.uid,
-      email: verifiedUser.email || 'admin@moul-lkhedma.ma',
-      role: resolvedRole,
-    },
-    client,
-    store: new FirestoreRestWalletStore(client),
-  };
 }
 
 function sendWalletRouteError(res: Response, err: unknown): void {
@@ -285,16 +294,41 @@ function sendWalletRouteError(res: Response, err: unknown): void {
     return;
   }
   if (err instanceof FirestoreRestError) {
-    const status = err.status === 403 ? 403 : err.status === 404 ? 404 : err.status === 409 ? 409 : 500;
+    console.error(
+      `[firestore-rest] ${err.message}`,
+      err.body ? err.body.slice(0, 500) : ''
+    );
+    const status =
+      err.status === 400
+        ? 400
+        : err.status === 403
+          ? 403
+          : err.status === 404
+            ? 404
+            : err.status === 409
+              ? 409
+              : err.status === 504
+                ? 504
+                : 500;
+    const message =
+      status === 403
+        ? 'Action refusée par les règles de sécurité Firestore.'
+        : status === 400
+          ? 'Données du dossier incompatibles avec le schéma Firestore.'
+          : status === 404
+            ? 'Document introuvable dans Firestore.'
+            : status === 409
+              ? 'Conflit de transaction simultanée. Veuillez réessayer.'
+              : status === 504
+                ? 'Délai dépassé lors de la connexion à Firestore. Veuillez réessayer.'
+                : 'Erreur de transaction base de données. Veuillez réessayer.';
     res.status(status).json({
-      error:
-        status === 403
-          ? 'Action refused by Firestore security rules.'
-          : 'Database transaction error. Please try again.',
+      error: message,
       code: `FIRESTORE_${err.status}`,
     });
     return;
   }
+  console.error('[wallet-route] Unexpected transaction error:', err);
   res.status(500).json({ error: 'Unexpected wallet transaction error.', code: 'INTERNAL_ERROR' });
 }
 
@@ -1513,6 +1547,16 @@ export function createApp() {
     } catch (err) {
       sendWalletRouteError(res, err);
     }
+  });
+
+  // Final JSON error handler for /api/* so Express never leaks HTML error pages to API clients
+  app.use('/api', (err: unknown, _req: Request, res: Response, _next: express.NextFunction) => {
+    console.error('[api-error]', err);
+    if (res.headersSent) return;
+    res.status(500).json({
+      error: 'Erreur serveur lors de l’opération demandée.',
+      code: 'API_INTERNAL_ERROR',
+    });
   });
 
   return app;

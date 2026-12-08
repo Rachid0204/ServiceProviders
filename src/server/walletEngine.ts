@@ -20,8 +20,9 @@ import type {
   WelcomeBonusResult,
 } from '../types/wallet.ts';
 import {
-  FirestoreRestClient,
+  FirestoreRestError,
   asFirestoreTimestamp,
+  type FirestoreRestClient,
   type FirestoreRestWriteOp,
 } from './firestoreRestClient.ts';
 
@@ -55,8 +56,14 @@ export interface WalletStoreAdapter {
 }
 
 /**
- * Production Firestore REST transactional adapter (works live with zero IAM requirements
- * while enforcing every rule in firestore.rules atomically).
+ * Production Firestore REST transactional adapter (works live with Firebase Auth user tokens
+ * and zero IAM requirements, enforcing every rule in firestore.rules atomically).
+ *
+ * Google Cloud Firestore's `:beginTransaction` REST RPC rejects Firebase Auth ID tokens with
+ * 403 PERMISSION_DENIED because it requires Cloud IAM rather than Security Rules. Instead, we
+ * perform rule-evaluated reads (recording each document's `updateTime`) followed by an atomic
+ * `:commit` batch with `currentDocument.updateTime` / `exists: false` optimistic-concurrency
+ * preconditions and automatic bounded retry on concurrent modification.
  */
 export class FirestoreRestWalletStore implements WalletStoreAdapter {
   private readonly client: FirestoreRestClient;
@@ -71,37 +78,77 @@ export class FirestoreRestWalletStore implements WalletStoreAdapter {
   }
 
   async runTransaction<T>(fn: (tx: WalletTxContext) => Promise<T>): Promise<T> {
-    const txToken = await this.client.beginTransaction();
-    const pendingWrites: FirestoreRestWriteOp[] = [];
+    const maxAttempts = 3;
 
-    const ctx: WalletTxContext = {
-      get: async (docPath) => {
-        const doc = await this.client.getDocument(docPath, txToken);
-        return { exists: doc.exists, data: doc.data };
-      },
-      create: (docPath, data, serverTimestampFields = []) => {
-        pendingWrites.push({ docPath, data, serverTimestampFields, mustExist: false });
-      },
-      update: (docPath, data, serverTimestampFields = []) => {
-        pendingWrites.push({ docPath, data, serverTimestampFields, mustExist: true });
-      },
-      set: (docPath, data, serverTimestampFields = []) => {
-        pendingWrites.push({ docPath, data, serverTimestampFields });
-      },
-    };
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const readUpdateTimes = new Map<string, string>();
+      const pendingWrites: FirestoreRestWriteOp[] = [];
 
-    try {
+      const ctx: WalletTxContext = {
+        get: async (docPath) => {
+          const cleanPath = docPath.replace(/^\/+/, '');
+          const doc = await this.client.getDocument(cleanPath);
+          if (doc.exists && doc.updateTime) {
+            readUpdateTimes.set(cleanPath, doc.updateTime);
+          }
+          return { exists: doc.exists, data: doc.data };
+        },
+        create: (docPath, data, serverTimestampFields = []) => {
+          pendingWrites.push({
+            docPath: docPath.replace(/^\/+/, ''),
+            data,
+            serverTimestampFields,
+            mustExist: false,
+          });
+        },
+        update: (docPath, data, serverTimestampFields = []) => {
+          const cleanPath = docPath.replace(/^\/+/, '');
+          const expectedUpdateTime = readUpdateTimes.get(cleanPath);
+          pendingWrites.push({
+            docPath: cleanPath,
+            data,
+            serverTimestampFields,
+            mustExist: true,
+            ...(expectedUpdateTime ? { expectedUpdateTime } : {}),
+          });
+        },
+        set: (docPath, data, serverTimestampFields = []) => {
+          pendingWrites.push({
+            docPath: docPath.replace(/^\/+/, ''),
+            data,
+            serverTimestampFields,
+          });
+        },
+      };
+
       const result = await fn(ctx);
-      if (pendingWrites.length > 0) {
-        await this.client.commitTransaction(txToken, pendingWrites);
-      } else {
-        await this.client.rollbackTransaction(txToken);
+      if (pendingWrites.length === 0) {
+        return result;
       }
-      return result;
-    } catch (err) {
-      await this.client.rollbackTransaction(txToken);
-      throw err;
+
+      try {
+        await this.client.commitTransaction(undefined, pendingWrites);
+        return result;
+      } catch (err) {
+        const isConcurrencyConflict =
+          err instanceof FirestoreRestError &&
+          (err.status === 409 ||
+            (err.status === 400 &&
+              (err.body.includes('FAILED_PRECONDITION') ||
+                err.body.includes('ALREADY_EXISTS') ||
+                err.body.includes('ABORTED'))));
+        if (isConcurrencyConflict && attempt < maxAttempts) {
+          continue;
+        }
+        throw err;
+      }
     }
+
+    throw new WalletEngineError(
+      409,
+      'TRANSACTION_CONFLICT',
+      'Concurrent modification detected. Please try again.'
+    );
   }
 }
 

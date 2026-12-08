@@ -517,7 +517,9 @@ export const LeadsDispatchModule: React.FC<LeadsDispatchModuleProps> = ({
                 <button
                   type="button"
                   disabled={isBusy}
-                  onClick={() => void onRefundLead(selectedLead.id, refundReason)}
+                  onClick={() => {
+                    void onRefundLead(selectedLead.id, refundReason).catch(() => undefined);
+                  }}
                   data-testid="refund-lead-btn"
                   className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white rounded-lg cursor-pointer disabled:opacity-50"
                 >

@@ -55,7 +55,7 @@ jobs:
 
       - name: Lint Firestore Security Rules
         run: |
-          bun install --frozen-lockfile --ignore-scripts
+          bun install --ignore-scripts
           npm run lint:rules
 
       - name: Check FIREBASE_SERVICE_ACCOUNT secret
