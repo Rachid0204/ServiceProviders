@@ -32,6 +32,7 @@ import {
   resolveActiveWorkspaceMode,
   type ActiveWorkspaceMode,
 } from '../utils/uxHelpers.ts';
+import { PWAInstallButton } from './PWAInstallButton.tsx';
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -458,6 +459,8 @@ export const Navbar: React.FC = () => {
           )}
 
           {firebaseUser && isVerified && <NavbarInboxControls />}
+
+          <PWAInstallButton />
 
           <button
             type="button"

@@ -1246,6 +1246,21 @@ export const UI_COPY_FR = {
     providerBarActivateBtn: "Activer « Disponible maintenant »",
     providerLeadSosExpressLabel: "Priorité SOS · Disponible maintenant",
   },
+  pwa: {
+    installBtnLabel: "Installer l’app",
+    installBtnShort: "Installer",
+    installBtnAria: "Installer l’application mobile Moul L’Khedma",
+    iosInstallBtnLabel: "Installer sur iOS",
+    iosGuideTitle: "Installer sur iPhone / iPad",
+    iosGuideSubtitle: "Ajoutez Moul L’Khedma sur votre écran d’accueil pour un accès rapide, même avec une connexion limitée.",
+    iosGuideStep1: "Appuyez sur le bouton Partager dans la barre Safari.",
+    iosGuideStep2: "Faites défiler puis appuyez sur « Sur l’écran d’accueil ».",
+    iosGuideStep3: "Appuyez sur « Ajouter » en haut à droite pour terminer.",
+    iosGuideCloseBtn: "Fermer",
+    iosGuideCloseAria: "Fermer les instructions d’installation iOS",
+    offlineBannerTitle: "Mode hors ligne",
+    offlineBannerDesc: "Connexion interrompue — les ressources en cache restent consultables.",
+  },
 } as const;
 
 type DeepStringRecord<T> = {

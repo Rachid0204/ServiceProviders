@@ -419,3 +419,68 @@ test('package.json build/lint scripts align with tsconfig.json allowImportingTsE
   }
 });
 
+test('PWA compliance: manifest.json, PNG icons, iOS meta tags, VitePWA config, and Vercel SW/manifest headers are configured', () => {
+  const manifestPath = path.join(ROOT, 'public/manifest.json');
+  assert.equal(fs.existsSync(manifestPath), true, 'Missing public/manifest.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+    id?: string;
+    name?: string;
+    short_name?: string;
+    start_url?: string;
+    scope?: string;
+    display?: string;
+    theme_color?: string;
+    background_color?: string;
+    icons?: Array<{ src: string; sizes: string; type: string; purpose?: string }>;
+  };
+
+  assert.equal(manifest.id, '/');
+  assert.equal(manifest.start_url, '/');
+  assert.equal(manifest.scope, '/');
+  assert.equal(manifest.display, 'standalone');
+  assert.ok(manifest.short_name && manifest.short_name.length <= 12);
+  assert.equal(manifest.theme_color, '#047857');
+  assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 3);
+
+  for (const iconFile of [
+    'public/pwa-192x192.png',
+    'public/pwa-512x512.png',
+    'public/pwa-maskable-512x512.png',
+    'public/apple-touch-icon.png',
+  ]) {
+    const absIcon = path.join(ROOT, iconFile);
+    assert.equal(fs.existsSync(absIcon), true, `Missing required PWA PNG icon: ${iconFile}`);
+    const header = fs.readFileSync(absIcon).subarray(0, 8);
+    assert.deepEqual(
+      [...header],
+      [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+      `Expected valid PNG signature for ${iconFile}`
+    );
+  }
+
+  assert.ok(indexHtml.includes('rel="apple-touch-icon" href="/apple-touch-icon.png"'));
+  assert.ok(indexHtml.includes('name="apple-mobile-web-app-capable" content="yes"'));
+  assert.ok(indexHtml.includes('name="mobile-web-app-capable" content="yes"'));
+
+  const viteConfigSource = fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf8');
+  assert.ok(viteConfigSource.includes('VitePWA('));
+  assert.ok(viteConfigSource.includes("manifestFilename: 'manifest.json'"));
+  assert.ok(viteConfigSource.includes('devOptions:'));
+
+  const spaRewrite = vercelConfig.rewrites?.find((r) => r.destination === '/index.html');
+  assert.ok(spaRewrite?.source.includes('manifest\\.json'));
+  assert.ok(spaRewrite?.source.includes('sw\\.js'));
+
+  const distDir = path.join(ROOT, 'dist');
+  if (fs.existsSync(path.join(distDir, 'index.html'))) {
+    assert.equal(fs.existsSync(path.join(distDir, 'manifest.json')), true, 'Missing dist/manifest.json');
+    assert.equal(fs.existsSync(path.join(distDir, 'sw.js')), true, 'Missing dist/sw.js');
+    const builtHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+    assert.ok(
+      builtHtml.includes('rel="manifest" href="/manifest.json"'),
+      'Expected built dist/index.html to link /manifest.json'
+    );
+  }
+});
+
+

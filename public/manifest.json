@@ -1,0 +1,34 @@
+{
+  "id": "/",
+  "name": "Moul L'Khedma — Maâlems Vérifiés",
+  "short_name": "Moul Khedma",
+  "description": "Trouvez un Maâlem vérifié par CIN au Maroc pour vos travaux à domicile. Devis clair en MAD, paiement après intervention.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#047857",
+  "background_color": "#f8fafc",
+  "categories": ["lifestyle", "utilities", "business"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

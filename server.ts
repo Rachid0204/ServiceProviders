@@ -1589,6 +1589,19 @@ async function startServer() {
         index: false,
         maxAge: '1y',
         immutable: true,
+        setHeaders: (res, filePath) => {
+          const baseName = path.basename(filePath);
+          if (
+            baseName === 'sw.js' ||
+            baseName === 'registerSW.js' ||
+            baseName === 'manifest.json'
+          ) {
+            res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+          }
+          if (baseName === 'manifest.json') {
+            res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+          }
+        },
       })
     );
     localApp.use((req, res, next) => {
