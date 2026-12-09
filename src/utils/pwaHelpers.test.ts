@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  checkServiceWorkerUpdate,
   isIOSUserAgent,
   isRunningStandalone,
   resolveInstallCtaMode,
@@ -82,3 +83,89 @@ test('validateWebAppManifest passes on public/manifest.json and catches non-comp
   assert.ok(invalidErrors.some((err) => err.includes('separate')));
   assert.ok(invalidErrors.some((err) => err.includes('512x512')));
 });
+
+test('checkServiceWorkerUpdate skips when offline/non-200 and swallows transient update rejections', async () => {
+  let updateCalls = 0;
+  const mockReg = {
+    installing: null as unknown,
+    update: async () => {
+      updateCalls += 1;
+    },
+  };
+
+  // Offline skips cleanly
+  assert.equal(
+    await checkServiceWorkerUpdate({
+      swUrl: '/dev-sw.js?dev-sw',
+      registration: mockReg,
+      isOnline: false,
+    }),
+    false
+  );
+  assert.equal(updateCalls, 0);
+
+  // Installing worker skips cleanly
+  assert.equal(
+    await checkServiceWorkerUpdate({
+      swUrl: '/dev-sw.js?dev-sw',
+      registration: { ...mockReg, installing: {} },
+      isOnline: true,
+    }),
+    false
+  );
+  assert.equal(updateCalls, 0);
+
+  // Non-200 response (e.g. 503 during dev server restart) skips update cleanly
+  assert.equal(
+    await checkServiceWorkerUpdate({
+      swUrl: '/dev-sw.js?dev-sw',
+      registration: mockReg,
+      isOnline: true,
+      fetchImpl: (async () => ({ status: 503 }) as Response) as typeof fetch,
+    }),
+    false
+  );
+  assert.equal(updateCalls, 0);
+
+  // Network fetch throw is swallowed cleanly
+  assert.equal(
+    await checkServiceWorkerUpdate({
+      swUrl: '/dev-sw.js?dev-sw',
+      registration: mockReg,
+      isOnline: true,
+      fetchImpl: (async () => {
+        throw new TypeError('Failed to fetch');
+      }) as typeof fetch,
+    }),
+    false
+  );
+  assert.equal(updateCalls, 0);
+
+  // Rejected registration.update() is swallowed cleanly (no unhandled rejection)
+  assert.equal(
+    await checkServiceWorkerUpdate({
+      swUrl: '/dev-sw.js?dev-sw',
+      registration: {
+        update: async () => {
+          throw new TypeError('Failed to update a ServiceWorker');
+        },
+      },
+      isOnline: true,
+      fetchImpl: (async () => ({ status: 200 }) as Response) as typeof fetch,
+    }),
+    false
+  );
+
+  // Healthy 200 response triggers update
+  assert.equal(
+    await checkServiceWorkerUpdate({
+      swUrl: '/dev-sw.js?dev-sw',
+      registration: mockReg,
+      isOnline: true,
+      fetchImpl: (async () => ({ status: 200 }) as Response) as typeof fetch,
+    }),
+    true
+  );
+  assert.equal(updateCalls, 1);
+});
+

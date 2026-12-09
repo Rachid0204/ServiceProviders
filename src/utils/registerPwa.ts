@@ -1,10 +1,14 @@
 import { registerSW } from 'virtual:pwa-register';
+import { checkServiceWorkerUpdate } from './pwaHelpers.ts';
 
 let pwaRegistered = false;
 
+const SW_UPDATE_INTERVAL_MS = 60 * 60 * 1000;
+
 /**
  * Registers the VitePWA-generated service worker once on browser startup.
- * Automatically updates cached static assets when a new deployment is published.
+ * Automatically updates cached static assets when a new deployment is published,
+ * while safely ignoring transient network or dev-server restart errors.
  */
 export function registerMarketplaceServiceWorker(): void {
   if (pwaRegistered || typeof window === 'undefined' || !('serviceWorker' in navigator)) {
@@ -14,19 +18,21 @@ export function registerMarketplaceServiceWorker(): void {
 
   registerSW({
     immediate: true,
-    onRegisteredSW(_swUrl, registration) {
-      if (!registration) {
+    onRegisteredSW(swUrl, registration) {
+      if (!registration || !swUrl) {
         return;
       }
-      // Periodically check for updated static asset precaches (hourly)
+      // Periodically check for updated static asset precaches (hourly) with safe preflight + error handling
       window.setInterval(() => {
-        if (navigator.onLine) {
-          void registration.update();
-        }
-      }, 60 * 60 * 1000);
+        void checkServiceWorkerUpdate({
+          swUrl,
+          registration,
+          isOnline: typeof navigator === 'undefined' ? true : navigator.onLine,
+        });
+      }, SW_UPDATE_INTERVAL_MS);
     },
-    onRegisterError(error) {
-      console.warn('[PWA] Service worker registration failed:', error);
+    onRegisterError() {
+      // Transient SW registration errors (e.g., private browsing or preview restart) should not surface as app errors
     },
   });
 }

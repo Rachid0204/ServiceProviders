@@ -130,3 +130,49 @@ export function validateWebAppManifest(manifest: PwaManifestShape): string[] {
 
   return errors;
 }
+
+export interface ServiceWorkerUpdateTarget {
+  installing?: unknown;
+  update: () => Promise<unknown>;
+}
+
+/**
+ * Safely checks whether the service worker script is reachable before calling
+ * `registration.update()`, swallowing transient network / server-restart errors
+ * so periodic background checks never trigger unhandled rejections.
+ */
+export async function checkServiceWorkerUpdate(params: {
+  swUrl: string;
+  registration: ServiceWorkerUpdateTarget;
+  isOnline?: boolean;
+  fetchImpl?: typeof fetch;
+}): Promise<boolean> {
+  const { swUrl, registration, isOnline = true, fetchImpl } = params;
+  if (!isOnline || registration.installing) {
+    return false;
+  }
+
+  const fetcher = fetchImpl ?? (typeof fetch === 'function' ? fetch : undefined);
+  if (!fetcher) {
+    return false;
+  }
+
+  try {
+    const response = await fetcher(swUrl, {
+      cache: 'no-store',
+      headers: {
+        cache: 'no-store',
+        'cache-control': 'no-cache',
+      },
+    });
+    if (response.status !== 200 || response.redirected) {
+      return false;
+    }
+    await registration.update();
+    return true;
+  } catch {
+    // Transient offline state, container cold-start, or dev server restart: retry on next cycle
+    return false;
+  }
+}
+
