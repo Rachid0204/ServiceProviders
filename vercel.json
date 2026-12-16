@@ -3,6 +3,11 @@
   "framework": "vite",
   "buildCommand": "npm run build:client",
   "outputDirectory": "dist",
+  "functions": {
+    "api/[...route].ts": {
+      "includeFiles": "index.html"
+    }
+  },
   "rewrites": [
     {
       "source": "/providers/:id",

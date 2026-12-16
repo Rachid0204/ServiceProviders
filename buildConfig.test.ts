@@ -483,4 +483,15 @@ test('PWA compliance: manifest.json, PNG icons, iOS meta tags, VitePWA config, a
   }
 });
 
+test('Phase 5: Vercel serverless function bundles index.html for OG metadata injection', () => {
+  const rawVercel = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8')) as {
+    functions?: Record<string, { includeFiles?: string }>;
+  };
+  assert.equal(
+    rawVercel.functions?.['api/[...route].ts']?.includeFiles,
+    'index.html',
+    'vercel.json must bundle index.html inside api/[...route].ts'
+  );
+});
+
 

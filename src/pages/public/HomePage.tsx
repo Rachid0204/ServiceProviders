@@ -14,13 +14,12 @@ import {
 } from 'lucide-react';
 import {
   CITY_COORDINATES,
-  MOROCCAN_CITIES,
-  SERVICE_CATEGORIES,
   type MoroccanCity,
   type ServiceCategory,
 } from '../../utils/marketplace.ts';
 import { countSosAvailableProviders } from '../../utils/sosExpressLane.ts';
 import { getTradeShortLabel } from '../../utils/tradeMeta.ts';
+import { getActiveCities, getActiveTrades } from '../../utils/catalogHelpers.ts';
 import { formatHeroSosAvailabilityLabel, getHomepageTrustMetrics } from '../../utils/uxHelpers.ts';
 import { useLocale } from '../../app/providers/LocaleContext.tsx';
 import { useAuthSession } from '../../app/providers/AuthSessionContext.tsx';
@@ -35,7 +34,7 @@ export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const { lang, t, isAr } = useLocale();
   const { firebaseUser, userProfile, isVerified, effectiveRole } = useAuthSession();
-  const { allProviders } = useProvidersDomain();
+  const { allProviders, systemSettings } = useProvidersDomain();
   const { setAuthModalIntent, setIsPostJobModalOpen, openPostJobModal } = useModalsState();
 
   usePageMeta(buildHomePageMeta(lang));
@@ -188,7 +187,7 @@ export const HomePage: React.FC = () => {
                     className="w-full min-h-[44px] ps-9 pe-3 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   >
                     <option value="ALL">{uiText(isAr).ux.heroTradePlaceholder}</option>
-                    {SERVICE_CATEGORIES.map((cat) => (
+                    {getActiveTrades(systemSettings.catalog).map((cat) => (
                       <option key={cat} value={cat}>
                         {getTradeShortLabel(cat, lang)}
                       </option>
@@ -205,7 +204,7 @@ export const HomePage: React.FC = () => {
                     className="w-full min-h-[44px] ps-9 pe-3 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   >
                     <option value="ALL">{uiText(isAr).ux.heroCityPlaceholder}</option>
-                    {MOROCCAN_CITIES.map((city) => (
+                    {getActiveCities(systemSettings.catalog).map((city) => (
                       <option key={city} value={city}>
                         {t.cities[city]}
                       </option>

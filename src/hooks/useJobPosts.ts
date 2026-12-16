@@ -32,6 +32,8 @@ import {
   maskMoroccanPhone,
   parseProviderAvailabilitySnapshot,
   selectCompetingPendingProposals,
+  CLIENT_SEGMENTS,
+  type ClientSegment,
   type JobPostRecord,
   type JobPostStatus,
   type JobProposalRecord,
@@ -45,6 +47,11 @@ import {
   type VettedProvider,
 } from '../utils/marketplace.ts';
 import { buildBootstrapClientProfile } from '../utils/authHelpers.ts';
+import type {
+  LeadCompletionReviewResult,
+  LeadRecord,
+  LeadStatus,
+} from '../types/wallet.ts';
 import {
   computeLeadCreditCost,
   resolveMaxLeadUnlocks,
@@ -133,6 +140,10 @@ function mapFirestoreJobPost(id: string, data: DocumentData): JobPostRecord {
       return urls.length > 0 ? urls.slice(0, 3) : undefined;
     })(),
     status: (data.status as JobPostStatus) || 'open',
+    ...(typeof data.clientSegment === 'string' &&
+    CLIENT_SEGMENTS.includes(data.clientSegment as ClientSegment)
+      ? { clientSegment: data.clientSegment as ClientSegment }
+      : {}),
     proposalCount: typeof data.proposalCount === 'number' ? data.proposalCount : 0,
     assignedProviderId: data.assignedProviderId ? String(data.assignedProviderId) : undefined,
     assignedProviderName: data.assignedProviderName ? String(data.assignedProviderName) : undefined,
@@ -189,6 +200,7 @@ export interface CreateJobPostPayload {
   urgency: JobUrgency;
   preferredDate: string;
   preferredTimeSlot: TimeSlot;
+  clientSegment?: ClientSegment;
   problemPhotoUrl?: string;
   problemPhotoUrls?: string[];
 }
@@ -232,6 +244,7 @@ export function useJobPosts(params: {
 
   const [openJobPosts, setOpenJobPosts] = useState<JobPostRecord[]>([]);
   const [myClientJobPosts, setMyClientJobPosts] = useState<JobPostRecord[]>([]);
+  const [myClientLeadsById, setMyClientLeadsById] = useState<Record<string, LeadRecord>>({});
   const [myProposalsByJobId, setMyProposalsByJobId] = useState<
     Record<string, JobProposalRecord>
   >({});
@@ -240,10 +253,11 @@ export function useJobPosts(params: {
   const isProvider =
     Boolean(ownProvider) || userProfile?.role === 'provider' || userProfile?.role === 'both';
 
-  // Listen to own posted jobs for any verified user
+  // Listen to own posted jobs and own lead status/unlocks for any verified user
   useEffect(() => {
     if (!authReady || !firebaseUser || !isVerified) {
       setMyClientJobPosts([]);
+      setMyClientLeadsById({});
       setMyProposalsByJobId({});
       return;
     }
@@ -268,8 +282,71 @@ export function useJobPosts(params: {
       }
     );
 
+    const myLeadsQuery = query(
+      collection(db, 'leads'),
+      where('clientId', '==', firebaseUser.uid),
+      limit(50)
+    );
+
+    const unsubMyLeads = onSnapshot(
+      myLeadsQuery,
+      (snap) => {
+        const nextMap: Record<string, LeadRecord> = {};
+        for (const d of snap.docs) {
+          const data = d.data();
+          const created = extractTimestampMeta(data.createdAt);
+          const updated = extractTimestampMeta(data.updatedAt);
+          nextMap[d.id] = {
+            id: d.id,
+            clientId: String(data.clientId || ''),
+            jobRef: String(data.jobRef || ''),
+            title: String(data.title || ''),
+            trade: (data.trade as ServiceCategory) || 'Plomberie',
+            city: (data.city as MoroccanCity) || 'Casablanca',
+            neighborhood: String(data.neighborhood || ''),
+            description: String(data.description || ''),
+            photos: Array.isArray(data.photos) ? data.photos.map(String) : [],
+            budgetMad: Number(data.budgetMad || 0),
+            urgency: (data.urgency as JobUrgency) || 'this_week',
+            preferredDate: String(data.preferredDate || ''),
+            preferredTimeSlot: (data.preferredTimeSlot as TimeSlot) || '09:00 - 12:00',
+            creditCost: Number(data.creditCost || 1),
+            unlockedCount: Number(data.unlockedCount || 0),
+            maxUnlocks: Number(data.maxUnlocks || 3),
+            unlockedBy: Array.isArray(data.unlockedBy) ? data.unlockedBy.map(String) : [],
+            ...(data.unlockedAtByUid && typeof data.unlockedAtByUid === 'object'
+              ? { unlockedAtByUid: data.unlockedAtByUid as Record<string, string> }
+              : {}),
+            unreachableFlags: Array.isArray(data.unreachableFlags)
+              ? data.unreachableFlags.map(String)
+              : [],
+            refundedUids: Array.isArray(data.refundedUids) ? data.refundedUids.map(String) : [],
+            status: (data.status as LeadStatus) || 'open',
+            ...(typeof data.hiredProviderId === 'string' && data.hiredProviderId
+              ? { hiredProviderId: data.hiredProviderId }
+              : {}),
+            ...(typeof data.hiredBookingId === 'string' && data.hiredBookingId
+              ? { hiredBookingId: data.hiredBookingId }
+              : {}),
+            ...(typeof data.clientSegment === 'string' &&
+            CLIENT_SEGMENTS.includes(data.clientSegment as ClientSegment)
+              ? { clientSegment: data.clientSegment as ClientSegment }
+              : {}),
+            clientPhoneVerified: Boolean(data.clientPhoneVerified),
+            createdAtIso: created.isoDate,
+            updatedAtIso: updated.isoDate,
+          };
+        }
+        setMyClientLeadsById(nextMap);
+      },
+      (err) => {
+        reportFirestoreError(err, OperationType.LIST, 'leads');
+      }
+    );
+
     return () => {
       unsubMine();
+      unsubMyLeads();
     };
   }, [authReady, firebaseUser, isVerified]);
 
@@ -377,6 +454,10 @@ export function useJobPosts(params: {
       const boundedPhotos = safePhotoUrls.slice(0, 3);
       const primaryPhotoUrl = boundedPhotos[0];
 
+      const safeClientSegment =
+        payload.clientSegment && CLIENT_SEGMENTS.includes(payload.clientSegment)
+          ? payload.clientSegment
+          : undefined;
       const maskedClientPhone =
         maskMoroccanPhone(payload.clientPhone) || '+212 6•• ••• •••';
       const jobDocData = {
@@ -384,6 +465,7 @@ export function useJobPosts(params: {
         clientId: firebaseUser.uid,
         clientName: payload.clientName.trim().slice(0, 80),
         clientPhoneMasked: maskedClientPhone,
+        ...(safeClientSegment ? { clientSegment: safeClientSegment } : {}),
         title: payload.title.trim().slice(0, 120),
         category: payload.category,
         city: payload.city,
@@ -407,6 +489,16 @@ export function useJobPosts(params: {
         leadCosts: pricingConfig?.leadCosts,
       });
 
+      let claimVerifiedPhone = '';
+      try {
+        const tokenRes = await firebaseUser.getIdTokenResult();
+        if (typeof tokenRes.claims.phoneVerifiedE164 === 'string') {
+          claimVerifiedPhone = tokenRes.claims.phoneVerifiedE164;
+        }
+      } catch {
+        // non-blocking fallback to firebaseUser.phoneNumber
+      }
+
       const leadDocData = {
         clientId: firebaseUser.uid,
         jobRef,
@@ -425,7 +517,10 @@ export function useJobPosts(params: {
         maxUnlocks: resolveMaxLeadUnlocks(pricingConfig),
         unlockedBy: [] as string[],
         status: 'open',
-        clientPhoneVerified: Boolean(firebaseUser.phoneNumber),
+        ...(safeClientSegment ? { clientSegment: safeClientSegment } : {}),
+        clientPhoneVerified:
+          Boolean(firebaseUser.phoneNumber) ||
+          (claimVerifiedPhone !== '' && claimVerifiedPhone === payload.clientPhone.trim()),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
@@ -1010,9 +1105,49 @@ export function useJobPosts(params: {
     [firebaseUser, isVerified, lang, onBootstrapUserProfile, userProfile?.phone]
   );
 
+  const confirmLeadCompletionAndReview = useCallback(
+    async (params: {
+      leadId: string;
+      providerUid: string;
+      rating: number;
+      comment?: string;
+      finalPriceMad?: number;
+    }): Promise<LeadCompletionReviewResult> => {
+      if (!firebaseUser || !isVerified) {
+        throw new Error('Authentication required');
+      }
+      const idToken = await firebaseUser.getIdToken();
+      const res = await fetch(
+        `/api/leads/${encodeURIComponent(params.leadId)}/confirm-completion`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            providerUid: params.providerUid,
+            rating: params.rating,
+            comment: params.comment,
+            finalPriceMad: params.finalPriceMad,
+          }),
+        }
+      );
+      const payload = (await res.json().catch(() => ({}))) as LeadCompletionReviewResult & {
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(payload.error || `HTTP ${res.status}`);
+      }
+      return payload;
+    },
+    [firebaseUser, isVerified]
+  );
+
   return {
     openJobPosts,
     myClientJobPosts,
+    myClientLeadsById,
     myProposalsByJobId,
     jobActionError,
     clearJobActionError: () => setJobActionError(null),
@@ -1022,6 +1157,7 @@ export function useJobPosts(params: {
     withdrawJobProposal,
     rejectJobProposal,
     acceptProposalAndCreateBooking,
+    confirmLeadCompletionAndReview,
   };
 }
 

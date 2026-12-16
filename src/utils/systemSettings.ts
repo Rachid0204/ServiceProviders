@@ -8,6 +8,7 @@ import {
   type TopupInstructionsConfig,
 } from '../config/pricing.ts';
 import { isValidMoroccanPhone, normalizeMoroccanPhone } from './marketplace.ts';
+import type { CatalogSystemConfig } from '../types/admin.ts';
 
 export const DEFAULT_ADMIN_EMAIL_PLACEHOLDER = 'admin@moul-lkhedma.ma';
 
@@ -22,6 +23,9 @@ export interface SystemSettingsRecord {
   pricing: DynamicPricingConfigInput;
   requireClientPhoneOtp: boolean;
   enableProPass: boolean;
+  enableAutomatedCardGateway: boolean;
+  publicProviderCountThreshold: number;
+  catalog: CatalogSystemConfig | null;
   updatedByEmail: string;
   updatedAtIso: string;
 }
@@ -43,6 +47,9 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettingsRecord = {
   },
   requireClientPhoneOtp: false,
   enableProPass: PRO_PASS_CONFIG.enabled,
+  enableAutomatedCardGateway: false,
+  publicProviderCountThreshold: 100,
+  catalog: null,
   updatedByEmail: DEFAULT_ADMIN_EMAIL_PLACEHOLDER,
   updatedAtIso: '2026-11-18 09:00',
 };

@@ -1,5 +1,9 @@
+import type { CatalogSystemConfig } from '../../types/admin.ts';
+
 export type LanguageCode = 'fr' | 'ar';
 export type UserRole = 'client' | 'provider' | 'both';
+export const CLIENT_SEGMENTS = ['household', 'airbnb_host', 'syndic', 'business'] as const;
+export type ClientSegment = (typeof CLIENT_SEGMENTS)[number];
 export type MoroccanCity = 'Casablanca' | 'Rabat' | 'Marrakech' | 'Tangier' | 'Fes' | 'Agadir';
 export type ServiceCategory =
   | 'Plomberie'
@@ -140,6 +144,7 @@ export interface UserProfileRecord {
   city: MoroccanCity;
   neighborhood: string;
   languagePref: LanguageCode;
+  clientSegment?: ClientSegment;
   verifiedBadge: boolean;
   specialty?: ServiceCategory | 'none';
   hourlyRateMad?: number;
@@ -363,6 +368,7 @@ export interface ProviderFilterOptions {
   sortBy?: ProviderSortOption;
   userCoords?: { lat: number; lng: number } | null;
   nearMeActive?: boolean;
+  catalog?: CatalogSystemConfig | null;
 }
 
 // --- Client Open Job Board & Maâlem Proposal Contracts ---
@@ -378,6 +384,7 @@ export interface JobPostRecord {
   clientName: string;
   clientPhone: string;
   clientPhoneMasked?: string;
+  clientSegment?: ClientSegment;
   title: string;
   category: ServiceCategory;
   city: MoroccanCity;
@@ -475,6 +482,7 @@ export type NotificationType =
   | 'quote_accepted'
   | 'quote_rejected'
   | 'lead_alert'
+  | 'lead_unlocked'
   | 'message_received'
   | 'review_received'
   | 'dispute_opened'

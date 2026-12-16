@@ -53,6 +53,7 @@ import {
   ProviderUnauthenticatedGate,
   ProviderUpgradeClientGate,
 } from './ProviderAccessGates.tsx';
+import { PwaInstallBanner } from '../PwaInstallBanner.tsx';
 
 export type ProviderTab =
   | 'jobs'
@@ -390,6 +391,8 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
         )}
       </div>
 
+      <PwaInstallBanner lang={lang} />
+
       {/* Unified 4-Step Maâlem Onboarding Progress Tracker */}
       <ProviderActivationChecklist
         uid={firebaseUser.uid}
@@ -707,6 +710,7 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
           <ProviderWalletTab
             lang={lang}
             uid={firebaseUser.uid}
+            firebaseUser={firebaseUser}
             providerName={isAr ? ownProvider.fullNameAr : ownProvider.fullNameFr}
             isCinVerified={Boolean(ownProvider.verifiedBadge || ownProvider.cinVerified)}
             wallet={providerWallet}
@@ -716,6 +720,7 @@ export const ProviderDashboard: React.FC<ProviderDashboardProps> = ({
             topupInstructions={systemSettings.topupInstructions}
             pricingConfig={systemSettings.pricing}
             proPassEnabled={systemSettings.enableProPass}
+            enableAutomatedCardGateway={systemSettings.enableAutomatedCardGateway}
             onGoToVerification={() => setActiveTab('verification')}
             onSubmitTopupRequest={submitTopupRequest}
           />

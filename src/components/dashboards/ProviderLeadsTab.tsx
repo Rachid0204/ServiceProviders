@@ -50,6 +50,7 @@ import { ProviderLeadsFilterDrawer } from './ProviderLeadsFilterDrawer.tsx';
 import { ProviderQuoteComposer } from './ProviderQuoteComposer.tsx';
 import { ProviderWhatsAppAlertBar } from './ProviderWhatsAppAlertBar.tsx';
 import { MaskedLeadCard } from '../wallet/MaskedLeadCard.tsx';
+import { LowBalanceBanner } from '../wallet/LowBalanceBanner.tsx';
 
 interface ProviderLeadsTabProps {
   lang: LanguageCode;
@@ -480,6 +481,10 @@ export const ProviderLeadsTab: React.FC<ProviderLeadsTabProps> = ({
           )}
         </div>
       </div>
+
+      {onGoToWallet && (
+        <LowBalanceBanner balance={walletBalance} lang={lang} onOpenTopup={onGoToWallet} />
+      )}
 
       {/* Compact Smart Default Filter Bar: 3 Quick-Toggle Chips + Single Filtres Drawer Button */}
       <div

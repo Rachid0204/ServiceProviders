@@ -56,6 +56,10 @@ import {
   validateImageFile,
 } from '../utils/storageUpload.ts';
 import { mapProfileSaveError } from '../utils/authHelpers.ts';
+import { PhoneOtpVerificationBox } from './PhoneOtpVerificationBox.tsx';
+import type { CatalogSystemConfig } from '../types/admin.ts';
+import { getActiveCities, getActiveTrades } from '../utils/catalogHelpers.ts';
+import { CLIENT_SEGMENTS, type ClientSegment } from '../utils/marketplace.ts';
 
 const MAX_PROBLEM_PHOTOS = 3;
 
@@ -73,6 +77,8 @@ interface PostJobModalProps {
   initialCategory?: ServiceCategory;
   initialCity?: MoroccanCity;
   initialUrgency?: JobUrgency;
+  requireClientPhoneOtp?: boolean;
+  catalog?: CatalogSystemConfig | null;
   onBookSosProviderDirectly?: (provider: VettedProvider) => void;
   onCreateJobPost: (payload: CreateJobPostPayload) => Promise<string>;
   lastLeadAlertDispatch?: LeadAlertDispatchSummary | null;
@@ -89,6 +95,8 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
   initialCategory,
   initialCity,
   initialUrgency,
+  requireClientPhoneOtp = false,
+  catalog = null,
   onBookSosProviderDirectly,
   onCreateJobPost,
   lastLeadAlertDispatch,
@@ -101,15 +109,59 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
   const sosCopy = copy.sosExpress;
   const todayIso = useMemo(() => getTodayIsoDate(), []);
   const preGeneratedIds = useMemo(() => generateJobPostIds(), []);
+  const activeTrades = useMemo(() => getActiveTrades(catalog), [catalog]);
+  const activeCities = useMemo(() => getActiveCities(catalog), [catalog]);
 
   const [step, setStep] = useState<PostJobWizardStep>(1);
   const [clientName, setClientName] = useState(
     userProfile?.fullName ?? firebaseUser?.displayName ?? ''
   );
   const [clientPhone, setClientPhone] = useState(userProfile?.phone ?? '+2126');
+  const [clientSegment, setClientSegment] = useState<ClientSegment>(
+    userProfile?.clientSegment ?? 'household'
+  );
+  const [verifiedPhoneE164, setVerifiedPhoneE164] = useState<string | null>(
+    firebaseUser?.phoneNumber ?? null
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!firebaseUser) {
+      setVerifiedPhoneE164(null);
+      return;
+    }
+    if (firebaseUser.phoneNumber) {
+      setVerifiedPhoneE164(firebaseUser.phoneNumber);
+      return;
+    }
+    if (typeof firebaseUser.getIdTokenResult !== 'function') {
+      return;
+    }
+    void firebaseUser
+      .getIdTokenResult()
+      .then((res) => {
+        if (cancelled) return;
+        const claim = res?.claims?.phoneVerifiedE164;
+        if (typeof claim === 'string' && claim.startsWith('+212')) {
+          setVerifiedPhoneE164(claim);
+        }
+      })
+      .catch(() => {
+        // user can verify inline via OTP box
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [firebaseUser]);
   const [title, setTitle] = useState('');
-  const [category, setCategory] = useState<ServiceCategory>(initialCategory ?? 'Plomberie');
-  const [city, setCity] = useState<MoroccanCity>(initialCity ?? userProfile?.city ?? 'Casablanca');
+  const [category, setCategory] = useState<ServiceCategory>(() => {
+    const preferred = initialCategory ?? 'Plomberie';
+    return activeTrades.includes(preferred) ? preferred : activeTrades[0] ?? 'Plomberie';
+  });
+  const [city, setCity] = useState<MoroccanCity>(() => {
+    const preferred = initialCity ?? userProfile?.city ?? 'Casablanca';
+    return activeCities.includes(preferred) ? preferred : activeCities[0] ?? 'Casablanca';
+  });
   const [neighborhood, setNeighborhood] = useState(userProfile?.neighborhood ?? '');
   const [budgetMad, setBudgetMad] = useState<number>(300);
   const [urgency, setUrgency] = useState<JobUrgency>(initialUrgency ?? 'urgent');
@@ -306,6 +358,12 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
       return;
     }
 
+    if (requireClientPhoneOtp && verifiedPhoneE164 !== step3Check.normalizedPhone) {
+      setErrors({ clientPhone: copy.booking.otpRequiredError });
+      setStep(3);
+      return;
+    }
+
     setErrors({});
     setPhotoError(null);
     setIsSubmitting(true);
@@ -334,6 +392,7 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
         jobRef: preGeneratedIds.jobRef,
         clientName: clientName.trim(),
         clientPhone: step3Check.normalizedPhone,
+        clientSegment,
         title: title.trim(),
         category,
         city,
@@ -599,7 +658,7 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
                     data-testid="post-job-trade-grid"
                     className="grid grid-cols-3 sm:grid-cols-4 gap-2"
                   >
-                    {SERVICE_CATEGORIES.map((cat) => {
+                    {activeTrades.map((cat) => {
                       const TradeIcon = TRADE_META[cat].icon;
                       const selected = category === cat;
                       return (
@@ -674,6 +733,41 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
                   {errors.description && (
                     <p className="text-xs text-rose-600 mt-1">{errors.description}</p>
                   )}
+                </div>
+
+                <div>
+                  <span className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    {copy.booking.segmentLabel}
+                  </span>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {CLIENT_SEGMENTS.map((seg) => {
+                      const activeSeg = clientSegment === seg;
+                      const label =
+                        seg === 'household'
+                          ? copy.booking.segmentHousehold
+                          : seg === 'airbnb_host'
+                          ? copy.booking.segmentAirbnb
+                          : seg === 'syndic'
+                          ? copy.booking.segmentSyndic
+                          : copy.booking.segmentBusiness;
+                      return (
+                        <button
+                          key={seg}
+                          type="button"
+                          data-testid={`post-job-segment-${seg}`}
+                          aria-pressed={activeSeg}
+                          onClick={() => setClientSegment(seg)}
+                          className={`px-2.5 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                            activeSeg
+                              ? 'bg-emerald-700 text-white border-emerald-700'
+                              : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-300 hover:bg-slate-50'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}
@@ -908,7 +1002,7 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
                       onChange={(e) => setCity(e.target.value as MoroccanCity)}
                       className="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
                     >
-                      {MOROCCAN_CITIES.map((c) => (
+                      {activeCities.map((c) => (
                         <option key={c} value={c}>
                           {t.cities[c]}
                         </option>
@@ -1137,6 +1231,16 @@ export const PostJobModal: React.FC<PostJobModalProps> = ({
                     )}
                   </div>
                 </div>
+
+                {requireClientPhoneOtp && (
+                  <PhoneOtpVerificationBox
+                    phone={clientPhone}
+                    lang={lang}
+                    firebaseUser={firebaseUser}
+                    verifiedPhoneE164={verifiedPhoneE164}
+                    onPhoneVerified={setVerifiedPhoneE164}
+                  />
+                )}
 
                 {/* Compact Visual Summary Card */}
                 <div

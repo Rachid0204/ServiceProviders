@@ -32,12 +32,14 @@ import type {
   WalletLedgerEntry,
   WalletLedgerType,
 } from '../../types/wallet.ts';
+import type { User } from 'firebase/auth';
 import type { LanguageCode } from '../../utils/marketplace.ts';
 import { TopupModal } from './TopupModal.tsx';
 
 interface ProviderWalletTabProps {
   lang: LanguageCode;
   uid: string;
+  firebaseUser?: User | null;
   providerName?: string;
   isCinVerified: boolean;
   wallet: ProviderWallet | null;
@@ -47,6 +49,7 @@ interface ProviderWalletTabProps {
   topupInstructions?: TopupInstructionsConfig;
   pricingConfig?: DynamicPricingConfigInput;
   proPassEnabled?: boolean;
+  enableAutomatedCardGateway?: boolean;
   onGoToVerification?: () => void;
   onSubmitTopupRequest: (payload: {
     packId: TopupPackId;
@@ -59,6 +62,7 @@ interface ProviderWalletTabProps {
 export const ProviderWalletTab: React.FC<ProviderWalletTabProps> = ({
   lang,
   uid,
+  firebaseUser,
   providerName,
   isCinVerified,
   wallet,
@@ -68,6 +72,7 @@ export const ProviderWalletTab: React.FC<ProviderWalletTabProps> = ({
   topupInstructions,
   pricingConfig,
   proPassEnabled,
+  enableAutomatedCardGateway = false,
   onGoToVerification,
   onSubmitTopupRequest,
 }) => {
@@ -106,6 +111,7 @@ export const ProviderWalletTab: React.FC<ProviderWalletTabProps> = ({
   };
 
   const getMethodLabel = (method: TopupMethod): string => {
+    if (method === 'card') return copy.ledgerTypeTopupCard;
     if (method === 'cashplus') return copy.methodCashplus;
     if (method === 'wafacash') return copy.methodWafacash;
     return copy.methodVirement;
@@ -419,9 +425,11 @@ export const ProviderWalletTab: React.FC<ProviderWalletTabProps> = ({
         pack={selectedPack}
         artisanRefCode={artisanRefCode}
         userId={uid}
+        firebaseUser={firebaseUser}
         providerName={providerName}
         supportWhatsAppPhone={effectiveSupportWhatsAppPhone}
         topupInstructions={topupInstructions}
+        enableAutomatedCardGateway={enableAutomatedCardGateway}
         onClose={() => setSelectedPack(null)}
         onSubmitTopupRequest={onSubmitTopupRequest}
       />

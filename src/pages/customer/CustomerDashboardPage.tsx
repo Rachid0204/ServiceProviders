@@ -25,11 +25,13 @@ export const CustomerDashboardPage: React.FC = () => {
   } = useBookingsDomain();
   const {
     myClientJobPosts,
+    myClientLeadsById,
     jobActionError,
     clearJobActionError,
     cancelJobPost,
     rejectJobProposal,
     acceptProposalAndCreateBooking,
+    confirmLeadCompletionAndReview,
   } = useJobsDomain();
   const {
     setIsPostJobModalOpen,
@@ -47,12 +49,15 @@ export const CustomerDashboardPage: React.FC = () => {
       t={t}
       firebaseUser={firebaseUser}
       userProfile={userProfile}
+      providers={allProviders}
       platformFeePct={systemSettings.platformFeePct}
       cmiEscrowEnabled={systemSettings.cmiEscrowEnabled}
       bookingActionError={bookingActionError}
       onDismissError={clearBookingActionError}
       bookings={bookings}
       myClientJobPosts={myClientJobPosts}
+      myClientLeadsById={myClientLeadsById}
+      onConfirmLeadCompletion={confirmLeadCompletionAndReview}
       jobActionError={jobActionError}
       onDismissJobError={clearJobActionError}
       onOpenPostJob={() => setIsPostJobModalOpen(true)}

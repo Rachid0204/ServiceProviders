@@ -4,6 +4,7 @@ import {
   isSafeImageUrl,
   normalizeMoroccanPhone,
 } from './phoneAndFormatting.ts';
+import { matchesDarijaOrTradeQuery } from '../catalogHelpers.ts';
 import {
   MOROCCAN_CITIES,
   SERVICE_CATEGORIES,
@@ -90,7 +91,9 @@ export function filterProviders(
         .join(' ')
         .toLowerCase();
 
-      return haystacks.includes(q);
+      return (
+        haystacks.includes(q) || matchesDarijaOrTradeQuery(p.category, q, filters.catalog)
+      );
     });
 
   if (filters.nearMeActive && filters.userCoords != null) {

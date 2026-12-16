@@ -144,6 +144,18 @@ function mapLeadDoc(id: string, data: DocumentData): LeadRecord {
     unreachableFlags,
     refundedUids,
     status: (data.status as LeadStatus) || 'open',
+    ...(typeof data.hiredProviderId === 'string' && data.hiredProviderId
+      ? { hiredProviderId: data.hiredProviderId }
+      : {}),
+    ...(typeof data.hiredBookingId === 'string' && data.hiredBookingId
+      ? { hiredBookingId: data.hiredBookingId }
+      : {}),
+    ...(data.clientSegment === 'household' ||
+    data.clientSegment === 'airbnb_host' ||
+    data.clientSegment === 'syndic' ||
+    data.clientSegment === 'business'
+      ? { clientSegment: data.clientSegment }
+      : {}),
     clientPhoneVerified: Boolean(data.clientPhoneVerified),
     createdAtIso: formatIsoTimestamp(data.createdAt),
     updatedAtIso: formatIsoTimestamp(data.updatedAt),

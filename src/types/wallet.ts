@@ -15,7 +15,7 @@ export type WalletLedgerType =
   | 'refund'
   | 'admin_adjustment';
 
-export type TopupMethod = 'virement' | 'cashplus' | 'wafacash';
+export type TopupMethod = 'virement' | 'cashplus' | 'wafacash' | 'card';
 
 export type TopupPackId = 'depart' | 'artisan' | 'equipe';
 
@@ -94,6 +94,9 @@ export interface LeadRecord {
   unreachableFlags?: string[];
   refundedUids?: string[];
   status: LeadStatus;
+  hiredProviderId?: string;
+  hiredBookingId?: string;
+  clientSegment?: 'household' | 'airbnb_host' | 'syndic' | 'business';
   clientPhoneVerified: boolean;
   createdAtIso: string;
   updatedAtIso: string;
@@ -170,4 +173,16 @@ export interface PaymentGatewayAdapter {
     req: PaymentGatewayCheckoutRequest
   ): Promise<PaymentGatewayCheckoutSession>;
   verifyWebhookSignature(rawPayload: string, signatureHeader: string): boolean;
+}
+
+export interface LeadCompletionReviewResult {
+  leadId: string;
+  bookingId: string;
+  reviewId: string;
+  providerUid: string;
+  rating: number;
+  ratingAvg: number;
+  reviewCount: number;
+  completedJobs: number;
+  alreadyCompleted: boolean;
 }

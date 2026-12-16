@@ -87,7 +87,9 @@ export interface MarketplaceContextValue {
   // Open Client Job Board & Proposals
   openJobPosts: ReturnType<typeof useJobPosts>['openJobPosts'];
   myClientJobPosts: ReturnType<typeof useJobPosts>['myClientJobPosts'];
+  myClientLeadsById?: ReturnType<typeof useJobPosts>['myClientLeadsById'];
   myProposalsByJobId: ReturnType<typeof useJobPosts>['myProposalsByJobId'];
+  confirmLeadCompletionAndReview?: ReturnType<typeof useJobPosts>['confirmLeadCompletionAndReview'];
   jobActionError: string | null;
   clearJobActionError: () => void;
   createJobPost: ReturnType<typeof useJobPosts>['createJobPost'];

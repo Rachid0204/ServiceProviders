@@ -210,6 +210,7 @@ export const AuthenticatedDomainsBridge: FC<AuthenticatedDomainsBridgeProps> = m
     const {
       openJobPosts,
       myClientJobPosts,
+      myClientLeadsById,
       myProposalsByJobId,
       jobActionError,
       clearJobActionError,
@@ -219,6 +220,7 @@ export const AuthenticatedDomainsBridge: FC<AuthenticatedDomainsBridgeProps> = m
       withdrawJobProposal,
       rejectJobProposal,
       acceptProposalAndCreateBooking,
+      confirmLeadCompletionAndReview,
     } = useJobPosts({
       firebaseUser,
       authReady,
@@ -245,6 +247,7 @@ export const AuthenticatedDomainsBridge: FC<AuthenticatedDomainsBridgeProps> = m
       withdrawJobProposal,
       rejectJobProposal,
       acceptProposalAndCreateBooking,
+      confirmLeadCompletionAndReview,
       clearLastLeadAlertDispatch,
       markLeadAlertStatus,
       toggleProviderWhatsappAlerts,
@@ -258,6 +261,7 @@ export const AuthenticatedDomainsBridge: FC<AuthenticatedDomainsBridgeProps> = m
       withdrawJobProposal,
       rejectJobProposal,
       acceptProposalAndCreateBooking,
+      confirmLeadCompletionAndReview,
       clearLastLeadAlertDispatch,
       markLeadAlertStatus,
       toggleProviderWhatsappAlerts,
@@ -290,6 +294,10 @@ export const AuthenticatedDomainsBridge: FC<AuthenticatedDomainsBridgeProps> = m
           jobsActionsRef.current.acceptProposalAndCreateBooking(
             ...args
           )) as JobsContextValue['acceptProposalAndCreateBooking'],
+        confirmLeadCompletionAndReview: ((...args) =>
+          jobsActionsRef.current.confirmLeadCompletionAndReview(
+            ...args
+          )) as JobsContextValue['confirmLeadCompletionAndReview'],
         clearLastLeadAlertDispatch: ((...args) =>
           jobsActionsRef.current.clearLastLeadAlertDispatch(
             ...args
@@ -314,6 +322,7 @@ export const AuthenticatedDomainsBridge: FC<AuthenticatedDomainsBridgeProps> = m
       () => ({
         openJobPosts,
         myClientJobPosts,
+        myClientLeadsById,
         myProposalsByJobId,
         jobActionError,
         providerLeadAlerts,
@@ -324,6 +333,7 @@ export const AuthenticatedDomainsBridge: FC<AuthenticatedDomainsBridgeProps> = m
       [
         openJobPosts,
         myClientJobPosts,
+        myClientLeadsById,
         myProposalsByJobId,
         jobActionError,
         providerLeadAlerts,

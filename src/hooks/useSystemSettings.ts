@@ -12,6 +12,7 @@ import {
   resolveWelcomeBonusCredits,
   type DynamicLeadCostConfig,
 } from '../config/pricing.ts';
+import type { CatalogSystemConfig } from '../types/admin.ts';
 
 const SETTINGS_STORAGE_KEY = 'moul_lkhedma_system_settings';
 
@@ -134,6 +135,15 @@ export function useSystemSettings(
             typeof data.enableAutomatedCardGateway === 'boolean'
               ? data.enableAutomatedCardGateway
               : prev.cmiEscrowEnabled,
+          enableAutomatedCardGateway:
+            typeof data.enableAutomatedCardGateway === 'boolean'
+              ? data.enableAutomatedCardGateway
+              : prev.enableAutomatedCardGateway,
+          publicProviderCountThreshold:
+            typeof data.publicProviderCountThreshold === 'number' &&
+            Number.isFinite(data.publicProviderCountThreshold)
+              ? Math.max(0, Math.round(data.publicProviderCountThreshold))
+              : prev.publicProviderCountThreshold,
           requireClientPhoneOtp:
             typeof data.requireClientPhoneOtp === 'boolean'
               ? data.requireClientPhoneOtp
@@ -145,6 +155,31 @@ export function useSystemSettings(
       },
       (err) => {
         reportFirestoreError(err, OperationType.GET, 'system_config/feature_flags');
+      }
+    );
+
+    const unsubCatalog = onSnapshot(
+      doc(db, 'system_config', 'catalog'),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data();
+        if (Array.isArray(data.trades) && Array.isArray(data.cities)) {
+          persistNext((prev) => ({
+            ...prev,
+            catalog: {
+              trades: data.trades as CatalogSystemConfig['trades'],
+              cities: data.cities as CatalogSystemConfig['cities'],
+              updatedAtIso: formatSettingsTimestamp(data.updatedAt),
+              updatedByEmail:
+                typeof data.updatedByEmail === 'string'
+                  ? data.updatedByEmail
+                  : prev.updatedByEmail,
+            },
+          }));
+        }
+      },
+      (err) => {
+        reportFirestoreError(err, OperationType.GET, 'system_config/catalog');
       }
     );
 
@@ -223,6 +258,7 @@ export function useSystemSettings(
     return () => {
       unsubPricing();
       unsubFeatureFlags();
+      unsubCatalog();
       unsubTopupConfig();
     };
   }, [authReady, firebaseUser, canReadTopupInstructions]);

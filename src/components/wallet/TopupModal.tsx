@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
+import type { User } from 'firebase/auth';
 import {
   Building2,
   Check,
   CheckCircle2,
   Copy,
+  CreditCard,
   ImagePlus,
   Landmark,
+  Loader2,
   MessageCircle,
   Wallet,
   X,
@@ -30,9 +33,11 @@ interface TopupModalProps {
   pack: CreditPackDefinition | null;
   artisanRefCode: string;
   userId: string | null;
+  firebaseUser?: User | null;
   providerName?: string;
   supportWhatsAppPhone?: string;
   topupInstructions?: TopupInstructionsConfig;
+  enableAutomatedCardGateway?: boolean;
   onClose: () => void;
   onSubmitTopupRequest: (payload: {
     packId: TopupPackId;
@@ -48,9 +53,11 @@ export const TopupModal: React.FC<TopupModalProps> = ({
   pack,
   artisanRefCode,
   userId,
+  firebaseUser,
   providerName,
   supportWhatsAppPhone,
   topupInstructions,
+  enableAutomatedCardGateway = false,
   onClose,
   onSubmitTopupRequest,
 }) => {
@@ -65,6 +72,8 @@ export const TopupModal: React.FC<TopupModalProps> = ({
   const [submitted, setSubmitted] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<'code' | 'rib' | null>(null);
+  const [gatewayEnabled, setGatewayEnabled] = useState<boolean>(false);
+  const [isStartingCardCheckout, setIsStartingCardCheckout] = useState<boolean>(false);
 
   const onCloseRef = React.useRef(onClose);
   onCloseRef.current = onClose;
@@ -74,12 +83,67 @@ export const TopupModal: React.FC<TopupModalProps> = ({
     setSubmitted(false);
     setErrorMsg(null);
     setReceiptUrl(null);
+    setIsStartingCardCheckout(false);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCloseRef.current();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [open, pack?.id]);
+
+  useEffect(() => {
+    if (!open || !enableAutomatedCardGateway) {
+      setGatewayEnabled(false);
+      return;
+    }
+    let cancelled = false;
+    void fetch('/api/wallet/gateway-status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { enabled?: boolean } | null) => {
+        if (!cancelled) {
+          setGatewayEnabled(Boolean(json?.enabled));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setGatewayEnabled(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, enableAutomatedCardGateway]);
+
+  const handleCardCheckout = async () => {
+    if (!pack || !firebaseUser || isStartingCardCheckout) return;
+    setErrorMsg(null);
+    setIsStartingCardCheckout(true);
+    try {
+      const idToken = await firebaseUser.getIdToken();
+      const res = await fetch('/api/wallet/card-checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          packId: pack.id,
+          origin: typeof window !== 'undefined' ? window.location.origin : undefined,
+        }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        checkoutUrl?: string;
+        error?: string;
+      };
+      if (!res.ok || !payload.checkoutUrl || !payload.checkoutUrl.startsWith('https://')) {
+        setErrorMsg(payload.error || copy.cardPaymentUnavailable);
+        return;
+      }
+      window.location.assign(payload.checkoutUrl);
+    } catch {
+      setErrorMsg(copy.cardPaymentUnavailable);
+    } finally {
+      setIsStartingCardCheckout(false);
+    }
+  };
 
   if (!open || !pack) return null;
 
@@ -242,6 +306,49 @@ export const TopupModal: React.FC<TopupModalProps> = ({
           ) : (
             <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
               <p className="text-xs text-slate-600 leading-relaxed">{copy.topupModalSubtitle}</p>
+
+              {enableAutomatedCardGateway && (
+                <div
+                  data-testid="topup-card-gateway-box"
+                  className={`p-3.5 rounded-xl border space-y-2.5 ${
+                    gatewayEnabled
+                      ? 'bg-emerald-50/70 border-emerald-200'
+                      : 'bg-slate-50 border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <CreditCard className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-bold text-slate-900">
+                        {copy.cardPaymentTitle}
+                      </div>
+                      <p className="text-[11px] text-slate-600 leading-relaxed">
+                        {gatewayEnabled ? copy.cardPaymentSubtitle : copy.cardPaymentUnavailable}
+                      </p>
+                    </div>
+                  </div>
+                  {gatewayEnabled && (
+                    <button
+                      type="button"
+                      data-testid="topup-card-pay-btn"
+                      disabled={isStartingCardCheckout || !firebaseUser}
+                      onClick={() => void handleCardCheckout()}
+                      className="w-full inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg cursor-pointer"
+                    >
+                      {isStartingCardCheckout ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <CreditCard className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {isStartingCardCheckout
+                          ? copy.cardPaymentRedirecting
+                          : interpolateCopy(copy.cardPaymentBtn, { v0: pack.priceMad })}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Step 1: Payment method selector */}
               <div className="space-y-2">

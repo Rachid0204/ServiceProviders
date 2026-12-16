@@ -8,6 +8,7 @@ import {
   type DynamicPricingConfigInput,
 } from '../config/pricing.ts';
 import type {
+  LeadCompletionReviewResult,
   LeadPrivateContact,
   LeadRefundResult,
   LeadStatus,
@@ -25,6 +26,16 @@ import {
   type FirestoreRestClient,
   type FirestoreRestWriteOp,
 } from './firestoreRestClient.ts';
+
+export interface ConfirmLeadHireReviewParams {
+  leadId: string;
+  clientUid: string;
+  providerUid: string;
+  rating: number;
+  comment?: string;
+  finalPriceMad?: number;
+  nowIso?: string;
+}
 
 export class WalletEngineError extends Error {
   readonly status: number;
@@ -317,10 +328,11 @@ export async function unlockLeadTransaction(
   const nowIso = params.nowIso || new Date().toISOString();
 
   const txResult = await store.runTransaction(async (tx) => {
-    const [providerSnap, leadSnap, flagsSnap] = await Promise.all([
+    const [providerSnap, leadSnap, flagsSnap, jobSnap] = await Promise.all([
       tx.get(`providers/${providerUid}`),
       tx.get(`leads/${leadId}`),
       tx.get('system_config/feature_flags'),
+      tx.get(`jobPosts/${leadId}`),
     ]);
     if (!providerSnap.exists || !providerSnap.data) {
       throw new WalletEngineError(
@@ -437,6 +449,39 @@ export async function unlockLeadTransaction(
     delete updatedLead.updatedAt;
 
     tx.update(`leads/${leadId}`, updatedLead, ['updatedAt']);
+
+    if (jobSnap.exists && jobSnap.data) {
+      const clientId = String(lead.clientId || jobSnap.data.clientId || '');
+      if (clientId && clientId !== providerUid) {
+        const leadTitle = String(lead.title || jobSnap.data.title || 'Votre demande')
+          .trim()
+          .slice(0, 60);
+        const providerName = String(
+          providerSnap.data.fullNameFr ||
+            providerSnap.data.name ||
+            providerSnap.data.fullNameAr ||
+            'Un Maâlem vérifié'
+        )
+          .trim()
+          .slice(0, 60);
+        tx.create(
+          `notifications/unlock_${leadId}_${providerUid}`,
+          {
+            userId: clientId,
+            actorId: providerUid,
+            type: 'lead_unlocked',
+            titleFr: `${providerName} est intéressé par votre demande`,
+            titleAr: `${providerName} مهتم بطلبك`,
+            bodyFr: `Un artisan CIN vérifié a débloqué "${leadTitle}" et peut vous contacter sur WhatsApp.`,
+            bodyAr: `قام معلم موثق بفتح طلبك "${leadTitle}" وسيتواصل معك عبر واتساب.`,
+            linkPath: '/dashboard/client?tab=jobs',
+            jobId: leadId,
+            isRead: false,
+          },
+          ['createdAt']
+        );
+      }
+    }
 
     return {
       alreadyUnlocked: false,
@@ -999,5 +1044,510 @@ export async function refundLeadTransaction(
     }
 
     return refundResult;
+  });
+}
+
+/**
+ * Closes the post-lead "WhatsApp escape" loop atomically:
+ * Confirms the Maâlem hired offline after a lead unlock, creates the settled COD booking
+ * + verified review + review notification, closes the lead & jobPost, and increments
+ * ratingAvg, reviewCount, and completedJobs on providers/{providerUid}.
+ */
+export async function confirmLeadHireAndReviewTransaction(
+  store: WalletStoreAdapter,
+  params: ConfirmLeadHireReviewParams
+): Promise<LeadCompletionReviewResult> {
+  const leadId = assertValidId(params.leadId, 'leadId');
+  const clientUid = assertValidId(params.clientUid, 'clientUid');
+  const providerUid = assertValidId(params.providerUid, 'providerUid');
+  const cleanRating = Math.round(Number(params.rating));
+  if (!Number.isFinite(cleanRating) || cleanRating < 1 || cleanRating > 5) {
+    throw new WalletEngineError(400, 'INVALID_RATING', 'Rating must be an integer between 1 and 5.');
+  }
+  const cleanComment = typeof params.comment === 'string' ? params.comment.trim().slice(0, 500) : '';
+  const bookingId = `lead_${leadId}`.slice(0, 128);
+  const reviewId = bookingId;
+  const nowIso = params.nowIso || new Date().toISOString();
+
+  return store.runTransaction(async (tx) => {
+    const [leadSnap, jobSnap, providerSnap, contactSnap, existingReviewSnap] =
+      await Promise.all([
+        tx.get(`leads/${leadId}`),
+        tx.get(`jobPosts/${leadId}`),
+        tx.get(`providers/${providerUid}`),
+        tx.get(`leads/${leadId}/private/contact`),
+        tx.get(`reviews/${reviewId}`),
+      ]);
+
+    if (!leadSnap.exists || !leadSnap.data) {
+      throw new WalletEngineError(404, 'LEAD_NOT_FOUND', 'Lead not found.');
+    }
+    const lead = leadSnap.data;
+    if (String(lead.clientId || '') !== clientUid) {
+      throw new WalletEngineError(
+        403,
+        'FORBIDDEN',
+        'Only the client who posted this request can confirm completion.'
+      );
+    }
+
+    const provider = providerSnap.exists && providerSnap.data ? providerSnap.data : null;
+
+    if (
+      (existingReviewSnap.exists && existingReviewSnap.data) ||
+      (String(lead.status || '') === 'closed' && String(lead.hiredProviderId || '') === providerUid)
+    ) {
+      return {
+        leadId,
+        bookingId,
+        reviewId,
+        providerUid,
+        rating: Number(existingReviewSnap.data?.rating ?? cleanRating),
+        ratingAvg: Number(provider?.ratingAvg ?? 0) || 0,
+        reviewCount: Math.max(0, Math.round(Number(provider?.reviewCount ?? 0))),
+        completedJobs: Math.max(0, Math.round(Number(provider?.completedJobs ?? 0))),
+        alreadyCompleted: true,
+      };
+    }
+
+    const currentStatus = String(lead.status || 'open');
+    if (currentStatus !== 'open' && currentStatus !== 'closed_to_quotes') {
+      throw new WalletEngineError(409, 'LEAD_NOT_ACTIVE', 'This lead has already been closed.');
+    }
+
+    const unlockedBy = asStringArray(lead.unlockedBy);
+    const refundedUids = asStringArray(lead.refundedUids);
+    if (!unlockedBy.includes(providerUid) || refundedUids.includes(providerUid)) {
+      throw new WalletEngineError(
+        400,
+        'PROVIDER_NOT_UNLOCKED',
+        'Only an active Maâlem who unlocked this lead can be confirmed.'
+      );
+    }
+
+    if (!provider) {
+      throw new WalletEngineError(404, 'PROVIDER_NOT_FOUND', 'Provider profile not found.');
+    }
+
+    const prevReviewCount = Math.max(0, Math.round(Number(provider.reviewCount ?? 0)));
+    const prevRatingAvg = Number(provider.ratingAvg ?? 0) || 0;
+    const prevCompletedJobs = Math.max(0, Math.round(Number(provider.completedJobs ?? 0)));
+    const nextReviewCount = prevReviewCount + 1;
+    const nextRatingAvg =
+      Math.round(((prevRatingAvg * prevReviewCount + cleanRating) / nextReviewCount) * 10) / 10;
+    const nextCompletedJobs = prevCompletedJobs + 1;
+
+    const rawPrice =
+      typeof params.finalPriceMad === 'number' && Number.isFinite(params.finalPriceMad)
+        ? params.finalPriceMad
+        : Number(lead.budgetMad ?? 300);
+    const estimatedMad = Math.min(
+      200000,
+      Math.max(50, Math.round(Number.isFinite(rawPrice) && rawPrice >= 50 ? rawPrice : 300))
+    );
+
+    const contact = contactSnap.exists && contactSnap.data ? contactSnap.data : null;
+    const rawClientName = String(contact?.clientName || 'Client').trim().slice(0, 80);
+    const safeClientName = rawClientName.length >= 2 ? rawClientName : 'Client';
+    const rawClientPhone = String(contact?.clientPhone || '').trim();
+    const safeClientPhone = /^\+212[5-7][0-9]{8}$/.test(rawClientPhone)
+      ? rawClientPhone
+      : '+212600000000';
+    const rawProviderName = String(
+      provider.fullNameFr || provider.name || provider.fullNameAr || 'Maâlem'
+    )
+      .trim()
+      .slice(0, 80);
+    const safeProviderName = rawProviderName.length >= 2 ? rawProviderName : 'Maâlem';
+    const rawTitle = String(lead.title || lead.trade || 'Intervention').trim().slice(0, 120);
+    const safeServiceType = rawTitle.length >= 2 ? rawTitle : 'Intervention';
+    const rawDesc = String(lead.description || '').trim();
+    const safeDesc =
+      rawDesc.length >= 10
+        ? rawDesc.slice(0, 600)
+        : 'Intervention réalisée suite à la demande sur Moul L’Khedma.';
+    const rawNeighborhood = String(lead.neighborhood || provider.neighborhood || 'Centre')
+      .trim()
+      .slice(0, 80);
+    const safeNeighborhood = rawNeighborhood.length >= 2 ? rawNeighborhood : 'Centre';
+    const rawAddressPin = String(contact?.exactAddress || safeNeighborhood || lead.city || 'Maroc')
+      .trim()
+      .slice(0, 160);
+    const safeAddressPin = rawAddressPin.length >= 2 ? rawAddressPin : 'Maroc';
+    const rawRef = String(lead.jobRef || leadId).trim().slice(0, 32);
+    const safeBookingRef = rawRef.length >= 3 ? rawRef : `JOB-${leadId}`.slice(0, 32);
+    const rawDate = String(lead.preferredDate || nowIso.slice(0, 10)).trim().slice(0, 32);
+    const safePreferredDate = rawDate.length >= 8 ? rawDate : nowIso.slice(0, 10);
+    const safeTimeSlot = ['09:00 - 12:00', '14:00 - 17:00', '18:00 - 20:00'].includes(
+      String(lead.preferredTimeSlot || '')
+    )
+      ? String(lead.preferredTimeSlot)
+      : '09:00 - 12:00';
+    const safeCategory = String(lead.trade || provider.category || 'Plomberie');
+    const safeCity = String(lead.city || provider.city || 'Casablanca');
+
+    const bookingDoc: Record<string, unknown> = {
+      bookingRef: safeBookingRef,
+      leadId,
+      clientId: clientUid,
+      clientName: safeClientName,
+      clientPhone: safeClientPhone,
+      providerId: providerUid,
+      providerName: safeProviderName,
+      providerPhone: '',
+      category: safeCategory,
+      serviceType: safeServiceType,
+      city: safeCity,
+      neighborhood: safeNeighborhood,
+      addressPin: safeAddressPin,
+      description: safeDesc,
+      preferredDate: safePreferredDate,
+      preferredTimeSlot: safeTimeSlot,
+      paymentMethod: 'cash_on_completion',
+      paymentStatus: 'paid',
+      estimatedMad,
+      status: 'reviewed',
+      reviewRating: cleanRating,
+      ...(cleanComment ? { reviewComment: cleanComment } : {}),
+    };
+
+    const reviewDoc: Record<string, unknown> = {
+      bookingId,
+      providerId: providerUid,
+      clientId: clientUid,
+      authorName: safeClientName,
+      quartier: safeNeighborhood,
+      rating: cleanRating,
+      comment: cleanComment || `${safeServiceType} — Intervention confirmée.`,
+    };
+
+    tx.create(`bookings/${bookingId}`, bookingDoc, ['createdAt', 'updatedAt']);
+    tx.create(`reviews/${reviewId}`, reviewDoc, ['createdAt']);
+
+    const updatedLead: Record<string, unknown> = {
+      ...lead,
+      createdAt: preserveTimestampField(lead.createdAt),
+      status: 'closed' satisfies LeadStatus,
+      hiredProviderId: providerUid,
+      hiredBookingId: bookingId,
+    };
+    delete updatedLead.updatedAt;
+    tx.update(`leads/${leadId}`, updatedLead, ['updatedAt']);
+
+    if (jobSnap.exists && jobSnap.data) {
+      const updatedJob: Record<string, unknown> = {
+        ...jobSnap.data,
+        createdAt: preserveTimestampField(jobSnap.data.createdAt),
+        status: 'assigned',
+        assignedProviderId: providerUid,
+        assignedProviderName: safeProviderName,
+        assignedBookingId: bookingId,
+      };
+      delete updatedJob.updatedAt;
+      tx.update(`jobPosts/${leadId}`, updatedJob, ['updatedAt']);
+    }
+
+    const updatedProvider: Record<string, unknown> = {
+      ...provider,
+      ...(provider.createdAt !== undefined
+        ? { createdAt: preserveTimestampField(provider.createdAt) }
+        : {}),
+      ratingAvg: nextRatingAvg,
+      reviewCount: nextReviewCount,
+      completedJobs: nextCompletedJobs,
+      lastReviewBookingId: reviewId,
+      lastCompletedBookingId: bookingId,
+    };
+    delete updatedProvider.updatedAt;
+    tx.update(`providers/${providerUid}`, updatedProvider, ['updatedAt']);
+
+    tx.create(
+      `notifications/review_${bookingId}`,
+      {
+        userId: providerUid,
+        actorId: clientUid,
+        type: 'review_received',
+        titleFr: `Nouvel avis ${cleanRating}/5 reçu`,
+        titleAr: `تقييم جديد ${cleanRating}/5 تم استلامه`,
+        bodyFr: `${safeClientName} a confirmé la mission et laissé un avis (${cleanRating}/5).`,
+        bodyAr: `أكد ${safeClientName} إنجاز الخدمة وترك تقييماً (${cleanRating}/5).`,
+        linkPath: '/dashboard/provider?tab=overview',
+        bookingId,
+        isRead: false,
+      },
+      ['createdAt']
+    );
+
+    return {
+      leadId,
+      bookingId,
+      reviewId,
+      providerUid,
+      rating: cleanRating,
+      ratingAvg: nextRatingAvg,
+      reviewCount: nextReviewCount,
+      completedJobs: nextCompletedJobs,
+      alreadyCompleted: false,
+    };
+  });
+}
+
+export interface CardCheckoutSessionWriteResult {
+  sessionId: string;
+  uid: string;
+  artisanRefCode: string;
+  packId: TopupPackId;
+  amountMAD: number;
+  creditsToGrant: number;
+}
+
+export interface SettleCardWebhookResult {
+  settled: boolean;
+  alreadySettled: boolean;
+  sessionId: string;
+  uid: string;
+  creditsGranted: number;
+  newBalance: number;
+}
+
+export async function resolveCardCheckoutPackAndRef(
+  store: WalletStoreAdapter,
+  params: { uid: string; packId: string }
+): Promise<{ artisanRefCode: string; packId: TopupPackId; amountMAD: number; creditsToGrant: number }> {
+  const uid = assertValidId(params.uid, 'uid');
+  return store.runTransaction(async (tx) => {
+    const [walletSnap, pricingSnap] = await Promise.all([
+      tx.get(`provider_wallets/${uid}`),
+      tx.get('system_config/pricing'),
+    ]);
+    const pricingInput =
+      pricingSnap.exists && pricingSnap.data
+        ? (pricingSnap.data as DynamicPricingConfigInput)
+        : undefined;
+    const pack = getCreditPackById(params.packId, pricingInput);
+    if (!pack) {
+      throw new WalletEngineError(400, 'INVALID_PACK', 'Pack de crédits invalide.');
+    }
+    const artisanRefCode =
+      typeof walletSnap.data?.artisanRefCode === 'string' &&
+      /^MK-[A-Z0-9]{4,8}$/.test(walletSnap.data.artisanRefCode)
+        ? walletSnap.data.artisanRefCode
+        : generateArtisanRefCode(uid);
+    return {
+      artisanRefCode,
+      packId: pack.id,
+      amountMAD: pack.priceMad,
+      creditsToGrant: pack.credits,
+    };
+  });
+}
+
+export async function createCardCheckoutSessionRecord(
+  store: WalletStoreAdapter,
+  params: {
+    sessionId: string;
+    uid: string;
+    artisanRefCode: string;
+    packId: TopupPackId;
+    amountMAD: number;
+    creditsToGrant: number;
+    provider: string;
+  }
+): Promise<CardCheckoutSessionWriteResult> {
+  const uid = assertValidId(params.uid, 'uid');
+  const sessionId = assertValidId(params.sessionId, 'sessionId');
+
+  await store.runTransaction(async (tx) => {
+    const walletSnap = await tx.get(`provider_wallets/${uid}`);
+    if (!walletSnap.exists || !walletSnap.data) {
+      tx.create(
+        `provider_wallets/${uid}`,
+        normalizeWalletForWrite(uid, null, { balance: 0, totalPurchasedMAD: 0 }),
+        ['updatedAt']
+      );
+    }
+    tx.create(
+      `card_checkouts/${sessionId}`,
+      {
+        sessionId,
+        uid,
+        artisanRefCode: params.artisanRefCode,
+        packId: params.packId,
+        amountMAD: Math.round(params.amountMAD),
+        creditsToGrant: Math.round(params.creditsToGrant),
+        provider: String(params.provider || 'payzone').slice(0, 32),
+        status: 'pending',
+      },
+      ['createdAt', 'updatedAt']
+    );
+  });
+
+  return {
+    sessionId,
+    uid,
+    artisanRefCode: params.artisanRefCode,
+    packId: params.packId,
+    amountMAD: Math.round(params.amountMAD),
+    creditsToGrant: Math.round(params.creditsToGrant),
+  };
+}
+
+export async function settleCardCheckoutWebhookTransaction(
+  store: WalletStoreAdapter,
+  params: {
+    sessionId: string;
+    uid: string;
+    amountMAD: number;
+    status: 'paid' | 'failed' | 'cancelled';
+    providerRef?: string;
+  }
+): Promise<SettleCardWebhookResult> {
+  const sessionId = assertValidId(params.sessionId, 'sessionId');
+  const uid = assertValidId(params.uid, 'uid');
+
+  return store.runTransaction(async (tx) => {
+    const ledgerId = `card_topup_${sessionId}`;
+    const topupReqId = `card_${sessionId}`;
+    const [checkoutSnap, walletSnap, ledgerSnap, topupSnap] = await Promise.all([
+      tx.get(`card_checkouts/${sessionId}`),
+      tx.get(`provider_wallets/${uid}`),
+      tx.get(`wallet_ledger/${ledgerId}`),
+      tx.get(`topup_requests/${topupReqId}`),
+    ]);
+
+    if (!checkoutSnap.exists || !checkoutSnap.data) {
+      throw new WalletEngineError(404, 'CHECKOUT_NOT_FOUND', 'Card checkout session not found.');
+    }
+    const checkout = checkoutSnap.data;
+    if (String(checkout.uid || '') !== uid) {
+      throw new WalletEngineError(
+        403,
+        'CHECKOUT_UID_MISMATCH',
+        'Webhook uid does not match checkout session.'
+      );
+    }
+
+    const existingBalance = Math.max(0, Number(walletSnap.data?.balance ?? 0));
+    if (String(checkout.status || '') === 'paid' || (ledgerSnap.exists && ledgerSnap.data)) {
+      return {
+        settled: true,
+        alreadySettled: true,
+        sessionId,
+        uid,
+        creditsGranted: 0,
+        newBalance: existingBalance,
+      };
+    }
+
+    if (params.status !== 'paid') {
+      const failedDoc: Record<string, unknown> = {
+        ...checkout,
+        createdAt: preserveTimestampField(checkout.createdAt),
+        status: params.status,
+      };
+      delete failedDoc.updatedAt;
+      tx.update(`card_checkouts/${sessionId}`, failedDoc, ['updatedAt']);
+      return {
+        settled: false,
+        alreadySettled: false,
+        sessionId,
+        uid,
+        creditsGranted: 0,
+        newBalance: existingBalance,
+      };
+    }
+
+    const expectedMad = Math.round(Number(checkout.amountMAD || 0));
+    if (Math.round(Number(params.amountMAD)) !== expectedMad) {
+      throw new WalletEngineError(
+        400,
+        'CHECKOUT_AMOUNT_MISMATCH',
+        'Webhook amountMAD does not match checkout session.'
+      );
+    }
+
+    const creditsToGrant = Math.max(1, Math.round(Number(checkout.creditsToGrant || 0)));
+    const nextBalance = existingBalance + creditsToGrant;
+    const prevPurchased = Math.max(0, Number(walletSnap.data?.totalPurchasedMAD ?? 0));
+    const nextTotalPurchased = prevPurchased + expectedMad;
+    const artisanRefCode =
+      typeof walletSnap.data?.artisanRefCode === 'string' &&
+      /^MK-[A-Z0-9]{4,8}$/.test(walletSnap.data.artisanRefCode)
+        ? walletSnap.data.artisanRefCode
+        : generateArtisanRefCode(uid);
+
+    tx.set(
+      `provider_wallets/${uid}`,
+      normalizeWalletForWrite(uid, walletSnap.data, {
+        balance: nextBalance,
+        totalPurchasedMAD: nextTotalPurchased,
+      }),
+      ['updatedAt']
+    );
+
+    tx.create(
+      `wallet_ledger/${ledgerId}`,
+      {
+        uid,
+        type: 'topup_card' satisfies WalletLedgerType,
+        amount: creditsToGrant,
+        referenceId: topupReqId,
+        idempotencyKey: ledgerId,
+        note: `Rechargement carte instantané (+${creditsToGrant} crédits)`,
+      },
+      ['createdAt']
+    );
+
+    if (!topupSnap.exists) {
+      tx.create(
+        `topup_requests/${topupReqId}`,
+        {
+          uid,
+          artisanRefCode,
+          packId: String(checkout.packId || 'depart') as TopupPackId,
+          amountMAD: expectedMad,
+          creditsToGrant,
+          method: 'card' satisfies TopupMethod,
+          receiptUrl: null,
+          status: 'approved',
+          reviewedBy: 'psp_webhook',
+        },
+        ['createdAt', 'reviewedAt']
+      );
+    }
+
+    const updatedCheckout: Record<string, unknown> = {
+      ...checkout,
+      createdAt: preserveTimestampField(checkout.createdAt),
+      status: 'paid',
+      ...(params.providerRef ? { providerRef: params.providerRef } : {}),
+    };
+    delete updatedCheckout.updatedAt;
+    tx.update(`card_checkouts/${sessionId}`, updatedCheckout, ['updatedAt']);
+
+    tx.set(
+      `notifications/card_topup_${sessionId}`,
+      {
+        userId: uid,
+        actorId: uid,
+        type: 'system',
+        titleFr: `Rechargement instantané : +${creditsToGrant} crédits`,
+        titleAr: `تم شحن رصيدك فوراً: +${creditsToGrant} نقطة`,
+        bodyFr: `Votre paiement par carte de ${expectedMad} MAD a été confirmé.`,
+        bodyAr: `تم تأكيد أدائك بالبطاقة بمبلغ ${expectedMad} درهم.`,
+        linkPath: '/dashboard/provider?tab=wallet',
+        isRead: false,
+      },
+      ['createdAt']
+    );
+
+    return {
+      settled: true,
+      alreadySettled: false,
+      sessionId,
+      uid,
+      creditsGranted: creditsToGrant,
+      newBalance: nextBalance,
+    };
   });
 }

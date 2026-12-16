@@ -608,6 +608,7 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
     email?: string;
     email_verified?: boolean;
     admin?: boolean;
+    phoneVerifiedE164?: string;
   }): string {
     const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
     const payload = Buffer.from(
@@ -619,6 +620,9 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
         email: claims.email ?? `${claims.uid}@test.ma`,
         email_verified: claims.email_verified ?? true,
         ...(claims.admin !== undefined ? { admin: claims.admin } : {}),
+        ...(claims.phoneVerifiedE164 !== undefined
+          ? { phoneVerifiedE164: claims.phoneVerifiedE164 }
+          : {}),
       })
     ).toString('base64url');
     return `${header}.${payload}.`;
@@ -3564,6 +3568,429 @@ test('Wave 0 Live Firebase Firestore Emulator Execution: AUD-001, AUD-002, AUD-0
     atomicChatBatch.status,
     200,
     `Atomic chat message + conversations metadata batch must succeed: ${atomicChatBatch.body}`
+  );
+
+  // --- Market Readiness Phases 1-4 Live Emulator Security Rules ---
+  // 1. Server-only collections (/phone_otp_challenges, /card_checkouts) denied to clients & admins
+  const seedOtpChallenge = await commitWrite({
+    token: 'owner',
+    docPath: 'phone_otp_challenges/client1',
+    data: { uid: 'client1', phoneE164: '+212661234567', attempts: 0 },
+    rawTimestampFields: { updatedAt: fixedCreatedIso },
+  });
+  assert.equal(seedOtpChallenge.status, 200);
+
+  const seedCardCheckout = await commitWrite({
+    token: 'owner',
+    docPath: 'card_checkouts/psp_test1',
+    data: { sessionId: 'psp_test1', uid: 'prov1', status: 'pending' },
+    rawTimestampFields: { createdAt: fixedCreatedIso, updatedAt: fixedCreatedIso },
+  });
+  assert.equal(seedCardCheckout.status, 200);
+
+  for (const deniedRead of [
+    { token: clientToken, docPath: 'phone_otp_challenges/client1' },
+    { token: adminToken, docPath: 'phone_otp_challenges/client1' },
+    { token: clientToken, docPath: 'card_checkouts/psp_test1' },
+    { token: adminToken, docPath: 'card_checkouts/psp_test1' },
+  ]) {
+    const res = await getDocument(deniedRead);
+    assert.equal(
+      res.status,
+      403,
+      `Server-only doc ${deniedRead.docPath} read must return 403`
+    );
+  }
+
+  const clientWriteOtpAttempt = await commitWrite({
+    token: clientToken,
+    docPath: 'phone_otp_challenges/client1',
+    data: { uid: 'client1', phoneE164: '+212661234567', attempts: 0 },
+    requestTimeFields: ['updatedAt'],
+  });
+  assert.equal(clientWriteOtpAttempt.status, 403);
+
+  const adminWriteCheckoutAttempt = await commitWrite({
+    token: adminToken,
+    docPath: 'card_checkouts/psp_test2',
+    data: { sessionId: 'psp_test2', uid: 'prov1', status: 'paid' },
+    requestTimeFields: ['createdAt', 'updatedAt'],
+  });
+  assert.equal(adminWriteCheckoutAttempt.status, 403);
+
+  // 2. phoneVerifiedE164 Custom Claim & clientSegment enforcement on /leads/{leadId}
+  const clientOtpToken = makeJwt({
+    uid: 'client1',
+    phoneVerifiedE164: '+212661234567',
+  });
+
+  const baseLeadFields = {
+    clientId: 'client1',
+    jobRef: 'JOB-OTP1',
+    title: 'Fuite robinet urgente',
+    trade: 'Plomberie',
+    city: 'Casablanca',
+    neighborhood: 'Maârif',
+    description: 'Fuite importante sous evier cuisine.',
+    photos: [],
+    budgetMad: 350,
+    urgency: 'urgent',
+    preferredDate: '2026-12-20',
+    preferredTimeSlot: '09:00 - 12:00',
+    creditCost: 2,
+    unlockedCount: 0,
+    maxUnlocks: 3,
+    unlockedBy: [],
+    status: 'open',
+  };
+
+  const baseJobPostFields = {
+    jobRef: 'JOB-OTP1',
+    clientId: 'client1',
+    clientName: 'Salma Bennani',
+    clientPhoneMasked: '+212 661 ••• •67',
+    title: 'Fuite robinet urgente',
+    category: 'Plomberie',
+    city: 'Casablanca',
+    neighborhood: 'Maârif',
+    description: 'Fuite importante sous evier cuisine.',
+    budgetMad: 350,
+    urgency: 'urgent',
+    preferredDate: '2026-12-20',
+    preferredTimeSlot: '09:00 - 12:00',
+    status: 'open',
+    proposalCount: 0,
+  };
+
+  const baseContactFields = {
+    clientId: 'client1',
+    clientName: 'Salma Bennani',
+    clientPhone: '+212661234567',
+    clientWhatsapp: '+212661234567',
+    exactAddress: '22 Rue Jura, Maârif',
+  };
+
+  // Unverified token spoofing clientPhoneVerified: true must fail
+  const spoofedVerifiedLead = await commitBatch({
+    token: clientToken,
+    ops: [
+      {
+        docPath: 'leads/lead_otp_unverified',
+        data: { ...baseLeadFields, clientPhoneVerified: true, clientSegment: 'household' },
+        requestTimeFields: ['createdAt', 'updatedAt'],
+        currentDocumentExists: false,
+      },
+      {
+        docPath: 'leads/lead_otp_unverified/private/contact',
+        data: baseContactFields,
+        requestTimeFields: ['updatedAt'],
+        currentDocumentExists: false,
+      },
+    ],
+  });
+  assert.equal(
+    spoofedVerifiedLead.status,
+    403,
+    'Client without phoneVerifiedE164 or phone_number claim must not create clientPhoneVerified: true lead'
+  );
+
+  // Invalid clientSegment must fail even with OTP claim
+  const invalidSegmentLead = await commitBatch({
+    token: clientOtpToken,
+    ops: [
+      {
+        docPath: 'leads/lead_otp_bad_seg',
+        data: { ...baseLeadFields, clientPhoneVerified: true, clientSegment: 'invalid_tier' },
+        requestTimeFields: ['createdAt', 'updatedAt'],
+        currentDocumentExists: false,
+      },
+      {
+        docPath: 'leads/lead_otp_bad_seg/private/contact',
+        data: baseContactFields,
+        requestTimeFields: ['updatedAt'],
+        currentDocumentExists: false,
+      },
+    ],
+  });
+  assert.equal(invalidSegmentLead.status, 403);
+
+  // Valid OTP claim + B2B syndic clientSegment succeeds atomically
+  const validOtpB2bLead = await commitBatch({
+    token: clientOtpToken,
+    ops: [
+      {
+        docPath: 'jobPosts/lead_otp_ok',
+        data: { ...baseJobPostFields, clientSegment: 'syndic' },
+        requestTimeFields: ['createdAt', 'updatedAt'],
+        currentDocumentExists: false,
+      },
+      {
+        docPath: 'leads/lead_otp_ok',
+        data: { ...baseLeadFields, clientPhoneVerified: true, clientSegment: 'syndic' },
+        requestTimeFields: ['createdAt', 'updatedAt'],
+        currentDocumentExists: false,
+      },
+      {
+        docPath: 'leads/lead_otp_ok/private/contact',
+        data: baseContactFields,
+        requestTimeFields: ['updatedAt'],
+        currentDocumentExists: false,
+      },
+    ],
+  });
+  assert.equal(
+    validOtpB2bLead.status,
+    200,
+    `OTP-verified client creating B2B lead + jobPost + contact must succeed: ${validOtpB2bLead.body}`
+  );
+
+  // 3. lead_unlocked notification rule allows registered provider for matching jobId
+  const providerUnlockNotif = await commitWrite({
+    token: providerToken,
+    docPath: 'notifications/unlock_lead_otp_ok_prov1',
+    data: {
+      userId: 'client1',
+      actorId: 'prov1',
+      type: 'lead_unlocked',
+      titleFr: 'Maâlem Karim est intéressé',
+      titleAr: 'المعلم كريم مهتم',
+      bodyFr: 'Un artisan CIN a débloqué votre demande.',
+      bodyAr: 'قام معلم موثق بفتح طلبك.',
+      linkPath: '/dashboard/client?tab=jobs',
+      jobId: 'lead_otp_ok',
+      isRead: false,
+    },
+    requestTimeFields: ['createdAt'],
+    currentDocumentExists: false,
+  });
+  assert.equal(
+    providerUnlockNotif.status,
+    200,
+    `Registered provider lead_unlocked notification must succeed: ${providerUnlockNotif.body}`
+  );
+
+  const nonProviderNotifAttempt = await commitWrite({
+    token: makeJwt({ uid: 'client_random' }),
+    docPath: 'notifications/unlock_lead_otp_ok_fake',
+    data: {
+      userId: 'client1',
+      actorId: 'client_random',
+      type: 'lead_unlocked',
+      titleFr: 'Fake notif',
+      titleAr: 'إشعار مزيف',
+      bodyFr: 'Tentative non autorisée.',
+      bodyAr: 'محاولة غير مصرح بها.',
+      linkPath: '/dashboard/client?tab=jobs',
+      jobId: 'lead_otp_ok',
+      isRead: false,
+    },
+    requestTimeFields: ['createdAt'],
+    currentDocumentExists: false,
+  });
+  assert.equal(nonProviderNotifAttempt.status, 403);
+
+  // 4. Atomic Post-Lead "WhatsApp Escape" Hire & Review Batch
+  const provSettleBase = {
+    uid: 'prov_settle_1',
+    fullNameFr: 'Maâlem Settle',
+    fullNameAr: 'المعلم ستل',
+    category: 'Plomberie',
+    bioFr: 'Plombier professionnel certifié à Casablanca Maârif.',
+    bioAr: 'سباك محترف ومعتمد في الدار البيضاء المعاريف.',
+    hourlyRateMAD: 150,
+    fixedVisitFeeMAD: 70,
+    experienceYears: 8,
+    skills: ['Plomberie'],
+    portfolioImages: ['/src/assets/images/service_plumbing_repair_1794980477189.jpg'],
+    ratingAvg: 4.5,
+    reviewCount: 2,
+    completedJobs: 2,
+    isAvailableNow: true,
+    verifiedBadge: true,
+    phoneMasked: '+212 661 ••• •99',
+    location: { lat: 33.5883, lng: -7.6325, city: 'Casablanca', quartier: 'Maârif' },
+  };
+  assert.equal(
+    (
+      await commitWrite({
+        token: 'owner',
+        docPath: 'providers/prov_settle_1',
+        data: provSettleBase,
+        rawTimestampFields: { createdAt: fixedCreatedIso, updatedAt: fixedCreatedIso },
+      })
+    ).status,
+    200
+  );
+  assert.equal(
+    (
+      await commitWrite({
+        token: 'owner',
+        docPath: 'jobPosts/lead_settle_1',
+        data: { ...baseJobPostFields, jobRef: 'JOB-STL1', title: 'Installation robinet' },
+        rawTimestampFields: { createdAt: fixedCreatedIso, updatedAt: fixedCreatedIso },
+      })
+    ).status,
+    200
+  );
+  assert.equal(
+    (
+      await commitWrite({
+        token: 'owner',
+        docPath: 'leads/lead_settle_1',
+        data: {
+          ...baseLeadFields,
+          jobRef: 'JOB-STL1',
+          title: 'Installation robinet',
+          unlockedCount: 1,
+          unlockedBy: ['prov_settle_1'],
+          clientPhoneVerified: true,
+        },
+        rawTimestampFields: { createdAt: fixedCreatedIso, updatedAt: fixedCreatedIso },
+      })
+    ).status,
+    200
+  );
+
+  // Spoofed close targeting non-unlocked provider prov1 must be rejected
+  const spoofedLeadClose = await commitWrite({
+    token: clientToken,
+    docPath: 'leads/lead_settle_1',
+    data: {
+      ...baseLeadFields,
+      jobRef: 'JOB-STL1',
+      title: 'Installation robinet',
+      unlockedCount: 1,
+      unlockedBy: ['prov_settle_1'],
+      clientPhoneVerified: true,
+      status: 'closed',
+      hiredProviderId: 'prov1',
+      hiredBookingId: 'lead_lead_settle_1',
+    },
+    rawTimestampFields: { createdAt: fixedCreatedIso },
+    requestTimeFields: ['updatedAt'],
+    currentDocumentExists: true,
+  });
+  assert.equal(
+    spoofedLeadClose.status,
+    403,
+    'Client must not be allowed to close lead citing a provider who did not unlock it'
+  );
+
+  const settleBatch = await commitBatch({
+    token: clientToken,
+    ops: [
+      {
+        docPath: 'leads/lead_settle_1',
+        data: {
+          ...baseLeadFields,
+          jobRef: 'JOB-STL1',
+          title: 'Installation robinet',
+          unlockedCount: 1,
+          unlockedBy: ['prov_settle_1'],
+          clientPhoneVerified: true,
+          status: 'closed',
+          hiredProviderId: 'prov_settle_1',
+          hiredBookingId: 'lead_lead_settle_1',
+        },
+        rawTimestampFields: { createdAt: fixedCreatedIso },
+        requestTimeFields: ['updatedAt'],
+        currentDocumentExists: true,
+      },
+      {
+        docPath: 'jobPosts/lead_settle_1',
+        data: {
+          ...baseJobPostFields,
+          jobRef: 'JOB-STL1',
+          title: 'Installation robinet',
+          status: 'assigned',
+          assignedProviderId: 'prov_settle_1',
+          assignedProviderName: 'Maâlem Settle',
+          assignedBookingId: 'lead_lead_settle_1',
+        },
+        rawTimestampFields: { createdAt: fixedCreatedIso },
+        requestTimeFields: ['updatedAt'],
+        currentDocumentExists: true,
+      },
+      {
+        docPath: 'bookings/lead_lead_settle_1',
+        data: {
+          bookingRef: 'JOB-STL1',
+          leadId: 'lead_settle_1',
+          clientId: 'client1',
+          clientName: 'Salma Bennani',
+          clientPhone: '+212661234567',
+          providerId: 'prov_settle_1',
+          providerName: 'Maâlem Settle',
+          providerPhone: '',
+          category: 'Plomberie',
+          serviceType: 'Installation robinet',
+          city: 'Casablanca',
+          neighborhood: 'Maârif',
+          addressPin: '22 Rue Jura, Maârif',
+          description: 'Remplacement complet robinet cuisine.',
+          preferredDate: '2026-12-20',
+          preferredTimeSlot: '09:00 - 12:00',
+          paymentMethod: 'cash_on_completion',
+          paymentStatus: 'paid',
+          estimatedMad: 350,
+          status: 'reviewed',
+          reviewRating: 5,
+          reviewComment: 'Excellent service.',
+        },
+        requestTimeFields: ['createdAt', 'updatedAt'],
+        currentDocumentExists: false,
+      },
+      {
+        docPath: 'reviews/lead_lead_settle_1',
+        data: {
+          bookingId: 'lead_lead_settle_1',
+          providerId: 'prov_settle_1',
+          clientId: 'client1',
+          authorName: 'Salma Bennani',
+          quartier: 'Maârif',
+          rating: 5,
+          comment: 'Excellent service.',
+        },
+        requestTimeFields: ['createdAt'],
+        currentDocumentExists: false,
+      },
+      {
+        docPath: 'providers/prov_settle_1',
+        data: {
+          ...provSettleBase,
+          ratingAvg: 4.7,
+          reviewCount: 3,
+          completedJobs: 3,
+          lastCompletedBookingId: 'lead_lead_settle_1',
+          lastReviewBookingId: 'lead_lead_settle_1',
+        },
+        rawTimestampFields: { createdAt: fixedCreatedIso },
+        requestTimeFields: ['updatedAt'],
+        currentDocumentExists: true,
+      },
+      {
+        docPath: 'notifications/review_lead_lead_settle_1',
+        data: {
+          userId: 'prov_settle_1',
+          actorId: 'client1',
+          bookingId: 'lead_lead_settle_1',
+          type: 'review_received',
+          titleFr: 'Nouvel avis 5/5 reçu',
+          titleAr: 'تقييم جديد 5/5',
+          bodyFr: 'Salma Bennani a confirmé la mission.',
+          bodyAr: 'أكدت سلمى إنجاز الخدمة.',
+          linkPath: '/dashboard/provider?tab=overview',
+          isRead: false,
+        },
+        requestTimeFields: ['createdAt'],
+        currentDocumentExists: false,
+      },
+    ],
+  });
+  assert.equal(
+    settleBatch.status,
+    200,
+    `Atomic post-lead hire & review settlement batch must succeed: ${settleBatch.body}`
   );
 });
 

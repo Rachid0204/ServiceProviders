@@ -6,6 +6,7 @@ import { MarketplaceContext } from './MarketplaceCompatContext.ts';
 export interface JobsContextValue {
   openJobPosts: ReturnType<typeof useJobPosts>['openJobPosts'];
   myClientJobPosts: ReturnType<typeof useJobPosts>['myClientJobPosts'];
+  myClientLeadsById: ReturnType<typeof useJobPosts>['myClientLeadsById'];
   myProposalsByJobId: ReturnType<typeof useJobPosts>['myProposalsByJobId'];
   jobActionError: string | null;
   clearJobActionError: () => void;
@@ -15,6 +16,7 @@ export interface JobsContextValue {
   withdrawJobProposal: ReturnType<typeof useJobPosts>['withdrawJobProposal'];
   rejectJobProposal: ReturnType<typeof useJobPosts>['rejectJobProposal'];
   acceptProposalAndCreateBooking: ReturnType<typeof useJobPosts>['acceptProposalAndCreateBooking'];
+  confirmLeadCompletionAndReview: ReturnType<typeof useJobPosts>['confirmLeadCompletionAndReview'];
   providerLeadAlerts: ReturnType<typeof useLeadAlerts>['providerLeadAlerts'];
   lastLeadAlertDispatch: ReturnType<typeof useLeadAlerts>['lastLeadAlertDispatch'];
   clearLastLeadAlertDispatch: ReturnType<typeof useLeadAlerts>['clearLastLeadAlertDispatch'];
@@ -29,6 +31,7 @@ export const JobsContext = createContext<JobsContextValue | null>(null);
 export const EMPTY_JOBS_CONTEXT_VALUE: JobsContextValue = {
   openJobPosts: [],
   myClientJobPosts: [],
+  myClientLeadsById: {},
   myProposalsByJobId: {},
   jobActionError: null,
   clearJobActionError: () => {},
@@ -38,6 +41,9 @@ export const EMPTY_JOBS_CONTEXT_VALUE: JobsContextValue = {
   withdrawJobProposal: (async () => {}) as unknown as JobsContextValue['withdrawJobProposal'],
   rejectJobProposal: (async () => {}) as unknown as JobsContextValue['rejectJobProposal'],
   acceptProposalAndCreateBooking: (async () => {}) as unknown as JobsContextValue['acceptProposalAndCreateBooking'],
+  confirmLeadCompletionAndReview: (async () => {
+    throw new Error('Not authenticated');
+  }) as unknown as JobsContextValue['confirmLeadCompletionAndReview'],
   providerLeadAlerts: [],
   lastLeadAlertDispatch: null,
   clearLastLeadAlertDispatch: () => {},
@@ -55,6 +61,7 @@ export function useJobsDomain(): JobsContextValue {
     return {
       openJobPosts: legacy.openJobPosts,
       myClientJobPosts: legacy.myClientJobPosts,
+      myClientLeadsById: legacy.myClientLeadsById ?? {},
       myProposalsByJobId: legacy.myProposalsByJobId,
       jobActionError: legacy.jobActionError,
       clearJobActionError: legacy.clearJobActionError,
@@ -64,6 +71,11 @@ export function useJobsDomain(): JobsContextValue {
       withdrawJobProposal: legacy.withdrawJobProposal,
       rejectJobProposal: legacy.rejectJobProposal,
       acceptProposalAndCreateBooking: legacy.acceptProposalAndCreateBooking,
+      confirmLeadCompletionAndReview:
+        legacy.confirmLeadCompletionAndReview ??
+        ((async () => {
+          throw new Error('Not authenticated');
+        }) as unknown as JobsContextValue['confirmLeadCompletionAndReview']),
       providerLeadAlerts: legacy.providerLeadAlerts ?? [],
       lastLeadAlertDispatch: legacy.lastLeadAlertDispatch ?? null,
       clearLastLeadAlertDispatch: legacy.clearLastLeadAlertDispatch ?? (() => {}),

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, Save } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Lock, Save, Server } from 'lucide-react';
 import type {
   AdminRole,
   SystemConfigBundle,
@@ -36,6 +36,15 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
   const [topupDraft, setTopupDraft] = useState(config.topup_instructions);
   const [catalogDraft, setCatalogDraft] = useState(config.catalog);
   const [flagsDraft, setFlagsDraft] = useState(config.feature_flags);
+  const [infraStatus, setInfraStatus] = useState<{
+    whatsappConfigured: boolean;
+    phoneOtpReady: boolean;
+    cardGatewayEnabled: boolean;
+  }>({
+    whatsappConfigured: false,
+    phoneOtpReady: false,
+    cardGatewayEnabled: false,
+  });
 
   useEffect(() => {
     setPricingDraft(config.pricing);
@@ -43,6 +52,31 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
     setCatalogDraft(config.catalog);
     setFlagsDraft(config.feature_flags);
   }, [config]);
+
+  useEffect(() => {
+    if (adminRole !== 'super_admin' || typeof fetch !== 'function') return;
+    let cancelled = false;
+    void Promise.all([
+      fetch('/api/whatsapp/status')
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch('/api/wallet/gateway-status')
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ]).then(([wa, gw]) => {
+      if (cancelled) return;
+      const waData = wa as { configured?: boolean; phoneOtpReady?: boolean } | null;
+      const gwData = gw as { enabled?: boolean } | null;
+      setInfraStatus({
+        whatsappConfigured: Boolean(waData?.configured),
+        phoneOtpReady: Boolean(waData?.phoneOtpReady),
+        cardGatewayEnabled: Boolean(gwData?.enabled),
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [adminRole]);
 
   if (adminRole !== 'super_admin') {
     const roleLabel =
@@ -97,6 +131,80 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
             >
               {t.label}
             </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Infrastructure Readiness Status Strip */}
+      <div
+        data-testid="admin-infra-readiness-strip"
+        className="bg-white border border-slate-200 rounded-xl p-4 space-y-3"
+      >
+        <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+          <Server className="w-4 h-4 text-emerald-700" />
+          <span>{copy.infraStripTitle}</span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {[
+            {
+              id: 'whatsapp',
+              label: copy.infraWhatsappLabel,
+              ready: infraStatus.whatsappConfigured,
+              badge: infraStatus.whatsappConfigured
+                ? copy.infraReadyBadge
+                : copy.infraFallbackBadge,
+            },
+            {
+              id: 'otp',
+              label: copy.infraOtpLabel,
+              ready: infraStatus.phoneOtpReady && flagsDraft.requireClientPhoneOtp,
+              badge:
+                infraStatus.phoneOtpReady && flagsDraft.requireClientPhoneOtp
+                  ? copy.infraReadyBadge
+                  : copy.infraFallbackBadge,
+            },
+            {
+              id: 'psp',
+              label: copy.infraCardPspLabel,
+              ready: infraStatus.cardGatewayEnabled && flagsDraft.enableAutomatedCardGateway,
+              badge:
+                infraStatus.cardGatewayEnabled && flagsDraft.enableAutomatedCardGateway
+                  ? copy.infraReadyBadge
+                  : copy.infraFallbackBadge,
+            },
+            {
+              id: 'geofence',
+              label: copy.infraGeoFenceLabel,
+              ready: catalogDraft.cities.some((c) => c.active !== false),
+              badge: interpolateCopy(copy.infraActiveCitiesValue, {
+                v0: catalogDraft.cities.filter((c) => c.active !== false).length,
+                v1: catalogDraft.cities.length,
+              }),
+            },
+          ].map((item) => (
+            <div
+              key={item.id}
+              data-testid={`infra-card-${item.id}`}
+              className={`rounded-lg border px-3 py-2 flex items-center justify-between gap-2 ${
+                item.ready
+                  ? 'border-emerald-200 bg-emerald-50/70'
+                  : 'border-amber-200 bg-amber-50/70'
+              }`}
+            >
+              <span className="text-[11px] font-medium text-slate-700 truncate">{item.label}</span>
+              <span
+                className={`inline-flex items-center gap-1 text-[11px] font-semibold shrink-0 ${
+                  item.ready ? 'text-emerald-800' : 'text-amber-800'
+                }`}
+              >
+                {item.ready ? (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                ) : (
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                )}
+                <span>{item.badge}</span>
+              </span>
+            </div>
           ))}
         </div>
       </div>
@@ -368,7 +476,7 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
                   <div className="md:col-span-3 font-semibold text-slate-900">
                     {city.nameFr} <span className="text-slate-400">· {city.nameAr}</span>
                   </div>
-                  <div className="md:col-span-9">
+                  <div className="md:col-span-7">
                     <input
                       type="text"
                       value={city.quartiers.join(', ')}
@@ -386,6 +494,19 @@ export const PlatformSettingsModule: React.FC<PlatformSettingsModuleProps> = ({
                       className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-md"
                     />
                   </div>
+                  <label className="md:col-span-2 inline-flex items-center justify-end gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={city.active}
+                      onChange={(e) => {
+                        const nextCities = [...catalogDraft.cities];
+                        nextCities[idx] = { ...city, active: e.target.checked };
+                        setCatalogDraft({ ...catalogDraft, cities: nextCities });
+                      }}
+                      className="rounded border-slate-300 text-emerald-600"
+                    />
+                    <span className="text-xs text-slate-600">{copy.activeLabel}</span>
+                  </label>
                 </div>
               ))}
             </div>

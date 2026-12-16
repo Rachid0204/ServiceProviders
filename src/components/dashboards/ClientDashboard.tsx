@@ -34,25 +34,37 @@ import {
   type PaymentStatus,
   type UserProfileRecord,
   type UserRole,
+  type VettedProvider,
 } from '../../utils/marketplace.ts';
 import type { Translations } from '../../i18n/translations.ts';
+import type { LeadCompletionReviewResult, LeadRecord } from '../../types/wallet.ts';
 import type { SaveProfileInput } from '../../hooks/useMarketplaceAuth.ts';
 import { useToast } from '../ToastProvider.tsx';
 import { QuoteAgreementCard } from '../QuoteAgreementCard.tsx';
 import { ClientQuickProfileBar } from './ClientQuickProfileBar.tsx';
 import { ClientJobsTab } from './ClientJobsTab.tsx';
+import { PostLeadFollowUpBanner } from './UnlockedLeadProvidersStrip.tsx';
 
 interface ClientDashboardProps {
   lang: LanguageCode;
   t: Translations;
   firebaseUser: User | null;
   userProfile: UserProfileRecord | null;
+  providers?: VettedProvider[];
   platformFeePct: number;
   cmiEscrowEnabled?: boolean;
   bookingActionError: string | null;
   onDismissError: () => void;
   bookings: BookingRecord[];
   myClientJobPosts: JobPostRecord[];
+  myClientLeadsById?: Record<string, LeadRecord>;
+  onConfirmLeadCompletion?: (params: {
+    leadId: string;
+    providerUid: string;
+    rating: number;
+    comment?: string;
+    finalPriceMad?: number;
+  }) => Promise<LeadCompletionReviewResult>;
   jobActionError: string | null;
   onDismissJobError: () => void;
   onOpenPostJob: () => void;
@@ -84,12 +96,15 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   t,
   firebaseUser,
   userProfile,
+  providers = [],
   platformFeePct: _platformFeePct,
   cmiEscrowEnabled = false,
   bookingActionError,
   onDismissError,
   bookings,
   myClientJobPosts,
+  myClientLeadsById = {},
+  onConfirmLeadCompletion,
   jobActionError,
   onDismissJobError,
   onOpenPostJob,
@@ -117,6 +132,38 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [acceptedBanner, setAcceptedBanner] = useState<string | null>(null);
   const [completingBookingId, setCompletingBookingId] = useState<string | null>(null);
+  const [mountNowMs] = useState<number>(() => Date.now());
+  const [followUpDismissed, setFollowUpDismissed] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !firebaseUser?.uid) return false;
+    try {
+      return window.localStorage.getItem(`mk_followup_dismissed_${firebaseUser.uid}`) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const staleOpenCount = useMemo(() => {
+    if (followUpDismissed) return 0;
+    const cutoffMs = mountNowMs - 24 * 60 * 60 * 1000;
+    return myClientJobPosts.filter((j) => {
+      if (j.status !== 'open') return false;
+      const lead = myClientLeadsById[j.id];
+      if (!lead || lead.unlockedCount < 1) return false;
+      const createdMs = j.createdAtMs ?? (j.createdAtIso ? Date.parse(j.createdAtIso) : NaN);
+      return Number.isFinite(createdMs) && createdMs <= cutoffMs;
+    }).length;
+  }, [followUpDismissed, mountNowMs, myClientJobPosts, myClientLeadsById]);
+
+  const handleDismissFollowUp = () => {
+    setFollowUpDismissed(true);
+    if (typeof window !== 'undefined' && firebaseUser?.uid) {
+      try {
+        window.localStorage.setItem(`mk_followup_dismissed_${firebaseUser.uid}`, '1');
+      } catch {
+        // ignore storage restrictions
+      }
+    }
+  };
 
   const handleSelectTab = (nextTab: ClientTab) => {
     userSwitchedTabRef.current = true;
@@ -420,6 +467,13 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
         </div>
       </div>
 
+      <PostLeadFollowUpBanner
+        staleOpenCount={staleOpenCount}
+        lang={lang}
+        onGoToJobs={() => handleSelectTab('jobs')}
+        onDismiss={handleDismissFollowUp}
+      />
+
       {/* Client Workspace Tabs */}
       <div
         role="tablist"
@@ -472,6 +526,9 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
           lang={lang}
           t={t}
           myClientJobPosts={myClientJobPosts}
+          clientLeadsById={myClientLeadsById}
+          providers={providers}
+          onConfirmLeadCompletion={onConfirmLeadCompletion}
           onOpenPostJob={onOpenPostJob}
           onCancelJobPost={onCancelJobPost}
           onRejectProposal={onRejectProposal}

@@ -485,7 +485,11 @@ export async function resolveProviderOgMeta(
     if (remoteProvider && (remoteProvider.fullNameFr || remoteProvider.fullNameAr)) {
       return buildProviderOgMetaFromRecord(remoteProvider, safeOrigin);
     }
-    const seeded = VETTED_PROVIDERS.find((p) => p.id === providerId || p.uid === providerId);
+    const allowDemoFallback =
+      process.env.NODE_ENV !== 'production' || process.env.ALLOW_DEMO_PROVIDERS === 'true';
+    const seeded = allowDemoFallback
+      ? VETTED_PROVIDERS.find((p) => p.id === providerId || p.uid === providerId)
+      : undefined;
     if (seeded) {
       return buildProviderOgMetaFromRecord(mapSeededProviderToOgSource(seeded), safeOrigin);
     }

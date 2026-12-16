@@ -485,6 +485,41 @@ async function run() {
     await cdp.send('Page.navigate', { url: `${baseUrl}/provider/wallet` }, sessionId);
     await cdp.waitFor(sessionId, `window.location.pathname === '/login'`);
 
+    // 6f. Verify Phase 5 PWA manifest & new market-readiness endpoints fail closed without secrets/auth
+    logStep('9. Verifying PWA manifest and market-readiness endpoints');
+    const manifestRes = await fetch(`${baseUrl}/manifest.json`);
+    assert.equal(manifestRes.status, 200, 'Expected 200 for /manifest.json');
+    const manifestJson = await manifestRes.json();
+    assert.ok(manifestJson.short_name && Array.isArray(manifestJson.icons) && manifestJson.icons.length >= 2);
+
+    const waStatusRes = await fetch(`${baseUrl}/api/whatsapp/status`);
+    assert.equal(waStatusRes.status, 200);
+    const waStatusJson = await waStatusRes.json();
+    assert.equal(typeof waStatusJson.phoneOtpReady, 'boolean');
+
+    const gwStatusRes = await fetch(`${baseUrl}/api/wallet/gateway-status`);
+    assert.equal(gwStatusRes.status, 200);
+    const gwStatusJson = await gwStatusRes.json();
+    assert.equal(typeof gwStatusJson.enabled, 'boolean');
+    assert.equal(typeof gwStatusJson.provider, 'string');
+
+    const unauthCompletionRes = await fetch(`${baseUrl}/api/leads/lead-e2e-1/confirm-completion`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ providerUid: 'provider-e2e-1', rating: 5 }),
+    });
+    assert.equal(unauthCompletionRes.status, 401);
+
+    const webhookRes = await fetch(`${baseUrl}/api/webhooks/psp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-psp-signature': 'invalid-sig' },
+      body: JSON.stringify({ sessionId: 'psp_fake', uid: 'provider-e2e-1', packId: 'depart', amountMAD: 99, status: 'paid' }),
+    });
+    assert.ok(
+      webhookRes.status === 503 || webhookRes.status === 401,
+      `Expected /api/webhooks/psp to fail closed (503 or 401), got ${webhookRes.status}`
+    );
+
     assert.equal(
       cdp.exceptions.length,
       0,
@@ -492,7 +527,7 @@ async function run() {
     );
 
     console.log(
-      '[e2e-smoke] PASS — Headless Chromium + Express verified /, FR->AR RTL multi-page journey, WhatsApp OG previews (/providers/:id & /services/:slug), /services phone privacy, /privacy & /register Law 09-08, and Lead Unlock + Top-Up Request journeys with 0 runtime exceptions.'
+      '[e2e-smoke] PASS — Headless Chromium + Express verified /, FR->AR RTL multi-page journey, WhatsApp OG previews (/providers/:id & /services/:slug), /services phone privacy, /privacy & /register Law 09-08, Lead Unlock + Top-Up + Market-Readiness PWA/API journeys with 0 runtime exceptions.'
     );
   } finally {
     try {

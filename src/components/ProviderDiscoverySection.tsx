@@ -1,4 +1,4 @@
-import { uiText } from '../i18n/uiCopy.ts';
+import { interpolateCopy, uiText } from '../i18n/uiCopy.ts';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -17,7 +17,6 @@ import { countAdvancedDiscoveryFilters } from '../utils/uxHelpers.ts';
 import { useToast } from './ToastProvider.tsx';
 import {
   MOROCCAN_CITIES,
-  SERVICE_CATEGORIES,
   CITY_COORDINATES,
   formatMadCurrency,
   filterProviders,
@@ -32,6 +31,11 @@ import {
   formatProviderResultsLabel,
   shouldShowRawProviderCount,
 } from '../utils/tradeMeta.ts';
+import {
+  getActiveCities,
+  getActiveTrades,
+  isCityActiveInCatalog,
+} from '../utils/catalogHelpers.ts';
 import {
   useAuthSession,
   useLocale,
@@ -310,6 +314,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
         sortBy,
         userCoords,
         nearMeActive,
+        catalog: systemSettings.catalog,
       }),
     [
       allProviders,
@@ -326,6 +331,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
       sortBy,
       userCoords,
       nearMeActive,
+      systemSettings.catalog,
     ]
   );
 
@@ -589,7 +595,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
                   <LayoutList className="w-3.5 h-3.5 shrink-0" />
                   <span>{t.filterAllCategories}</span>
                 </Link>
-                {SERVICE_CATEGORIES.map((category) => {
+                {getActiveTrades(systemSettings.catalog).map((category) => {
                   const Icon = TRADE_META[category].icon;
                   const active = selectedCategory === category;
                   return (
@@ -630,7 +636,7 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
                   <LayoutList className="w-3.5 h-3.5 shrink-0" />
                   <span>{t.filterAllCategories}</span>
                 </button>
-                {SERVICE_CATEGORIES.map((category) => {
+                {getActiveTrades(systemSettings.catalog).map((category) => {
                   const Icon = TRADE_META[category].icon;
                   const active = selectedCategory === category;
                   return (
@@ -707,11 +713,15 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
                 className="w-full min-h-[44px] lg:min-h-[40px] px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
               >
                 <option value="ALL">{t.filterAllCities}</option>
-                {MOROCCAN_CITIES.map((city) => (
+                {getActiveCities(systemSettings.catalog).map((city) => (
                   <option key={city} value={city}>
                     {t.cities[city]}
                   </option>
                 ))}
+                {selectedCity !== 'ALL' &&
+                  !getActiveCities(systemSettings.catalog).includes(selectedCity) && (
+                    <option value={selectedCity}>{t.cities[selectedCity]}</option>
+                  )}
               </select>
             </div>
 
@@ -949,20 +959,54 @@ export const ProviderDiscoverySection: React.FC<ProviderDiscoverySectionProps> =
             ))}
           </div>
         ) : filteredProviders.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-10 sm:p-12 text-center space-y-3">
-            <Wrench className="w-8 h-8 text-slate-400 mx-auto" />
-            <h3 className="text-base font-bold text-slate-900">{t.emptyResultsTitle}</h3>
-            <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
-              {t.emptyResultsDesc}
-            </p>
-            <button
-              type="button"
-              onClick={resetAllFilters}
-              className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+          selectedCity !== 'ALL' && !isCityActiveInCatalog(selectedCity, systemSettings.catalog) ? (
+            <div
+              data-testid="city-coming-soon-banner"
+              className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-8 sm:p-10 text-center space-y-3"
             >
-              {t.resetFilters}
-            </button>
-          </div>
+              <MapPin className="w-8 h-8 text-emerald-700 mx-auto" />
+              <h3 className="text-base font-bold text-slate-900">
+                {interpolateCopy(uiText(isAr).publicUi.cityComingSoonTitle, {
+                  v0: t.cities[selectedCity],
+                })}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-700 max-w-lg mx-auto leading-relaxed">
+                {interpolateCopy(uiText(isAr).publicUi.cityComingSoonBody, {
+                  v0: t.cities[selectedCity],
+                })}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <Link
+                  to={`${ROUTE_PATHS.REGISTER}?role=provider&city=${encodeURIComponent(selectedCity)}`}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors"
+                >
+                  <span>{uiText(isAr).publicUi.cityComingSoonCta}</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="min-h-[40px] px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  {t.resetFilters}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-white border border-slate-200 rounded-xl p-10 sm:p-12 text-center space-y-3">
+              <Wrench className="w-8 h-8 text-slate-400 mx-auto" />
+              <h3 className="text-base font-bold text-slate-900">{t.emptyResultsTitle}</h3>
+              <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
+                {t.emptyResultsDesc}
+              </p>
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                {t.resetFilters}
+              </button>
+            </div>
+          )
         ) : (
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

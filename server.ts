@@ -35,11 +35,19 @@ import {
 import {
   FirestoreRestWalletStore,
   WalletEngineError,
+  confirmLeadHireAndReviewTransaction,
+  createCardCheckoutSessionRecord,
   createTopupRequestTransaction,
   flagLeadUnreachableTransaction,
   grantWelcomeBonusTransaction,
+  resolveCardCheckoutPackAndRef,
+  settleCardCheckoutWebhookTransaction,
   unlockLeadTransaction,
 } from './src/server/walletEngine.ts';
+import {
+  parsePspWebhookEvent,
+  resolvePaymentGatewayAdapter,
+} from './src/server/paymentGateway.ts';
 import {
   adjustProviderWalletTransaction,
   approveCinVerificationTransaction,
@@ -58,6 +66,11 @@ import {
   isServiceAccountConfigured,
 } from './src/server/googleServiceAccountAuth.ts';
 import { checkFirestoreRateLimit } from './src/server/firestoreRateLimit.ts';
+import {
+  issuePhoneOtpChallenge,
+  stampVerifiedPhoneCustomClaim,
+  verifyPhoneOtpChallenge,
+} from './src/server/phoneOtpEngine.ts';
 import {
   injectOpenGraphMeta,
   isSocialCrawlerUserAgent,
@@ -145,6 +158,7 @@ interface VerifiedFirebaseUser {
   authTime?: number;
   isAdminClaim: boolean;
   adminRoleClaim: AdminRole | null;
+  phoneVerifiedE164?: string;
   idToken: string;
 }
 
@@ -183,6 +197,7 @@ async function verifyFirebaseBearerToken(req: Request): Promise<VerifiedFirebase
       email?: string;
       email_verified?: boolean;
       phone_number?: string;
+      phoneVerifiedE164?: string;
       admin?: boolean;
       adminRole?: string;
     };
@@ -213,6 +228,11 @@ async function verifyFirebaseBearerToken(req: Request): Promise<VerifiedFirebase
       authTime: typeof payload.auth_time === 'number' ? payload.auth_time : undefined,
       isAdminClaim: payload.admin === true,
       adminRoleClaim: normalizeAdminRole(payload.adminRole),
+      phoneVerifiedE164:
+        typeof payload.phoneVerifiedE164 === 'string' &&
+        /^\+212[5-7][0-9]{8}$/.test(payload.phoneVerifiedE164)
+          ? payload.phoneVerifiedE164
+          : undefined,
       idToken: token,
     };
   } catch {
@@ -549,7 +569,14 @@ async function dispatchSingleWhatsAppMessage(params: {
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '64kb' }));
+  app.use(
+    express.json({
+      limit: '64kb',
+      verify: (req, _res, buf) => {
+        (req as Request & { rawBody?: string }).rawBody = buf.toString('utf8');
+      },
+    })
+  );
 
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -563,7 +590,9 @@ export function createApp() {
     const distIndex = path.join(DIST_DIR, 'index.html');
     const rootIndex = path.join(ROOT_DIR, 'index.html');
     const htmlPath = fs.existsSync(distIndex) ? distIndex : rootIndex;
-    const html = fs.readFileSync(htmlPath, 'utf8');
+    const html = fs.existsSync(htmlPath)
+      ? fs.readFileSync(htmlPath, 'utf8')
+      : '<!doctype html><html lang="fr" dir="ltr"><head><meta charset="UTF-8" /><title>Moul L\'Khedma</title></head><body><div id="root"></div></body></html>';
     if (IS_PROD) cachedProdHtml = html;
     return html;
   };
@@ -621,14 +650,174 @@ export function createApp() {
     renderCategoryOgHtml(req, res, next);
   });
 
+  function resolvePhoneOtpSecret(): string {
+    const raw = (process.env.PHONE_OTP_SECRET || process.env.WHATSAPP_OTP_SECRET || '').trim();
+    if (raw.length >= 16) return raw;
+    return '';
+  }
+
   // Public read-only status endpoint (exposes zero secrets)
   app.get('/api/whatsapp/status', (_req: Request, res: Response) => {
     const gatewayProvider = detectConfiguredGateway();
+    const otpSecret = resolvePhoneOtpSecret();
     res.json({
       gatewayConfigured: gatewayProvider !== null,
       gatewayProvider,
       serviceAccountConfigured: isServiceAccountConfigured(),
+      phoneOtpReady: Boolean(
+        isServiceAccountConfigured() && gatewayProvider !== null && otpSecret.length >= 16
+      ),
     });
+  });
+
+  app.post('/api/auth/phone-otp/send', async (req: Request, res: Response) => {
+    const verifiedUser = await verifyFirebaseBearerToken(req);
+    if (!verifiedUser) {
+      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+      return;
+    }
+    const serviceAccountClient = await getServerServiceAccountFirestoreClient();
+    const persistentRl = await checkFirestoreRateLimit({
+      client: serviceAccountClient,
+      bucketKey: `phone_otp_send:${verifiedUser.uid}`,
+      maxRequests: 6,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (
+      persistentRl.limited ||
+      isRateLimited(`phone_otp_send:${verifiedUser.uid}`, 6, 15 * 60 * 1000)
+    ) {
+      res.status(429).json({
+        error: 'Trop de demandes de code OTP. Veuillez patienter.',
+        code: 'RATE_LIMITED',
+      });
+      return;
+    }
+
+    const secret = resolvePhoneOtpSecret();
+    const gateway = detectConfiguredGateway();
+    if (!serviceAccountClient || !secret || !gateway) {
+      res.status(503).json({
+        error: 'WhatsApp Business OTP gateway is not configured.',
+        code: 'OTP_GATEWAY_UNAVAILABLE',
+      });
+      return;
+    }
+
+    try {
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+        string,
+        unknown
+      >;
+      const rawPhone = typeof body.phone === 'string' ? body.phone : '';
+      const lang = body.lang === 'ar' ? 'ar' : 'fr';
+      const store = new FirestoreRestWalletStore(serviceAccountClient);
+      const challenge = await issuePhoneOtpChallenge(store, {
+        uid: verifiedUser.uid,
+        rawPhone,
+        secret,
+      });
+
+      const bodyText =
+        lang === 'ar'
+          ? `[Moul L'Khedma] رمز التحقق الخاص بك هو: ${challenge.code} (صالح لمدة 10 دقائق)`
+          : `[Moul L'Khedma] Votre code de vérification est : ${challenge.code} (valide 10 min)`;
+
+      const delivery = await dispatchSingleWhatsAppMessage({
+        gateway,
+        toPhoneE164: challenge.phoneE164,
+        bodyText,
+      });
+      if (delivery.deliveryStatus !== 'sent') {
+        res.status(502).json({
+          error: delivery.errorReason || 'Failed to deliver WhatsApp verification code.',
+          code: 'OTP_DELIVERY_FAILED',
+        });
+        return;
+      }
+
+      res.json({
+        sent: true,
+        phoneE164: challenge.phoneE164,
+        expiresInSec: challenge.expiresInSec,
+        cooldownSec: challenge.cooldownSec,
+      });
+    } catch (err) {
+      sendWalletRouteError(res, err);
+    }
+  });
+
+  app.post('/api/auth/phone-otp/verify', async (req: Request, res: Response) => {
+    const verifiedUser = await verifyFirebaseBearerToken(req);
+    if (!verifiedUser) {
+      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+      return;
+    }
+    const serviceAccountClient = await getServerServiceAccountFirestoreClient();
+    const persistentRl = await checkFirestoreRateLimit({
+      client: serviceAccountClient,
+      bucketKey: `phone_otp_verify:${verifiedUser.uid}`,
+      maxRequests: 12,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (
+      persistentRl.limited ||
+      isRateLimited(`phone_otp_verify:${verifiedUser.uid}`, 12, 15 * 60 * 1000)
+    ) {
+      res.status(429).json({
+        error: 'Trop de tentatives de vérification. Réessayez plus tard.',
+        code: 'RATE_LIMITED',
+      });
+      return;
+    }
+
+    const secret = resolvePhoneOtpSecret();
+    if (!serviceAccountClient || !secret) {
+      res.status(503).json({
+        error: 'WhatsApp Business OTP service is not configured.',
+        code: 'OTP_GATEWAY_UNAVAILABLE',
+      });
+      return;
+    }
+
+    try {
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+        string,
+        unknown
+      >;
+      const rawPhone = typeof body.phone === 'string' ? body.phone : '';
+      const code = typeof body.code === 'string' ? body.code : '';
+      const store = new FirestoreRestWalletStore(serviceAccountClient);
+      const verified = await verifyPhoneOtpChallenge(store, {
+        uid: verifiedUser.uid,
+        rawPhone,
+        code,
+        secret,
+      });
+
+      const tokenRes = await getServiceAccountAccessToken();
+      if (!tokenRes) {
+        res.status(503).json({
+          error: 'Service account credentials unavailable.',
+          code: 'OTP_GATEWAY_UNAVAILABLE',
+        });
+        return;
+      }
+
+      await stampVerifiedPhoneCustomClaim({
+        projectId: tokenRes.projectId || FIREBASE_PROJECT_ID,
+        accessToken: tokenRes.accessToken,
+        uid: verifiedUser.uid,
+        phoneE164: verified.phoneE164,
+      });
+
+      res.json({
+        verified: true,
+        phoneE164: verified.phoneE164,
+      });
+    } catch (err) {
+      sendWalletRouteError(res, err);
+    }
   });
 
   // Authenticated WhatsApp lead-alert dispatch triggered when a client posts a job.
@@ -1292,6 +1481,47 @@ export function createApp() {
     }
   });
 
+  // 2b. Atomic Client Post-Lead Completion Confirmation & Verified Review (Closes WhatsApp Escape Loop)
+  app.post('/api/leads/:leadId/confirm-completion', async (req: Request, res: Response) => {
+    const verifiedUser = await verifyFirebaseBearerToken(req);
+    if (!verifiedUser) {
+      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+      return;
+    }
+    if (isRateLimited(`lead_review:${verifiedUser.uid}`, 12, 10 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many review submissions. Please wait.' });
+      return;
+    }
+    try {
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+        string,
+        unknown
+      >;
+      const providerUid = typeof body.providerUid === 'string' ? body.providerUid : '';
+      const rating = Number(body.rating);
+      const comment = typeof body.comment === 'string' ? body.comment : undefined;
+      const rawFinalPrice =
+        body.finalPriceMad !== undefined && body.finalPriceMad !== null && body.finalPriceMad !== ''
+          ? Number(body.finalPriceMad)
+          : undefined;
+      const store = new FirestoreRestWalletStore(new FirestoreRestClient(verifiedUser.idToken));
+      const result = await confirmLeadHireAndReviewTransaction(store, {
+        leadId: String(req.params.leadId || ''),
+        clientUid: verifiedUser.uid,
+        providerUid,
+        rating,
+        comment,
+        finalPriceMad:
+          typeof rawFinalPrice === 'number' && Number.isFinite(rawFinalPrice)
+            ? rawFinalPrice
+            : undefined,
+      });
+      res.json(result);
+    } catch (err) {
+      sendWalletRouteError(res, err);
+    }
+  });
+
   // 3. Stage 1 Cash-Friendly Credit Top-Up Request (Virement / CashPlus / Wafacash)
   app.post('/api/wallet/topup-request', async (req: Request, res: Response) => {
     const verifiedUser = await verifyFirebaseBearerToken(req);
@@ -1313,7 +1543,149 @@ export function createApp() {
         receiptUrl: typeof body.receiptUrl === 'string' ? body.receiptUrl : null,
         providerName: typeof body.providerName === 'string' ? body.providerName : undefined,
       });
+
+      const slaGateway = detectConfiguredGateway();
+      const financePhone = normalizeMoroccanPhone(process.env.FINANCE_ALERT_WHATSAPP_TO || '');
+      if (slaGateway && /^\+212[5-7][0-9]{8}$/.test(financePhone)) {
+        const alertBody = `[Moul L'Khedma Finance] Nouveau rechargement #${created.artisanRefCode} (${created.method.toUpperCase()} — ${created.amountMAD} MAD / +${created.creditsToGrant} crédits). SLA < 15 min.`;
+        void dispatchSingleWhatsAppMessage({
+          gateway: slaGateway,
+          toPhoneE164: financePhone,
+          bodyText: alertBody,
+        }).catch(() => undefined);
+      }
+
       res.status(201).json(created);
+    } catch (err) {
+      sendWalletRouteError(res, err);
+    }
+  });
+
+  // 3b. Moroccan Card PSP Gateway Status, Hosted Checkout Session & Signed Webhook
+  app.get('/api/wallet/gateway-status', (_req: Request, res: Response) => {
+    const adapter = resolvePaymentGatewayAdapter();
+    res.json({
+      enabled: adapter.isEnabled,
+      provider: adapter.providerName,
+    });
+  });
+
+  app.post('/api/wallet/card-checkout', async (req: Request, res: Response) => {
+    const verifiedUser = await verifyFirebaseBearerToken(req);
+    if (!verifiedUser) {
+      res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+      return;
+    }
+    if (isRateLimited(`card_checkout:${verifiedUser.uid}`, 10, 10 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many card checkout requests. Please wait.' });
+      return;
+    }
+
+    const adapter = resolvePaymentGatewayAdapter();
+    const serviceAccountClient = await getServerServiceAccountFirestoreClient();
+    if (!adapter.isEnabled || !serviceAccountClient) {
+      res.status(503).json({
+        error: 'Automated card gateway is not configured.',
+        code: 'CARD_GATEWAY_UNAVAILABLE',
+      });
+      return;
+    }
+
+    try {
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+        string,
+        unknown
+      >;
+      const packId = String(body.packId || '');
+      const store = new FirestoreRestWalletStore(serviceAccountClient);
+      const packInfo = await resolveCardCheckoutPackAndRef(store, {
+        uid: verifiedUser.uid,
+        packId,
+      });
+
+      const safeOrigin =
+        typeof body.origin === 'string' && body.origin.trim()
+          ? sanitizeAppOrigin(body.origin)
+          : resolveAuthoritativeOrigin(req);
+      const returnUrl = `${safeOrigin}/dashboard/provider?tab=wallet&topup=paid`;
+      const cancelUrl = `${safeOrigin}/dashboard/provider?tab=wallet&topup=cancelled`;
+
+      const session = await adapter.createCheckoutSession({
+        uid: verifiedUser.uid,
+        artisanRefCode: packInfo.artisanRefCode,
+        packId: packInfo.packId,
+        amountMAD: packInfo.amountMAD,
+        creditsToGrant: packInfo.creditsToGrant,
+        returnUrl,
+        cancelUrl,
+        idempotencyKey: `${verifiedUser.uid}_${packInfo.packId}_${Date.now()}`,
+      });
+
+      await createCardCheckoutSessionRecord(store, {
+        sessionId: session.sessionId,
+        uid: verifiedUser.uid,
+        artisanRefCode: packInfo.artisanRefCode,
+        packId: packInfo.packId,
+        amountMAD: packInfo.amountMAD,
+        creditsToGrant: packInfo.creditsToGrant,
+        provider: session.provider,
+      });
+
+      res.status(201).json(session);
+    } catch (err) {
+      sendWalletRouteError(res, err);
+    }
+  });
+
+  app.post('/api/webhooks/psp', async (req: Request, res: Response) => {
+    const rawBody = (req as Request & { rawBody?: string }).rawBody || '';
+    const signatureHeader = String(req.headers['x-psp-signature'] || '');
+    const adapter = resolvePaymentGatewayAdapter();
+
+    if (!adapter.isEnabled) {
+      res.status(503).json({
+        error: 'Automated card gateway is not configured.',
+        code: 'CARD_GATEWAY_UNAVAILABLE',
+      });
+      return;
+    }
+
+    if (!adapter.verifyWebhookSignature(rawBody, signatureHeader)) {
+      res.status(401).json({
+        error: 'Invalid PSP webhook signature.',
+        code: 'INVALID_WEBHOOK_SIGNATURE',
+      });
+      return;
+    }
+
+    const parsedEvent = parsePspWebhookEvent(rawBody);
+    if (!parsedEvent) {
+      res.status(400).json({
+        error: 'Invalid PSP webhook payload.',
+        code: 'INVALID_WEBHOOK_PAYLOAD',
+      });
+      return;
+    }
+
+    const serviceAccountClient = await getServerServiceAccountFirestoreClient();
+    if (!serviceAccountClient) {
+      res.status(503).json({
+        error: 'Service account credentials unavailable.',
+        code: 'SERVICE_UNAVAILABLE',
+      });
+      return;
+    }
+
+    try {
+      const store = new FirestoreRestWalletStore(serviceAccountClient);
+      const result = await settleCardCheckoutWebhookTransaction(store, {
+        sessionId: parsedEvent.sessionId,
+        uid: parsedEvent.uid,
+        amountMAD: parsedEvent.amountMAD,
+        status: parsedEvent.status,
+        providerRef: parsedEvent.providerRef,
+      });
+      res.json(result);
     } catch (err) {
       sendWalletRouteError(res, err);
     }

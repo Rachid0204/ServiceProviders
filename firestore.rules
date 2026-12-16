@@ -204,6 +204,7 @@ service cloud.firestore {
           'city',
           'neighborhood',
           'languagePref',
+          'clientSegment',
           'verifiedBadge',
           'specialty',
           'hourlyRateMad',
@@ -225,6 +226,7 @@ service cloud.firestore {
         isValidCity(data.city) &&
         data.neighborhood is string && data.neighborhood.size() >= 2 && data.neighborhood.size() <= 80 &&
         data.languagePref is string && data.languagePref.size() == 2 && (data.languagePref == 'fr' || data.languagePref == 'ar') &&
+        (!('clientSegment' in data) || data.clientSegment in ['household', 'airbnb_host', 'syndic', 'business']) &&
         data.verifiedBadge is bool &&
         data.createdAt is timestamp &&
         (!('specialty' in data) || isValidSpecialty(data.specialty)) &&
@@ -466,6 +468,7 @@ service cloud.firestore {
     function isValidBooking(data) {
       return data.keys().hasOnly([
           'bookingRef',
+          'leadId',
           'clientId',
           'clientName',
           'clientPhone',
@@ -501,6 +504,7 @@ service cloud.firestore {
           'updatedAt'
         ]) &&
         data.bookingRef is string && data.bookingRef.size() >= 3 && data.bookingRef.size() <= 32 &&
+        (!('leadId' in data) || isValidId(data.leadId)) &&
         isValidId(data.clientId) &&
         data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 80 &&
         data.clientPhone is string && data.clientPhone.matches('^\\+212[5-7][0-9]{8}$') &&
@@ -892,16 +896,37 @@ service cloud.firestore {
             getAfter(/databases/$(database)/documents/bookings/$(incoming().lastCompletedBookingId)).data.status == 'completed'
           ) ||
           // Action 2: Client atomic rating aggregation inside the same batch as creating /reviews/{bookingId}
+          // Also supports atomic post-lead hire settlement where /bookings/lead_{leadId} is created as reviewed.
           (
             request.auth.uid != uid &&
             ('lastReviewBookingId' in incoming()) &&
             incoming().reviewCount == existing().reviewCount + 1 &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'ratingAvg',
-              'reviewCount',
-              'lastReviewBookingId',
-              'updatedAt'
-            ]) &&
+            (
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'ratingAvg',
+                  'reviewCount',
+                  'lastReviewBookingId',
+                  'updatedAt'
+                ]) &&
+                exists(/databases/$(database)/documents/bookings/$(incoming().lastReviewBookingId))
+              ) ||
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'ratingAvg',
+                  'reviewCount',
+                  'completedJobs',
+                  'lastCompletedBookingId',
+                  'lastReviewBookingId',
+                  'updatedAt'
+                ]) &&
+                incoming().lastCompletedBookingId == incoming().lastReviewBookingId &&
+                incoming().completedJobs == existing().completedJobs + 1 &&
+                !exists(/databases/$(database)/documents/bookings/$(incoming().lastReviewBookingId)) &&
+                existsAfter(/databases/$(database)/documents/bookings/$(incoming().lastReviewBookingId)) &&
+                getAfter(/databases/$(database)/documents/bookings/$(incoming().lastReviewBookingId)).data.status == 'reviewed'
+              )
+            ) &&
             isValidProviderReviewStatsUpdate(incoming()) &&
             !exists(/databases/$(database)/documents/reviews/$(incoming().lastReviewBookingId)) &&
             existsAfter(/databases/$(database)/documents/reviews/$(incoming().lastReviewBookingId)) &&
@@ -973,10 +998,25 @@ service cloud.firestore {
         isValidReview(incoming()) &&
         reviewId == incoming().bookingId &&
         incoming().createdAt == request.time &&
-        get(/databases/$(database)/documents/bookings/$(reviewId)).data.clientId == request.auth.uid &&
-        get(/databases/$(database)/documents/bookings/$(reviewId)).data.providerId == incoming().providerId &&
-        get(/databases/$(database)/documents/bookings/$(reviewId)).data.status == 'completed' &&
-        getAfter(/databases/$(database)/documents/bookings/$(reviewId)).data.status == 'reviewed';
+        (
+          (
+            exists(/databases/$(database)/documents/bookings/$(reviewId)) &&
+            get(/databases/$(database)/documents/bookings/$(reviewId)).data.clientId == request.auth.uid &&
+            get(/databases/$(database)/documents/bookings/$(reviewId)).data.providerId == incoming().providerId &&
+            get(/databases/$(database)/documents/bookings/$(reviewId)).data.status == 'completed' &&
+            getAfter(/databases/$(database)/documents/bookings/$(reviewId)).data.status == 'reviewed'
+          ) ||
+          (
+            !exists(/databases/$(database)/documents/bookings/$(reviewId)) &&
+            existsAfter(/databases/$(database)/documents/bookings/$(reviewId)) &&
+            getAfter(/databases/$(database)/documents/bookings/$(reviewId)).data.clientId == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/bookings/$(reviewId)).data.providerId == incoming().providerId &&
+            getAfter(/databases/$(database)/documents/bookings/$(reviewId)).data.status == 'reviewed' &&
+            getAfter(/databases/$(database)/documents/bookings/$(reviewId)).data.paymentMethod == 'cash_on_completion' &&
+            getAfter(/databases/$(database)/documents/bookings/$(reviewId)).data.paymentStatus == 'paid' &&
+            ('leadId' in getAfter(/databases/$(database)/documents/bookings/$(reviewId)).data)
+          )
+        );
 
       allow update: if false;
       allow delete: if isVerifiedUser() && isValidId(reviewId) && isAdmin();
@@ -998,26 +1038,49 @@ service cloud.firestore {
         isValidBooking(incoming()) &&
         incoming().clientId == request.auth.uid &&
         incoming().providerId != request.auth.uid &&
-        incoming().status == 'pending' &&
         !('revisedQuote' in incoming()) &&
         !('providerPayoutMad' in incoming()) &&
         !('platformFeeMad' in incoming()) &&
         !('refundedClientMad' in incoming()) &&
         !('cancellationReason' in incoming()) &&
         !('cancelledBy' in incoming()) &&
-        !('reviewRating' in incoming()) &&
-        !('reviewComment' in incoming()) &&
         incoming().paymentMethod == 'cash_on_completion' &&
-        (
-          incoming().paymentStatus == 'unpaid_cod' ||
-          incoming().paymentStatus == 'pending_cash'
-        ) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         exists(/databases/$(database)/documents/providers/$(incoming().providerId)) &&
         (
           exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
           existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        ) &&
+        (
+          (
+            !('leadId' in incoming()) &&
+            incoming().status == 'pending' &&
+            !('reviewRating' in incoming()) &&
+            !('reviewComment' in incoming()) &&
+            (
+              incoming().paymentStatus == 'unpaid_cod' ||
+              incoming().paymentStatus == 'pending_cash'
+            )
+          ) ||
+          (
+            ('leadId' in incoming()) &&
+            bookingId == 'lead_' + incoming().leadId &&
+            incoming().status == 'reviewed' &&
+            incoming().paymentStatus == 'paid' &&
+            ('reviewRating' in incoming()) &&
+            exists(/databases/$(database)/documents/leads/$(incoming().leadId)) &&
+            get(/databases/$(database)/documents/leads/$(incoming().leadId)).data.clientId == request.auth.uid &&
+            (
+              get(/databases/$(database)/documents/leads/$(incoming().leadId)).data.status == 'open' ||
+              get(/databases/$(database)/documents/leads/$(incoming().leadId)).data.status == 'closed_to_quotes'
+            ) &&
+            incoming().providerId in get(/databases/$(database)/documents/leads/$(incoming().leadId)).data.unlockedBy &&
+            !(incoming().providerId in get(/databases/$(database)/documents/leads/$(incoming().leadId)).data.get('refundedUids', [])) &&
+            getAfter(/databases/$(database)/documents/leads/$(incoming().leadId)).data.status == 'closed' &&
+            existsAfter(/databases/$(database)/documents/reviews/$(bookingId)) &&
+            getAfter(/databases/$(database)/documents/reviews/$(bookingId)).data.rating == incoming().reviewRating
+          )
         );
 
       allow update: if isActiveVerifiedUser() &&
@@ -1379,6 +1442,7 @@ service cloud.firestore {
           'assignedProviderId',
           'assignedProviderName',
           'assignedBookingId',
+          'clientSegment',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -1417,6 +1481,7 @@ service cloud.firestore {
         (!('assignedProviderId' in data) || (data.assignedProviderId is string && data.assignedProviderId.size() >= 1 && data.assignedProviderId.size() <= 128 && data.assignedProviderId.matches('^[a-zA-Z0-9_\\-]+$'))) &&
         (!('assignedProviderName' in data) || (data.assignedProviderName is string && data.assignedProviderName.size() >= 2 && data.assignedProviderName.size() <= 80)) &&
         (!('assignedBookingId' in data) || (data.assignedBookingId is string && data.assignedBookingId.size() >= 1 && data.assignedBookingId.size() <= 128 && data.assignedBookingId.matches('^[a-zA-Z0-9_\\-]+$'))) &&
+        (!('clientSegment' in data) || data.clientSegment in ['household', 'airbnb_host', 'syndic', 'business']) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -1496,6 +1561,7 @@ service cloud.firestore {
     match /jobPosts/{jobId} {
       allow get: if isVerifiedUser() &&
         isValidId(jobId) && (
+          resource == null ||
           existing().status == 'open' ||
           existing().clientId == request.auth.uid ||
           ('assignedProviderId' in existing() && existing().assignedProviderId == request.auth.uid) ||
@@ -1552,7 +1618,17 @@ service cloud.firestore {
               'assignedBookingId',
               'updatedAt'
             ]) &&
-            exists(/databases/$(database)/documents/jobPosts/$(jobId)/proposals/$(incoming().assignedProviderId))
+            (
+              exists(/databases/$(database)/documents/jobPosts/$(jobId)/proposals/$(incoming().assignedProviderId)) ||
+              (
+                exists(/databases/$(database)/documents/leads/$(jobId)) &&
+                incoming().assignedProviderId in get(/databases/$(database)/documents/leads/$(jobId)).data.unlockedBy &&
+                (
+                  !('refundedUids' in get(/databases/$(database)/documents/leads/$(jobId)).data) ||
+                  !(incoming().assignedProviderId in get(/databases/$(database)/documents/leads/$(jobId)).data.refundedUids)
+                )
+              )
+            )
           ) ||
           // Action 3: Verified provider atomically increments proposalCount (capped at 3 quotes max) when creating their own proposal
           (
@@ -2143,6 +2219,7 @@ service cloud.firestore {
           data.type == 'quote_accepted' ||
           data.type == 'quote_rejected' ||
           data.type == 'lead_alert' ||
+          data.type == 'lead_unlocked' ||
           data.type == 'message_received' ||
           data.type == 'review_received' ||
           data.type == 'dispute_opened' ||
@@ -2164,17 +2241,27 @@ service cloud.firestore {
         (
           data.type in ['booking_created', 'booking_status', 'message_received', 'review_received', 'dispute_opened'] &&
           ('bookingId' in data) &&
-          exists(/databases/$(database)/documents/bookings/$(data.bookingId)) && (
+          (
             (
-              get(/databases/$(database)/documents/bookings/$(data.bookingId)).data.clientId == request.auth.uid &&
-              get(/databases/$(database)/documents/bookings/$(data.bookingId)).data.providerId == data.userId
+              exists(/databases/$(database)/documents/bookings/$(data.bookingId)) && (
+                (
+                  get(/databases/$(database)/documents/bookings/$(data.bookingId)).data.clientId == request.auth.uid &&
+                  get(/databases/$(database)/documents/bookings/$(data.bookingId)).data.providerId == data.userId
+                ) || (
+                  get(/databases/$(database)/documents/bookings/$(data.bookingId)).data.providerId == request.auth.uid &&
+                  get(/databases/$(database)/documents/bookings/$(data.bookingId)).data.clientId == data.userId
+                )
+              )
             ) || (
-              get(/databases/$(database)/documents/bookings/$(data.bookingId)).data.providerId == request.auth.uid &&
-              get(/databases/$(database)/documents/bookings/$(data.bookingId)).data.clientId == data.userId
+              data.type == 'review_received' &&
+              existsAfter(/databases/$(database)/documents/bookings/$(data.bookingId)) &&
+              getAfter(/databases/$(database)/documents/bookings/$(data.bookingId)).data.clientId == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/bookings/$(data.bookingId)).data.providerId == data.userId &&
+              getAfter(/databases/$(database)/documents/bookings/$(data.bookingId)).data.status == 'reviewed'
             )
           )
         ) || (
-          data.type in ['quote_received', 'quote_accepted', 'quote_rejected', 'lead_alert'] &&
+          data.type in ['quote_received', 'quote_accepted', 'quote_rejected', 'lead_alert', 'lead_unlocked'] &&
           ('jobId' in data) &&
           exists(/databases/$(database)/documents/jobPosts/$(data.jobId)) && (
             (
@@ -2979,6 +3066,9 @@ service cloud.firestore {
           'unreachableFlags',
           'refundedUids',
           'status',
+          'hiredProviderId',
+          'hiredBookingId',
+          'clientSegment',
           'clientPhoneVerified',
           'createdAt',
           'updatedAt'
@@ -3014,6 +3104,9 @@ service cloud.firestore {
           data.status == 'cancelled' ||
           data.status == 'refunded'
         ) &&
+        (!('hiredProviderId' in data) || isValidId(data.hiredProviderId)) &&
+        (!('hiredBookingId' in data) || isValidId(data.hiredBookingId)) &&
+        (!('clientSegment' in data) || data.clientSegment in ['household', 'airbnb_host', 'syndic', 'business']) &&
         data.clientPhoneVerified is bool &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -3070,6 +3163,11 @@ service cloud.firestore {
         (
           incoming().clientPhoneVerified == false ||
           ('phone_number' in request.auth.token && request.auth.token.phone_number != null) ||
+          (
+            'phoneVerifiedE164' in request.auth.token &&
+            request.auth.token.phoneVerifiedE164 is string &&
+            request.auth.token.phoneVerifiedE164.matches('^\\+212[5-7][0-9]{8}$')
+          ) ||
           isAdmin()
         ) &&
         incoming().createdAt == request.time &&
@@ -3111,12 +3209,25 @@ service cloud.firestore {
             incoming().unreachableFlags.hasAll(existing().get('unreachableFlags', [])) &&
             isVerifiedCinProvider()
           ) ||
-          // Action 3: Client cancelling or closing their own lead (e.g., on proposal acceptance or job cancellation)
+          // Action 3: Client cancelling or closing their own lead (e.g., on proposal acceptance, job cancellation, or post-lead hire settlement)
           (
             existing().clientId == request.auth.uid &&
             (existing().status == 'open' || existing().status == 'closed_to_quotes') &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
-            (incoming().status == 'cancelled' || incoming().status == 'closed')
+            (
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                (incoming().status == 'cancelled' || incoming().status == 'closed')
+              ) ||
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'hiredProviderId', 'hiredBookingId', 'updatedAt']) &&
+                incoming().status == 'closed' &&
+                ('hiredProviderId' in incoming()) &&
+                ('hiredBookingId' in incoming()) &&
+                incoming().hiredBookingId == 'lead_' + leadId &&
+                incoming().hiredProviderId in existing().unlockedBy &&
+                !(incoming().hiredProviderId in existing().get('refundedUids', []))
+              )
+            )
           ) ||
           isAdmin()
         );
@@ -3356,6 +3467,18 @@ service cloud.firestore {
     // 44. Server-only persistent rate-limit buckets (/rate_limits/{bucketId})
     // Accessed exclusively by server-side Google OAuth2 service-account credentials.
     match /rate_limits/{bucketId} {
+      allow read, write: if false;
+    }
+
+    // 45. Server-only WhatsApp Business OTP challenges (/phone_otp_challenges/{uid})
+    // Accessed exclusively by server-side Google OAuth2 service-account credentials.
+    match /phone_otp_challenges/{uid} {
+      allow read, write: if false;
+    }
+
+    // 46. Server-only PSP Card Checkout Sessions (/card_checkouts/{sessionId})
+    // Accessed exclusively by server-side Google OAuth2 service-account credentials.
+    match /card_checkouts/{sessionId} {
       allow read, write: if false;
     }
   }

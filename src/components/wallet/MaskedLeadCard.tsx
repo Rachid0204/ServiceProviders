@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   BellRing,
+  Building2,
   CheckCircle2,
   Coins,
   Flag,
@@ -209,6 +210,27 @@ export const MaskedLeadCard: React.FC<MaskedLeadCardProps> = ({
               <Coins className="w-3 h-3" />
               <span>{interpolateCopy(copy.leadCostLabel, { v0: creditCost })}</span>
             </span>
+            {(() => {
+              const seg = job.clientSegment;
+              if (!seg || seg === 'household') return null;
+              const segLabel =
+                seg === 'airbnb_host'
+                  ? copy.b2bAirbnbLabel
+                  : seg === 'syndic'
+                  ? copy.b2bSyndicLabel
+                  : copy.b2bBusinessLabel;
+              return (
+                <span
+                  data-testid={`lead-b2b-badge-${job.id}`}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200"
+                >
+                  <Building2 className="w-3 h-3 shrink-0" />
+                  <span>
+                    {copy.b2bProBadge} · {segLabel}
+                  </span>
+                </span>
+              );
+            })()}
           </div>
 
           <span className="text-base font-bold tabular-nums text-emerald-700">

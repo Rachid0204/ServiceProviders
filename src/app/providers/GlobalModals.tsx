@@ -143,6 +143,8 @@ export const GlobalModals: React.FC = () => {
           initialCategory={postJobModalDefaults?.category}
           initialCity={postJobModalDefaults?.city}
           initialUrgency={postJobModalDefaults?.urgency}
+          requireClientPhoneOtp={systemSettings.requireClientPhoneOtp}
+          catalog={systemSettings.catalog}
           onBookSosProviderDirectly={(provider) => {
             setIsPostJobModalOpen(false);
             openBookingModal(provider, null);

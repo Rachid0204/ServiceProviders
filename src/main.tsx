@@ -18,3 +18,11 @@ void loadUiCopy(initialLang).finally(() => {
     </BrowserRouter>
   );
 });
+
+if (import.meta.env.PROD && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('/sw.js').catch(() => {
+      // Service worker registration is progressive; ignore errors in unsupported/private modes
+    });
+  });
+}
